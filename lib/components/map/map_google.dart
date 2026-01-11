@@ -43,8 +43,8 @@ class MapGoogleHook extends HookConsumerWidget {
           initialCamera!.lng != -1) {
         // lat = longitude, lng = latitude, but LatLng expects (latitude, longitude)
         final result = google_maps.LatLng(
-          initialCamera!.lng, // latitude
-          initialCamera!.lat, // longitude
+          initialCamera!.lat,
+          initialCamera!.lng,
         );
 
         return result;
@@ -55,21 +55,17 @@ class MapGoogleHook extends HookConsumerWidget {
           camera.lat != -1 &&
           camera.lng != 0 &&
           camera.lng != -1) {
-        final result = google_maps.LatLng(
-          camera.lng, // latitude
-          camera.lat, // longitude
-        );
+        final result = google_maps.LatLng(camera.lat, camera.lng);
 
         return result;
       }
 
       // Priority 3: Use current travel location if valid
-      if (currentTravel.placeLatitude != 0 &&
-          currentTravel.placeLongitude != 0) {
-        // placeLatitude = latitude, placeLongitude = longitude
+      if (currentTravel.lat != 0 && currentTravel.lng != 0) {
+        // lat = latitude, lng = longitude
         final result = google_maps.LatLng(
-          currentTravel.placeLatitude.toDouble(),
-          currentTravel.placeLongitude.toDouble(),
+          currentTravel.lat.toDouble(),
+          currentTravel.lng.toDouble(),
         );
 
         return result;
@@ -116,8 +112,8 @@ class MapGoogleHook extends HookConsumerWidget {
         final marker = google_maps.Marker(
           markerId: google_maps.MarkerId('trip_place_${place.id}'),
           position: google_maps.LatLng(
-            place.placeLongitude.toDouble(),
-            place.placeLatitude.toDouble(),
+            place.lat.toDouble(),
+            place.lng.toDouble(),
           ),
           icon: await MarkerIcon(number: index + 1).toBitmapDescriptor(),
           infoWindow: google_maps.InfoWindow(title: place.placeName),
@@ -149,7 +145,7 @@ class MapGoogleHook extends HookConsumerWidget {
           camera.lat != -1 &&
           camera.lng != 0 &&
           camera.lng != -1) {
-        moveCamera(google_maps.LatLng(camera.lng, camera.lat), camera.zoom);
+        moveCamera(google_maps.LatLng(camera.lat, camera.lng), camera.zoom);
       }
       return null;
     }, [camera.lat, camera.lng, camera.zoom]);
@@ -168,10 +164,7 @@ class MapGoogleHook extends HookConsumerWidget {
           width: 5,
           points: currentPlaces
               .map(
-                (e) => google_maps.LatLng(
-                  e.placeLongitude.toDouble(),
-                  e.placeLatitude.toDouble(),
-                ),
+                (e) => google_maps.LatLng(e.lat.toDouble(), e.lng.toDouble()),
               )
               .toList(),
         );
@@ -207,13 +200,13 @@ class MapGoogleHook extends HookConsumerWidget {
           curMarker.lng != 0 &&
           curMarker.lng != -1) {
         moveCamera(
-          google_maps.LatLng(curMarker.lng, curMarker.lat),
+          google_maps.LatLng(curMarker.lat, curMarker.lng),
           camera.zoom,
         );
         addMarker(
           google_maps.Marker(
             markerId: google_maps.MarkerId(curMarker.markerId),
-            position: google_maps.LatLng(curMarker.lng, curMarker.lat),
+            position: google_maps.LatLng(curMarker.lat, curMarker.lng),
             infoWindow: google_maps.InfoWindow(title: curMarker.title),
             icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(
               google_maps.BitmapDescriptor.hueRed,

@@ -16,14 +16,23 @@ class ServiceTravel {
               id: e['id'] as int,
               travelName: e['travelName'] as String,
               placeName: e['placeName'] as String,
-              placeLatitude: e['placeLatitude'] as num,
-              placeLongitude: e['placeLongitude'] as num,
-              bounds: Bounds(
-                highLatitude: e['boundsHighLatitude'] as double,
-                lowLatitude: e['boundsLowLatitude'] as double,
-                highLongitude: e['boundsHighLongitude'] as double,
-                lowLongitude: e['boundsLowLongitude'] as double,
-              ),
+              lat: e['lat'] as num,
+              lng: e['lng'] as num,
+              isSponsored: (e['isSponsored'] as int?) == 1,
+              sponsorName: e['sponsorName'] as String?,
+              description: e['description'] as String?,
+              bounds:
+                  (e['boundsHighLatitude'] != null &&
+                      e['boundsLowLatitude'] != null &&
+                      e['boundsHighLongitude'] != null &&
+                      e['boundsLowLongitude'] != null)
+                  ? Bounds(
+                      highLatitude: e['boundsHighLatitude'] as double,
+                      lowLatitude: e['boundsLowLatitude'] as double,
+                      highLongitude: e['boundsHighLongitude'] as double,
+                      lowLongitude: e['boundsLowLongitude'] as double,
+                    )
+                  : null,
             ),
           )
           .toList();

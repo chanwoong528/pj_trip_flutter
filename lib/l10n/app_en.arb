@@ -1,0 +1,19 @@
+{
+  "appTitle": "Trip Scheduler",
+  "myTrips": "My Trips",
+  "planYourTrip": "Plan your trip with us",
+  "createTrip": "Create Trip",
+  "noTrips": "No trips planned yet",
+  "searchLocation": "Search Location",
+  "tripName": "Trip Name",
+  "duration": "Duration (days)",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "share": "Share",
+  "days": "days",
+  "whereTo": "Where do you want to go?",
+  "howManyDays": "How many days?",
+  "enterInfo": "Please enter travel name and duration.",
+  "successCreate": "Travel plan created successfully!"
+}

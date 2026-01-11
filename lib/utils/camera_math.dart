@@ -15,8 +15,8 @@ double getZoomFromPlacesByPlacesModel(List<ModelPlace> places) {
   double maxLng = -double.infinity;
 
   for (final place in places) {
-    final lat = place.placeLatitude.toDouble();
-    final lng = place.placeLongitude.toDouble();
+    final lat = place.lat.toDouble();
+    final lng = place.lng.toDouble();
 
     if (lat != 0.0 && lng != 0.0) {
       minLat = minLat > lat ? lat : minLat;
@@ -53,8 +53,8 @@ Location getAvgCenterLocationByPlacesModel(List<ModelPlace> places) {
   int validCount = 0;
 
   for (final place in places) {
-    final lat = place.placeLatitude.toDouble();
-    final lng = place.placeLongitude.toDouble();
+    final lat = place.lat.toDouble();
+    final lng = place.lng.toDouble();
 
     if (lat != 0.0 && lng != 0.0) {
       totalLat += lat;
@@ -65,7 +65,7 @@ Location getAvgCenterLocationByPlacesModel(List<ModelPlace> places) {
 
   final centerLat = totalLat / validCount;
   final centerLng = totalLng / validCount;
-  return Location(title: 'Center', x: centerLng, y: centerLat, address: '');
+  return Location(title: 'Center', lng: centerLng, lat: centerLat, address: '');
 }
 
 bool isLocationInKorea(Location location) {

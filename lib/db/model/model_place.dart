@@ -17,8 +17,8 @@ class ModelPlace {
   final int tripId;
   final num placeOrder;
   final String placeName;
-  final num placeLatitude;
-  final num placeLongitude;
+  final num lat;
+  final num lng;
   final String placeAddress;
   final String navigationUrl;
 
@@ -27,8 +27,8 @@ class ModelPlace {
     required this.tripId,
     required this.placeOrder,
     required this.placeName,
-    required this.placeLatitude,
-    required this.placeLongitude,
+    required this.lat,
+    required this.lng,
     required this.placeAddress,
     required this.navigationUrl,
   });
@@ -39,8 +39,8 @@ class ModelPlace {
       tripId: json['tripId'] as int? ?? 0,
       placeOrder: json['placeOrder'] as num? ?? 0,
       placeName: json['placeName'] as String? ?? '',
-      placeLatitude: json['placeLatitude'] as num? ?? 0.0,
-      placeLongitude: json['placeLongitude'] as num? ?? 0.0,
+      lat: json['lat'] as num? ?? 0.0,
+      lng: json['lng'] as num? ?? 0.0,
       placeAddress: json['placeAddress'] as String? ?? '',
       navigationUrl: json['navigationUrl'] as String? ?? '',
     );
@@ -54,8 +54,8 @@ class ModelPlace {
     return ModelPlace(
       id: json['id'] as int? ?? 0,
       placeName: json['place_name'] as String? ?? '',
-      placeLatitude: json['y'] as num? ?? 0.0,
-      placeLongitude: json['x'] as num? ?? 0.0,
+      lat: json['y'] as num? ?? 0.0,
+      lng: json['x'] as num? ?? 0.0,
       placeAddress: json['address_name'] as String? ?? '',
       navigationUrl: json['place_url'] as String? ?? '',
 
@@ -69,8 +69,8 @@ class ModelPlace {
     int? tripId,
     num? placeOrder,
     String? placeName,
-    num? placeLatitude,
-    num? placeLongitude,
+    num? lat,
+    num? lng,
     String? placeAddress,
     String? navigationUrl,
   }) {
@@ -79,8 +79,8 @@ class ModelPlace {
       tripId: tripId ?? this.tripId,
       placeOrder: placeOrder ?? this.placeOrder,
       placeName: placeName ?? this.placeName,
-      placeLatitude: placeLatitude ?? this.placeLatitude,
-      placeLongitude: placeLongitude ?? this.placeLongitude,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
       placeAddress: placeAddress ?? this.placeAddress,
       navigationUrl: navigationUrl ?? this.navigationUrl,
     );

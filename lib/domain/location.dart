@@ -4,15 +4,15 @@ import 'package:pj_trip/db/model/model_place.dart';
 class Location {
   final String address;
   final String title;
-  final num x;
-  final num y;
+  final double lng;
+  final double lat;
   final Bounds? boundingbox;
 
   Location({
     required this.address,
     required this.title,
-    required this.x,
-    required this.y,
+    required this.lng,
+    required this.lat,
     this.boundingbox,
   });
 
@@ -20,16 +20,16 @@ class Location {
     return Location(
       address: json['address_name'],
       title: json['place_name'],
-      x: double.parse(json['x']),
-      y: double.parse(json['y']),
+      lng: double.parse(json['x']),
+      lat: double.parse(json['y']),
     );
   }
   factory Location.googleFromJson(Map<String, dynamic> json) {
     return Location(
       address: json['formattedAddress'],
       title: json['displayName']['text'] ?? '',
-      x: json['location']['latitude'],
-      y: json['location']['longitude'],
+      lng: json['location']['longitude'],
+      lat: json['location']['latitude'],
     );
   }
 
@@ -46,8 +46,8 @@ class Location {
           json['address']['country'] ??
           json['address']['country_code'] ??
           '',
-      x: double.parse(json['lon'] ?? '0'),
-      y: double.parse(json['lat'] ?? '0'),
+      lng: double.parse(json['lon'] ?? '0'),
+      lat: double.parse(json['lat'] ?? '0'),
       boundingbox: Bounds(
         lowLatitude: double.parse(json['boundingbox'][0] ?? '0'),
         lowLongitude: double.parse(json['boundingbox'][2] ?? '0'),
@@ -61,8 +61,8 @@ class Location {
     return Location(
       address: map['address'] ?? '',
       title: map['title'] ?? '',
-      x: map['x'] ?? 0,
-      y: map['y'] ?? 0,
+      lng: map['lng'] ?? 0.0,
+      lat: map['lat'] ?? 0.0,
     );
   }
 
@@ -72,16 +72,16 @@ class Location {
     return other is Location &&
         other.address == address &&
         other.title == title &&
-        other.x == x &&
-        other.y == y;
+        other.lng == lng &&
+        other.lat == lat;
   }
 
   @override
   int get hashCode {
-    return address.hashCode ^ title.hashCode ^ x.hashCode ^ y.hashCode;
+    return address.hashCode ^ title.hashCode ^ lng.hashCode ^ lat.hashCode;
   }
-
-  /**
+}
+/**
 
 kakao  response
 {
@@ -100,7 +100,6 @@ kakao  response
 }
 
  */
-}
 
 final googleResponse = {
   "results": [

@@ -47,12 +47,7 @@ class MapNaverHook extends HookConsumerWidget {
       }
       final coords = <NLatLng>[];
       for (final place in places) {
-        coords.add(
-          NLatLng(
-            place.placeLatitude.toDouble(),
-            place.placeLongitude.toDouble(),
-          ),
-        );
+        coords.add(NLatLng(place.lat.toDouble(), place.lng.toDouble()));
       }
       final path = NMultipartPath(
         coords: coords,
@@ -80,10 +75,7 @@ class MapNaverHook extends HookConsumerWidget {
           markers.add(
             NMarker(
               id: 'trip_place_${place.id}',
-              position: NLatLng(
-                place.placeLatitude.toDouble(),
-                place.placeLongitude.toDouble(),
-              ),
+              position: NLatLng(place.lat.toDouble(), place.lng.toDouble()),
               icon: iconImage,
             ),
           );
@@ -101,7 +93,7 @@ class MapNaverHook extends HookConsumerWidget {
           initialCamera!.lng != -1 &&
           initialCamera!.lat != 0 &&
           initialCamera!.lng != 0) {
-        return NLatLng(initialCamera!.lng, initialCamera!.lat);
+        return NLatLng(initialCamera!.lat, initialCamera!.lng);
       }
       if (camera.lat != -1 &&
           camera.lng != -1 &&
@@ -114,14 +106,14 @@ class MapNaverHook extends HookConsumerWidget {
 
       if (currentPlaces.isNotEmpty) {
         return NLatLng(
-          currentPlaces.first.placeLatitude.toDouble(),
-          currentPlaces.first.placeLongitude.toDouble(),
+          currentPlaces.first.lat.toDouble(),
+          currentPlaces.first.lng.toDouble(),
         );
       }
 
       return NLatLng(
-        currentTravel.placeLatitude.toDouble(),
-        currentTravel.placeLongitude.toDouble(),
+        currentTravel.lat.toDouble(),
+        currentTravel.lng.toDouble(),
       );
     }
 

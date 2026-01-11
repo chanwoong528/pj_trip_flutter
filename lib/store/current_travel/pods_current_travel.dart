@@ -14,8 +14,8 @@ class CurrentTravel extends _$CurrentTravel {
     id: 0,
     travelName: '',
     placeName: '',
-    placeLatitude: 0,
-    placeLongitude: 0,
+    lat: 0,
+    lng: 0,
     trips: [],
   );
 
@@ -28,8 +28,8 @@ class CurrentTravel extends _$CurrentTravel {
       id: state.id,
       travelName: state.travelName,
       placeName: state.placeName,
-      placeLatitude: state.placeLatitude,
-      placeLongitude: state.placeLongitude,
+      lat: state.lat,
+      lng: state.lng,
       trips: [...state.trips, trip],
     );
   }
@@ -39,8 +39,8 @@ class CurrentTravel extends _$CurrentTravel {
       id: state.id,
       travelName: state.travelName,
       placeName: state.placeName,
-      placeLatitude: state.placeLatitude,
-      placeLongitude: state.placeLongitude,
+      lat: state.lat,
+      lng: state.lng,
       trips: state.trips.where((t) => t.id != tripId).toList(),
     );
   }
@@ -50,8 +50,8 @@ class CurrentTravel extends _$CurrentTravel {
       id: state.id,
       travelName: state.travelName,
       placeName: state.placeName,
-      placeLatitude: state.placeLatitude,
-      placeLongitude: state.placeLongitude,
+      lat: state.lat,
+      lng: state.lng,
       trips: state.trips
           .map(
             (t) =>
@@ -66,8 +66,8 @@ class CurrentTravel extends _$CurrentTravel {
       id: state.id,
       travelName: state.travelName,
       placeName: state.placeName,
-      placeLatitude: state.placeLatitude,
-      placeLongitude: state.placeLongitude,
+      lat: state.lat,
+      lng: state.lng,
       trips: state.trips
           .map(
             (t) => t.id == tripId

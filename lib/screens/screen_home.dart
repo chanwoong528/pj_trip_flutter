@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
-import 'package:flutter_slidable/flutter_slidable.dart';
-
+import 'package:pj_trip/components/ui/travel_card.dart';
 import 'package:pj_trip/components/ui/home_carousel.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/service_db.dart';
-
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import 'package:pj_trip/services/service_travel.dart';
-
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
 
 class ScreenHomeHook extends HookConsumerWidget {
@@ -20,12 +18,11 @@ class ScreenHomeHook extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final travelsState = useState<List<ModelTravel>>([]);
     final currentTravel = ref.watch(currentTravelProvider);
+    final heroImage = useState('assets/images/paris.jpg');
 
     Future<void> deleteTravel(ModelTravel travel) async {
       try {
         final database = await ServiceDB.getDatabase();
-
-        // 먼저 관련된 place들을 삭제
         final trips = await database.query(
           'trip',
           where: 'travelId = ?',
@@ -40,14 +37,12 @@ class ScreenHomeHook extends HookConsumerWidget {
           );
         }
 
-        // trip들을 삭제
         await database.delete(
           'trip',
           where: 'travelId = ?',
           whereArgs: [travel.id],
         );
 
-        // travel 삭제
         await database.delete(
           'travel',
           where: 'id = ?',
@@ -58,30 +53,29 @@ class ScreenHomeHook extends HookConsumerWidget {
             .where((t) => t.id != travel.id)
             .toList();
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${travel.travelName} 여행이 삭제되었습니다.'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('${travel.travelName} deleted.'),
+              backgroundColor: AppColors.error,
+              behavior: SnackBarBehavior.floating,
+              margin: const EdgeInsets.all(16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          );
+        }
       } catch (e) {
         debugPrint('Error deleting travel: $e');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('삭제 중 오류가 발생했습니다.'),
-            backgroundColor: Colors.red,
-          ),
-        );
       }
     }
 
-    void shareTravel(ModelTravel travel) async {
-      final trips = travel.trips;
-
-      final tripCount = trips.length;
-
-      final message = '여행 정보를 공유합니다.\n\n일정: $tripCount일';
+    void shareTravel(ModelTravel travel) {
+      final tripCount = travel.trips.length;
+      final message = 'Sharing travel info.\n\nDuration: $tripCount days';
       final encodedMessage = Uri.encodeComponent(message);
+      // ignore: unused_local_variable
       final url =
           'https://www.google.com/maps/dir/?api=1&travelmode=driving&waypoints=$encodedMessage';
     }
@@ -98,87 +92,218 @@ class ScreenHomeHook extends HookConsumerWidget {
       return null;
     }, [currentTravel.id]);
 
+    final l10n = AppLocalizations.of(context);
+
+    // Provide default values if l10n is not yet initialized (e.g. during heavy reloads)
+    final String myTrips = l10n?.myTrips ?? 'My Trips';
+    final String createTrip = l10n?.createTrip ?? 'New Trip';
+    final String noTrips = l10n?.noTrips ?? 'No trips yet';
+    final String planYourTrip = l10n?.planYourTrip ?? 'Tap to create';
+
     return Scaffold(
-      appBar: AppBar(title: Text('Home')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.pushNamed(context, '/travel');
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await Navigator.pushNamed(context, '/travel');
+          final travels = await ServiceTravel.getTravelsWithTrips();
+          travelsState.value = travels;
         },
-        child: Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
+        label: Text(createTrip),
       ),
-      body: Column(
-        children: [
-          HomeCarousel(),
-
-          Expanded(
-            child: ListView.builder(
-              itemCount: travelsState.value.length,
-              itemBuilder: (context, index) {
-                final travel = travelsState.value[index];
-                final tripCount = travel.trips.length;
-
-                return Slidable(
-                  key: ValueKey(travel.id),
-                  endActionPane: ActionPane(
-                    motion: const ScrollMotion(),
-                    children: [
-                      SlidableAction(
-                        onPressed: (_) => deleteTravel(travel),
-                        backgroundColor: Colors.red,
-                        foregroundColor: Colors.white,
-                        icon: Icons.delete,
-                        label: '삭제',
-                      ),
-                      SlidableAction(
-                        onPressed: (_) => shareTravel(travel),
-                        backgroundColor: Colors.blue,
-                        foregroundColor: Colors.white,
-                        icon: Icons.share,
-                        label: '공유',
-                      ),
-                    ],
-                  ),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 2,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 280.0,
+            floating: false,
+            pinned: true,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            flexibleSpace: FlexibleSpaceBar(
+              background: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 500),
+                    child: Image.asset(
+                      key: ValueKey(heroImage.value),
+                      heroImage.value,
+                      fit: BoxFit.cover,
+                      color: Colors.black.withValues(alpha: 0.3),
+                      colorBlendMode: BlendMode.darken,
                     ),
+                  ),
+                  Container(
                     decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: Colors.grey.withValues(alpha: 0.2),
-                          width: 1,
-                        ),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Theme.of(context).scaffoldBackgroundColor,
+                        ],
+                        stops: const [0.6, 1.0],
                       ),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 0,
-                        vertical: 8,
-                      ),
-                      title: Text(
-                        travel.travelName,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${travel.placeName} -일정 $tripCount일',
-                        style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                      ),
-                      trailing: Icon(
-                        Icons.arrow_forward_ios,
-                        size: 16,
-                        color: Colors.grey[400],
-                      ),
-                      onTap: () => navigateToMap(travel),
                     ),
                   ),
-                );
-              },
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            l10n?.planYourTrip ?? 'Where to next?',
+                            style: AppTextStyles.display.copyWith(
+                              color: Colors.white,
+                              fontSize: 36,
+                              fontWeight: FontWeight.bold,
+                              height: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Explore the world with us.',
+                            style: AppTextStyles.bodyLarge.copyWith(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 18,
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+                          GestureDetector(
+                            onTap: () async {
+                              await Navigator.pushNamed(context, '/travel');
+                              final travels =
+                                  await ServiceTravel.getTravelsWithTrips();
+                              travelsState.value = travels;
+                            },
+                            child: Container(
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.95),
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.1),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.search_rounded,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    createTrip,
+                                    style: AppTextStyles.bodyMedium.copyWith(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.1,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      color: AppColors.primary,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 24.0),
+              child: HomeCarousel(
+                onPageChanged: (imagePath) {
+                  heroImage.value = imagePath;
+                },
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(
+                myTrips,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            sliver: travelsState.value.isEmpty
+                ? SliverToBoxAdapter(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 48.0),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.flight_takeoff_rounded,
+                              size: 80,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.2),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              noTrips,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.5),
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                : SliverList(
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final travel = travelsState.value[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: TravelCard(
+                          travel: travel,
+                          onTap: () => navigateToMap(travel),
+                          onDelete: (context) => deleteTravel(travel),
+                          onShare: (context) => shareTravel(travel),
+                        ),
+                      );
+                    }, childCount: travelsState.value.length),
+                  ),
+          ),
+          // Bottom padding for FAB
+          const SliverToBoxAdapter(child: SizedBox(height: 100)),
         ],
       ),
     );

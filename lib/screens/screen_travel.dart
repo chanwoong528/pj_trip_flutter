@@ -1,33 +1,43 @@
-import 'package:flutter/material.dart';
-import 'package:pj_trip/components/map/map_naver_hook.dart';
-import 'package:pj_trip/db/service_db.dart';
-import 'package:pj_trip/services/service_search.dart';
-import 'package:pj_trip/domain/location.dart';
-
-import 'package:pj_trip/components/map/map_google.dart';
-
-import 'package:pj_trip/screens/screen_map.dart';
-import 'package:pj_trip/store/pods_camera.dart';
 import 'dart:async';
 
-import 'package:pj_trip/utils/camera_math.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
-import 'package:pj_trip/store/pods_searched_marker.dart';
-import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/components/map/map_google.dart';
+import 'package:pj_trip/components/map/map_naver_hook.dart';
+import 'package:pj_trip/components/ui/custom_text_field.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/model/model_place.dart';
+import 'package:pj_trip/db/service_db.dart';
+import 'package:pj_trip/domain/location.dart';
+import 'package:pj_trip/screens/screen_map.dart';
+import 'package:pj_trip/services/service_search.dart';
+import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/pods_camera.dart';
+import 'package:pj_trip/store/pods_searched_marker.dart';
+import 'package:pj_trip/utils/camera_math.dart';
 
 class ScreenTravelHook extends HookConsumerWidget {
-  const ScreenTravelHook({super.key, this.travelName});
-
   final String? travelName;
+  final double? initialLat;
+  final double? initialLng;
+
+  const ScreenTravelHook({
+    super.key,
+    this.travelName,
+    this.initialLat,
+    this.initialLng,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final serviceSearch = ServiceSearch();
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
 
     final travelNameController = useTextEditingController();
     final daysController = useTextEditingController();
@@ -35,24 +45,26 @@ class ScreenTravelHook extends HookConsumerWidget {
     final searchResults = useState<List<Location>>([]);
 
     final targetLocation = useState<Location>(
-      Location(address: '', title: '', x: 126.9780, y: 37.5665),
+      Location(address: '', title: '', lng: 126.9780, lat: 37.5665),
     );
     final isLoading = useState<bool>(false);
     final debounceTimer = useRef<Timer?>(null);
 
     Future<void> searchPlace(String query) async {
-      // 이전 타이머가 있다면 취소
-      if (query.isEmpty) return;
+      if (query.isEmpty) {
+        searchResults.value = [];
+        return;
+      }
 
       debounceTimer.value?.cancel();
-      // 1초 딜레이 후 검색 실행 (API 제한 방지)
-      debounceTimer.value = Timer(const Duration(milliseconds: 1000), () async {
+      debounceTimer.value = Timer(const Duration(milliseconds: 800), () async {
         if (query.isNotEmpty) {
-          final results = await serviceSearch.searchPlaceNominatim(query);
-          debugPrint('검색 결과 개수: ${results.length}');
-          searchResults.value = results;
-        } else {
-          searchResults.value = [];
+          try {
+            final results = await serviceSearch.searchPlaceNominatim(query);
+            searchResults.value = results;
+          } catch (e) {
+            debugPrint('Search error: $e');
+          }
         }
       });
     }
@@ -60,16 +72,17 @@ class ScreenTravelHook extends HookConsumerWidget {
     void onTapSearchedCity(Location place) {
       targetLocation.value = place;
       searchResults.value = [];
+      FocusManager.instance.primaryFocus?.unfocus();
 
       ref
           .read(cameraProvider.notifier)
-          .setCameraLocation(place.y.toDouble(), place.x.toDouble());
+          .setCameraLocation(place.lat.toDouble(), place.lng.toDouble());
 
       ref
           .read(markerProvider.notifier)
           .setMarkerLocation(
-            place.y.toDouble(),
-            place.x.toDouble(),
+            place.lat.toDouble(),
+            place.lng.toDouble(),
             'searched_marker',
             place.title,
           );
@@ -77,9 +90,13 @@ class ScreenTravelHook extends HookConsumerWidget {
 
     Future<void> addTravelToDB() async {
       if (travelNameController.text.isEmpty || daysController.text.isEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('여행 이름과 일수를 입력해주세요')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.enterInfo),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
         return;
       }
 
@@ -90,8 +107,8 @@ class ScreenTravelHook extends HookConsumerWidget {
         final travelId = await database.insert('travel', {
           'travelName': travelNameController.text,
           'placeName': targetLocation.value.title,
-          'placeLatitude': targetLocation.value.y,
-          'placeLongitude': targetLocation.value.x,
+          'lat': targetLocation.value.lat,
+          'lng': targetLocation.value.lng,
           'boundsHighLongitude':
               targetLocation.value.boundingbox?.highLongitude,
           'boundsHighLatitude': targetLocation.value.boundingbox?.highLatitude,
@@ -100,10 +117,11 @@ class ScreenTravelHook extends HookConsumerWidget {
         });
 
         final batch = database.batch();
-        for (int i = 0; i < int.parse(daysController.text); i++) {
+        final days = int.tryParse(daysController.text) ?? 1;
+        for (int i = 0; i < days; i++) {
           batch.insert('trip', {
             'travelId': travelId,
-            'tripName': '${travelNameController.text} ${i + 1}일 여행',
+            'tripName': '${travelNameController.text} Day ${i + 1}',
             'tripOrder': i + 1,
           });
         }
@@ -115,14 +133,12 @@ class ScreenTravelHook extends HookConsumerWidget {
           whereArgs: [travelId],
         );
 
-        debugPrint('trips:>>> ${trips.map((e) => e['tripName']).toList()}');
-
         final targetTravel = ModelTravel(
           id: travelId,
           travelName: travelNameController.text,
           placeName: targetLocation.value.title,
-          placeLatitude: targetLocation.value.y,
-          placeLongitude: targetLocation.value.x,
+          lat: targetLocation.value.lat,
+          lng: targetLocation.value.lng,
           bounds: Bounds(
             highLatitude: targetLocation.value.boundingbox?.highLatitude ?? 0.0,
             lowLatitude: targetLocation.value.boundingbox?.lowLatitude ?? 0.0,
@@ -141,255 +157,278 @@ class ScreenTravelHook extends HookConsumerWidget {
               )
               .toList(),
         );
+
         ref.read(currentTravelProvider.notifier).setCurrentTravel(targetTravel);
 
         if (context.mounted) {
-          Navigator.push(
+          Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => ScreenMapHook()),
+            MaterialPageRoute(builder: (context) => const ScreenMapHook()),
           );
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('여행이 성공적으로 추가되었습니다!')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.successCreate),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
       } catch (e) {
-        debugPrint('DB 오류: $e');
+        debugPrint('DB Error: $e');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: $e'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
       } finally {
         isLoading.value = false;
       }
     }
 
     useEffect(() {
-      travelNameController.text = travelName ?? '';
-      searchPlace(travelNameController.text);
+      if (initialLat != null && initialLng != null && travelName != null) {
+        // If we have precise coordinates, use them immediately
+        final place = Location(
+          address: '', // Address will be fetched asynchronously or left empty
+          title: travelName!,
+          lat: initialLat!,
+          lng: initialLng!,
+        );
+        targetLocation.value = place;
+        travelNameController.text = travelName!;
+
+        // Immediate camera update
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          ref
+              .read(cameraProvider.notifier)
+              .setCameraLocation(initialLat!, initialLng!);
+        });
+      } else if (travelName != null) {
+        // Fallback to name-based search if no coordinates
+        travelNameController.text = travelName!;
+        searchPlace(travelName!);
+      }
       return null;
-    }, [travelName]);
+    }, [travelName, initialLat, initialLng]);
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: Colors.grey, height: 1),
-        ),
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Container(
-                height: 40,
-                decoration: BoxDecoration(color: Colors.white),
-                child: TextField(
-                  controller: travelNameController,
-                  textAlignVertical: TextAlignVertical.center,
-                  style: const TextStyle(fontSize: 18, height: 1.5),
-                  decoration: InputDecoration(
-                    hintText: 'Where to go?',
-                    border: InputBorder.none,
-                  ),
-                  onChanged: (value) => searchPlace(value),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 40,
-              width: 40,
-              child: IconButton(
-                onPressed: () {},
-                icon: const Icon(Icons.save),
-                padding: EdgeInsets.zero,
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: Container(
+          margin: const EdgeInsets.only(left: 16),
+          decoration: BoxDecoration(
+            color: theme.cardColor,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 8,
+              ),
+            ],
+          ),
+          child: IconButton(
+            icon: Icon(Icons.arrow_back, color: theme.iconTheme.color),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
       ),
-      body: Column(
+      body: Stack(
         children: [
-          // 검색 결과 드롭다운
-          if (searchResults.value.isNotEmpty) ...[
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 200),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(
-                  bottom: BorderSide(color: Colors.grey.shade300, width: 1),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
+          // Map Background
+          Positioned.fill(
+            child: isLocationInKorea(targetLocation.value)
+                ? MapNaverHook(
+                    initialCamera: CameraModel(
+                      lat: targetLocation.value.lat.toDouble(),
+                      lng: targetLocation.value.lng.toDouble(),
+                      zoom: 12,
+                    ),
+                  )
+                : MapGoogleHook(
+                    initialCamera: CameraModel(
+                      lat: targetLocation.value.lat.toDouble(),
+                      lng: targetLocation.value.lng.toDouble(),
+                      zoom: 12,
+                    ),
                   ),
-                ],
-              ),
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemCount: searchResults.value.length,
-                itemBuilder: (context, index) {
-                  final item = searchResults.value[index];
-                  return ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
+          ),
+
+          // Search Card
+          Positioned(
+            top: 100,
+            left: 20,
+            right: 20,
+            child: Column(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.cardColor,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.1),
+                        blurRadius: 20,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  padding: const EdgeInsets.all(5),
+                  child: CustomTextField(
+                    controller: travelNameController,
+                    hintText: l10n.whereTo,
+                    prefixIcon: Icons.search_rounded,
+                    onChanged: searchPlace,
+                  ),
+                ),
+                if (searchResults.value.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    decoration: BoxDecoration(
+                      color: theme.cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 20,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    leading: Icon(Icons.location_on),
-                    title: Text(
-                      item.title.isNotEmpty ? item.title : '이름 없음',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+                    constraints: const BoxConstraints(maxHeight: 250),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: ListView.separated(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        itemCount: searchResults.value.length,
+                        separatorBuilder: (context, index) => Divider(
+                          height: 1,
+                          color: theme.dividerColor.withValues(alpha: 0.1),
+                        ),
+                        itemBuilder: (context, index) {
+                          final item = searchResults.value[index];
+                          return ListTile(
+                            leading: Icon(
+                              Icons.location_on_outlined,
+                              color: theme.primaryColor,
+                            ),
+                            title: Text(
+                              item.title.isNotEmpty ? item.title : 'Unknown',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              item.address,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            onTap: () => onTapSearchedCity(item),
+                          );
+                        },
                       ),
                     ),
-                    subtitle: Text(
-                      item.address.isNotEmpty ? item.address : '주소 없음',
-                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => onTapSearchedCity(item),
-                  );
-                },
-              ),
+                  ),
+              ],
             ),
-          ],
-          // 선택된 위치가 있으면 지도와 여행 정보 표시
-          if (targetLocation.value.title.isNotEmpty) ...[
-            Expanded(
-              child: SizedBox(
-                width: double.infinity,
-                height: double.infinity,
-                child: isLocationInKorea(targetLocation.value)
-                    ? MapNaverHook(
-                        initialCamera: CameraModel(
-                          lat: targetLocation.value.x.toDouble(),
-                          lng: targetLocation.value.y.toDouble(),
-                          zoom: 12,
-                        ),
-                      )
-                    : MapGoogleHook(
-                        initialCamera: CameraModel(
-                          lat: targetLocation.value.x.toDouble(),
-                          lng: targetLocation.value.y.toDouble(),
-                          zoom: 12,
-                        ),
-                      ),
-              ),
-            ),
-            // 바텀시트로 여행 정보 표시
-            if (targetLocation.value.title.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.all(20),
+          ),
+
+          // Bottom Sheet for Details
+          if (targetLocation.value.title.isNotEmpty)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: theme.cardColor,
                   borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
+                    topLeft: Radius.circular(32),
+                    topRight: Radius.circular(32),
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, -2),
+                      blurRadius: 20,
+                      offset: const Offset(0, -4),
                     ),
                   ],
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 드래그 핸들
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey[300],
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    // 위치 정보
-                    Text(
-                      targetLocation.value.title,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      targetLocation.value.address,
-                      style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                    ),
-                    const SizedBox(height: 24),
-                    // 여행 일수 입력
-                    TextField(
-                      controller: daysController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: '여행 일수',
-                        hintText: '몇 일 동안 여행하시나요?',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.calendar_today),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    // 여행 추가 버튼
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: isLoading.value ? null : addTravelToDB,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blue,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey[300],
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
-                        child: isLoading.value
-                            ? const CircularProgressIndicator(
-                                color: Colors.white,
-                              )
-                            : const Text(
-                                '여행 추가',
-                                style: TextStyle(fontSize: 16),
-                              ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-          ] else ...[
-            // 선택된 위치가 없을 때 기본 메시지
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 64,
-                      color: Colors.grey[400],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '위치를 검색하여 선택해주세요',
-                      style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                    ),
-                  ],
+                      const SizedBox(height: 24),
+                      Text(
+                        targetLocation.value.title,
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        targetLocation.value.address,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 24),
+                      CustomTextField(
+                        controller: daysController,
+                        hintText: l10n.howManyDays,
+                        prefixIcon: Icons.calendar_today_rounded,
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: ElevatedButton(
+                          onPressed: isLoading.value ? null : addTravelToDB,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: theme.primaryColor,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: isLoading.value
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  l10n.createTrip,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ],
         ],
       ),
     );

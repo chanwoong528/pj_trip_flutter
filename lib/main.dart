@@ -3,6 +3,8 @@ import 'package:flutter_naver_map/flutter_naver_map.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
 import 'screens/screen_home.dart';
 import 'screens/screen_map.dart';
@@ -13,6 +15,7 @@ import 'services/service_location.dart';
 import 'db/service_db.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized(); // runApp 실행 이전이면 필요
@@ -80,8 +83,20 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(primarySwatch: Colors.blue),
+      title: 'Trip Scheduler',
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.dark, // Default to Dark Mode as requested
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('en'), // English
+        Locale('ko'), // Korean
+      ],
       initialRoute: '/',
       routes: {
         '/': (context) => const ScreenHomeHook(),

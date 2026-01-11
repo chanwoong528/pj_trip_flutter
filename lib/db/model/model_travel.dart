@@ -5,8 +5,11 @@ class ModelTravel {
   final int id;
   final String travelName;
   final String placeName;
-  final num placeLatitude;
-  final num placeLongitude;
+  final num lat;
+  final num lng;
+  final bool isSponsored;
+  final String? sponsorName;
+  final String? description;
   final Bounds? bounds;
   List<ModelTrip> trips;
 
@@ -14,8 +17,11 @@ class ModelTravel {
     required this.id,
     required this.travelName,
     required this.placeName,
-    required this.placeLatitude,
-    required this.placeLongitude,
+    required this.lat,
+    required this.lng,
+    this.isSponsored = false,
+    this.sponsorName,
+    this.description,
     this.bounds,
     this.trips = const [],
   });
@@ -24,9 +30,6 @@ class ModelTravel {
   }
 
   bool isLocationKorea() {
-    return placeLatitude > 33 &&
-        placeLatitude < 38.5 &&
-        placeLongitude > 124 &&
-        placeLongitude < 132;
+    return lat > 33 && lat < 38.5 && lng > 124 && lng < 132;
   }
 }

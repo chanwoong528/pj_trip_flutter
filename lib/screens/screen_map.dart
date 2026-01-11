@@ -65,8 +65,8 @@ class ScreenMapHook extends HookConsumerWidget {
             ref
                 .read(cameraProvider.notifier)
                 .setCameraLocation(
-                  targetLocation.y,
-                  targetLocation.x,
+                  targetLocation.lat,
+                  targetLocation.lng,
                   zoom: 12,
                 );
 
@@ -101,8 +101,8 @@ class ScreenMapHook extends HookConsumerWidget {
       // 경도 :
       // 35.1568699
       final targetLocation = Location(
-        x: place.mapx,
-        y: place.mapy,
+        lng: place.mapx,
+        lat: place.mapy,
         title: place.title,
         address: place.address,
       );
@@ -180,8 +180,8 @@ class ScreenMapHook extends HookConsumerWidget {
         ref
             .read(cameraProvider.notifier)
             .setCameraLocation(
-              avgCenterLocation.y.toDouble(),
-              avgCenterLocation.x.toDouble(),
+              avgCenterLocation.lat.toDouble(),
+              avgCenterLocation.lng.toDouble(),
               zoom: zoom,
             );
       });
@@ -222,9 +222,9 @@ class ScreenMapHook extends HookConsumerWidget {
                     height:
                         MediaQuery.of(context).size.height *
                         (isExpanded.value ? 0.4 : 0.20),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.only(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(20),
                         topRight: Radius.circular(20),
                       ),
@@ -300,9 +300,9 @@ class ScreenMapHook extends HookConsumerWidget {
                 ] else ...[
                   Container(
                     height: MediaQuery.of(context).size.height * 0.3,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.only(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(20),
                         topRight: Radius.circular(20),
                       ),
@@ -323,7 +323,7 @@ class ScreenMapHook extends HookConsumerWidget {
             child: Container(
               height: 50,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(25),
                 boxShadow: [
                   BoxShadow(
@@ -338,7 +338,10 @@ class ScreenMapHook extends HookConsumerWidget {
                   IconButton(
                     onPressed: () =>
                         Navigator.popUntil(context, ModalRoute.withName('/')),
-                    icon: const Icon(Icons.arrow_back, color: Colors.black87),
+                    icon: Icon(
+                      Icons.arrow_back,
+                      color: Theme.of(context).iconTheme.color,
+                    ),
                   ),
                   Expanded(
                     child: GestureDetector(
@@ -355,7 +358,7 @@ class ScreenMapHook extends HookConsumerWidget {
                             Text(
                               '장소를 검색하세요',
                               style: TextStyle(
-                                color: Colors.grey[600],
+                                color: Theme.of(context).hintColor,
                                 fontSize: 16,
                               ),
                             ),

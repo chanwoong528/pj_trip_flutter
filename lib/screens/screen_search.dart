@@ -54,8 +54,8 @@ class ScreenSearchHook extends HookConsumerWidget {
       ref
           .read(markerProvider.notifier)
           .setMarkerLocation(
-            place.y.toDouble(),
-            place.x.toDouble(),
+            place.lat.toDouble(),
+            place.lng.toDouble(),
             'searched_marker',
             place.title,
           );
@@ -74,7 +74,7 @@ class ScreenSearchHook extends HookConsumerWidget {
       appBar: AppBar(
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: Colors.grey, height: 1),
+          child: Container(color: Theme.of(context).dividerColor, height: 1),
         ),
         title: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -83,7 +83,7 @@ class ScreenSearchHook extends HookConsumerWidget {
             Expanded(
               child: Container(
                 height: 40,
-                decoration: BoxDecoration(color: Colors.white),
+                decoration: BoxDecoration(color: Theme.of(context).cardColor),
                 child: TextField(
                   controller: searchController,
                   focusNode: focusNode,
@@ -109,19 +109,22 @@ class ScreenSearchHook extends HookConsumerWidget {
             ),
           ],
         ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        foregroundColor: Theme.of(context).iconTheme.color,
         elevation: 0,
       ),
       body: isLoading.value
           ? const Center(child: CircularProgressIndicator())
           : searchResults.value.isEmpty
-          ? const Padding(
+          ? Padding(
               padding: EdgeInsets.all(16.0),
               child: Center(
                 child: Text(
                   '검색 결과가 여기에 표시됩니다',
-                  style: TextStyle(fontSize: 16, color: Colors.grey),
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Theme.of(context).hintColor,
+                  ),
                 ),
               ),
             )

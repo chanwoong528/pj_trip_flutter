@@ -1,0 +1,23 @@
+{
+  "appTitle": "트립 스케줄러",
+  "myTrips": "나의 여행",
+  "planYourTrip": "여행을 계획해보세요",
+  "createTrip": "여행 만들기",
+  "noTrips": "계획된 여행이 없습니다",
+  "searchLocation": "장소 검색",
+  "tripName": "여행 이름",
+  "duration": "기간 (일)",
+  "cancel": "취소",
+  "save": "저장",
+  "delete": "삭제",
+  "share": "공유",
+  "days": "일",
+  "whereTo": "어디로 떠나시나요?",
+  "howManyDays": "며칠 동안?",
+  "enterInfo": "여행 이름과 기간을 입력해주세요.",
+  "successCreate": "여행 계획이 생성되었습니다!",
+  "noTravelInfo": "여행 정보가 없습니다",
+  "searchPlaceHint": "장소를 검색하세요",
+  "searchResultHere": "검색 결과가 여기에 표시됩니다",
+  "unknown": "알 수 없음"
+}

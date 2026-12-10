@@ -1,10 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- 지도 타일과 장소 검색에 필요. 위치 권한은 사용하지 않으므로 선언하지 않는다. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="pj_trip"
+        android:label="Trip Scheduler"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -37,9 +36,7 @@
 
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="${GOOGLE_MAPS_API_KEY_AOS}" 
-            android:scheme="${GOOGLE_MAPS_API_KEY_AOS}"
-            />
+            android:value="${GOOGLE_MAPS_API_KEY_AOS}" />
 
     </application>
     <!-- Required to query activities that can process text, see:
@@ -51,6 +48,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- 길찾기 링크(https)를 지도 앱/브라우저로 열기 위해 필요 (url_launcher). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
         </intent>
     </queries>
 </manifest>

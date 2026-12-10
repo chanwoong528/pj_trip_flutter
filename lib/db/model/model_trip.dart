@@ -1,13 +1,8 @@
 import 'package:pj_trip/db/model/model_place.dart';
 
+/// 여행의 하루(일차).
 class ModelTrip {
-  final int id;
-  final int travelId;
-  final String tripName;
-  final num tripOrder;
-  List<ModelPlace> places;
-
-  ModelTrip({
+  const ModelTrip({
     required this.id,
     required this.travelId,
     required this.tripName,
@@ -15,27 +10,40 @@ class ModelTrip {
     this.places = const [],
   });
 
-  ModelTrip copyWith({
-    int? id,
-    int? travelId,
-    String? tripName,
-    num? tripOrder,
-    List<ModelPlace>? places,
+  final int id;
+  final int travelId;
+  final String tripName;
+
+  /// 1부터 시작하는 일차 번호.
+  final int tripOrder;
+  final List<ModelPlace> places;
+
+  factory ModelTrip.fromMap(
+    Map<String, dynamic> map, {
+    List<ModelPlace> places = const [],
   }) {
     return ModelTrip(
-      id: id ?? this.id,
-      travelId: travelId ?? this.travelId,
-      tripName: tripName ?? this.tripName,
-      tripOrder: tripOrder ?? this.tripOrder,
+      id: map['id'] as int,
+      travelId: map['travelId'] as int,
+      tripName: map['tripName'] as String? ?? '',
+      tripOrder: (map['tripOrder'] as num?)?.toInt() ?? 1,
+      places: places,
+    );
+  }
+
+  ModelTrip copyWith({List<ModelPlace>? places}) {
+    return ModelTrip(
+      id: id,
+      travelId: travelId,
+      tripName: tripName,
+      tripOrder: tripOrder,
       places: places ?? this.places,
     );
   }
 
-  void addPlace(ModelPlace place) {
-    places = [...places, place];
-  }
-
-  void setPlaces(List<ModelPlace> places) {
-    this.places = places;
-  }
+  Map<String, dynamic> toBackupJson() => {
+    'tripName': tripName,
+    'tripOrder': tripOrder,
+    'places': places.map((place) => place.toBackupJson()).toList(),
+  };
 }

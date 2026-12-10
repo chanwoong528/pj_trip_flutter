@@ -1,0 +1,7 @@
+# 복사해서 android/key.properties 로 저장한다 (git에 올리지 않는다).
+# 키스토어 생성 예:
+#   keytool -genkey -v -keystore ~/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+storeFile=/absolute/path/to/upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=

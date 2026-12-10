@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pj Trip</string>
+	<string>Trip Scheduler</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -45,16 +45,8 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<key>GoogleMapsApiKey</key>
-	<string>$(GOOGLE_MAPS_API_KEY)</string>
-	<key>NaverMapClientKey</key>
-	<string>$(NAVER_MAP_CLIENT_KEY)</string>
-	<key>ApiBaseUrl</key>
-	<string>$(API_BASE_URL)</string>
-
+	<!-- 앱은 위치를 요청하지 않지만, 지도 SDK가 위치 API를 참조하므로 심사용 문구를 둔다. -->
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app needs access to location when open.</string>
-	<key>NSLocationAlwaysUsageDescription</key>
-	<string>This app needs access to location when in the background.</string>
+	<string>지도에서 현재 위치를 표시하는 데 사용됩니다.</string>
 </dict>
 </plist>

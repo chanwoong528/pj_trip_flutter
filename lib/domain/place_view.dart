@@ -1,0 +1,69 @@
+import 'package:pj_trip/db/model/model_place.dart';
+import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/services/place_resolver/place_resolver.dart';
+
+/// 화면에 보여 줄 장소 상태.
+enum PlaceStatus {
+  loading,
+  ready,
+  offline,
+  notFound,
+  quotaExceeded,
+  unlinked,
+  failed,
+}
+
+/// 화면이 보는 장소: 저장값([place]) + 방금 다시 찾은 값([resolution]).
+class PlaceView {
+  const PlaceView({required this.place, required this.order, this.resolution});
+
+  final ModelPlace place;
+
+  /// 일차 안에서의 번호(1부터). 마커 번호와 "장소 N"에 쓴다.
+  final int order;
+
+  /// 아직 찾는 중이면 null.
+  final PlaceResolution? resolution;
+
+  ResolvedPlace? get _resolved => switch (resolution) {
+    Resolved(:final place) => place,
+    _ => null,
+  };
+
+  /// 공급자에서 방금 받은 상호. 저장하지 않는다.
+  String? get liveTitle => _nonEmpty(_resolved?.title);
+
+  /// 공급자에서 방금 받은 주소. 저장하지 않는다.
+  String? get liveAddress => _nonEmpty(_resolved?.address);
+
+  /// 사용자 이름 → 실시간 상호 → "장소 N".
+  String displayTitle(String Function(int order) placeLabel) {
+    return place.userLabel ?? liveTitle ?? placeLabel(order);
+  }
+
+  /// 지도에 그릴 좌표: 사용자 핀 → 실시간 좌표 → 허용된 캐시 좌표.
+  GeoPoint? get mapPoint => place.pin ?? resolution?.point;
+
+  PlaceStatus get status {
+    if (place.provider == PlaceProvider.unlinked) return PlaceStatus.unlinked;
+    return switch (resolution) {
+      null => PlaceStatus.loading,
+      Resolved() || LocalOnly() => PlaceStatus.ready,
+      Unlinked() => PlaceStatus.unlinked,
+      NotFound() => PlaceStatus.notFound,
+      Offline() => PlaceStatus.offline,
+      QuotaExceeded() => PlaceStatus.quotaExceeded,
+      LookupFailed() => PlaceStatus.failed,
+    };
+  }
+
+  /// 위치를 다시 연결하라고 안내해야 하는 상태.
+  bool get needsRelink =>
+      status == PlaceStatus.unlinked || status == PlaceStatus.notFound;
+}
+
+String? _nonEmpty(String? value) {
+  if (value == null || value.isEmpty) return null;
+  return value;
+}

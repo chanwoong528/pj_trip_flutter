@@ -1,0 +1,142 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pj_trip/db/app_database.dart';
+import 'package:pj_trip/db/model/model_travel.dart';
+import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/new_place.dart';
+import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/pods_travel.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const _tokyo = PlaceCandidate(
+  title: '도쿄',
+  address: '일본',
+  lat: 35.6895,
+  lng: 139.6917,
+);
+
+final _tower = NewPlace.fromCandidate(
+  const PlaceCandidate(
+    title: 'Tokyo Tower',
+    address: 'Minato',
+    lat: 35.6586,
+    lng: 139.7454,
+    provider: PlaceProvider.google,
+    providerPlaceId: 'g-tower',
+  ),
+);
+
+/// 다시 읽기([getTravel])나 장소 추가를 실패하게 할 수 있는 저장소.
+class _FlakyReadRepository extends TravelRepository {
+  _FlakyReadRepository(super.database);
+
+  bool failsRead = false;
+  bool failsInsert = false;
+
+  @override
+  Future<int> addPlaceReturningId(int tripId, NewPlace place) {
+    if (failsInsert) throw StateError('insert failed');
+    return super.addPlaceReturningId(tripId, place);
+  }
+
+  @override
+  Future<ModelTravel?> getTravel(int travelId) {
+    if (failsRead) throw StateError('read failed');
+    return super.getTravel(travelId);
+  }
+}
+
+void main() {
+  late Database database;
+  late _FlakyReadRepository repository;
+  late ProviderContainer container;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    database = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: AppDatabase.openOptions,
+    );
+    repository = _FlakyReadRepository(database);
+    container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        travelRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+  });
+
+  tearDown(() async {
+    container.dispose();
+    await database.close();
+  });
+
+  Future<ModelTravel> openTokyoTravel() async {
+    final travelId = await repository.createTravel(
+      travelName: '도쿄 여행',
+      destination: _tokyo,
+      dayCount: 2,
+      startDate: null,
+    );
+    await container.read(currentTravelProvider.notifier).selectById(travelId);
+    return container.read(currentTravelProvider)!;
+  }
+
+  test('addPlaceReturningId: 커밋 뒤 새로고침만 실패하면 저장 성공으로 ID를 돌려준다', () async {
+    final travel = await openTokyoTravel();
+    final dayOne = travel.trips.first;
+
+    repository.failsRead = true;
+    final placeId = await container
+        .read(currentTravelProvider.notifier)
+        .addPlaceReturningId(dayOne.id, _tower);
+
+    repository.failsRead = false;
+    final saved = await repository.getTravel(travel.id);
+    final savedPlaces = saved!.trips.first.places;
+    expect(savedPlaces.map((place) => place.id), [placeId]);
+
+    // 돌려받은 ID로 바로 취소할 수 있다.
+    await container.read(currentTravelProvider.notifier).deletePlace(placeId);
+    final afterUndo = await repository.getTravel(travel.id);
+    expect(afterUndo!.trips.first.places, isEmpty);
+  });
+
+  test('addPlaceReturningId: INSERT 자체가 실패하면 예외를 던진다', () async {
+    final travel = await openTokyoTravel();
+    repository.failsInsert = true;
+
+    await expectLater(
+      container
+          .read(currentTravelProvider.notifier)
+          .addPlaceReturningId(travel.trips.first.id, _tower),
+      throwsStateError,
+    );
+    final saved = await repository.getTravel(travel.id);
+    expect(saved!.trips.expand((trip) => trip.places), isEmpty);
+  });
+
+  test('selectById: 다시 읽기가 실패해도 홈 목록은 먼저 무효화된다', () async {
+    final subscription = container.listen(travelListProvider, (_, _) {});
+    expect(await container.read(travelListProvider.future), isEmpty);
+
+    final travelId = await repository.createTravel(
+      travelName: '도쿄 여행',
+      destination: _tokyo,
+      dayCount: 1,
+      startDate: null,
+    );
+    repository.failsRead = true;
+    await expectLater(
+      container.read(currentTravelProvider.notifier).selectById(travelId),
+      throwsStateError,
+    );
+
+    final travels = await container.read(travelListProvider.future);
+    expect(travels.map((travel) => travel.id), [travelId]);
+    subscription.close();
+  });
+}

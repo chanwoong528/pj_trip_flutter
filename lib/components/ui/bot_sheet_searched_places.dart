@@ -1,77 +1,50 @@
 import 'package:flutter/material.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import 'package:pj_trip/services/service_search.dart';
+import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
+import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
-class BotSheetSearchedPlaces extends HookConsumerWidget {
-  const BotSheetSearchedPlaces({
-    super.key,
-    required this.places,
-    required this.onTapSinglePlace,
-  });
-  final List<SearchPlaceNaverResult> places;
-  final Function(SearchPlaceNaverResult) onTapSinglePlace;
+const double _maxHeightFraction = 0.6;
+
+/// 지도에서 찍은 지점 주변의 장소 후보 목록. 고른 후보를 `Navigator.pop`으로 돌려준다.
+class BotSheetSearchedPlaces extends StatelessWidget {
+  const BotSheetSearchedPlaces({super.key, required this.candidates});
+
+  final List<PlaceCandidate> candidates;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    void onTapListItem(SearchPlaceNaverResult place) {
-      Navigator.pop(context);
-      onTapSinglePlace(place);
-    }
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final maxHeight = MediaQuery.sizeOf(context).height * _maxHeightFraction;
 
-    if (places.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.6,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: double.infinity,
+    return BotSheetFrame(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // 드래그 핸들
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                l10n.searchResults,
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            Expanded(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Text(
-                      '검색 결과',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: places.length,
-                      itemBuilder: (context, index) => ListTile(
-                        title: Text(places[index].title),
-                        subtitle: Text(places[index].address ?? ''),
-                        onTap: () {
-                          onTapListItem(places[index]);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: candidates.length,
+                itemBuilder: (context, index) {
+                  final candidate = candidates[index];
+                  return ListTile(
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: Text(candidate.title),
+                    subtitle: candidate.address.isEmpty
+                        ? null
+                        : Text(candidate.address),
+                    onTap: () => Navigator.pop(context, candidate),
+                  );
+                },
               ),
             ),
           ],

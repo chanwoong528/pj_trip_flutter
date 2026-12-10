@@ -1,239 +1,120 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart' as google_maps;
-import 'package:pj_trip/components/ui/marker_icon.dart';
-
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-
-import 'package:pj_trip/services/service_search.dart';
-import 'package:pj_trip/store/pods_camera.dart';
-import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
-import 'package:pj_trip/store/pods_searched_marker.dart';
-import 'package:pj_trip/store/current_places/pods_current_places.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as google_maps;
 import 'package:widget_to_marker/widget_to_marker.dart';
-import 'package:pj_trip/db/model/model_place.dart';
 
-class MapGoogleHook extends HookConsumerWidget {
+import 'package:pj_trip/components/ui/marker_icon.dart';
+import 'package:pj_trip/domain/map_pin.dart';
+import 'package:pj_trip/domain/map_view_model.dart';
+
+const String _searchedMarkerId = 'searched_marker';
+const String _routePolylineId = 'route';
+const int _routePolylineWidth = 5;
+
+class MapGoogleHook extends HookWidget {
   const MapGoogleHook({
     super.key,
-    this.initialCamera,
-    this.deletePlaceId,
-    this.onTapMapGoogle,
+    required this.camera,
+    this.pins = const [],
+    this.searchedMarker,
+    this.onLongPressMap,
+    this.onTapMap,
   });
-  final CameraModel? initialCamera;
-  final int? deletePlaceId;
-  final Function(double, double)? onTapMapGoogle;
+
+  final MapCamera camera;
+  final List<MapPin> pins;
+  final SearchedMarker? searchedMarker;
+  final void Function(double lat, double lng)? onLongPressMap;
+  final void Function(double lat, double lng)? onTapMap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mapController = useRef<google_maps.GoogleMapController?>(null);
-    final curMarker = ref.watch(markerProvider);
-    final camera = ref.watch(cameraProvider);
-    final currentTravel = ref.watch(currentTravelProvider);
-    final currentPlaces = ref.watch(currentPlacesProvider);
-    final markers = useState<Set<google_maps.Marker>>({});
-    final polylines = useState<Set<google_maps.Polyline>>({});
+  Widget build(BuildContext context) {
+    final mapController = useState<google_maps.GoogleMapController?>(null);
+    final placeMarkers = useState<Set<google_maps.Marker>>({});
+    // 비동기 아이콘 생성이 겹쳤을 때 마지막 요청만 반영하기 위한 번호.
+    final drawGeneration = useRef(0);
 
-    google_maps.LatLng calculateCameraPosition() {
-      // Priority 1: Use initialCamera if provided and valid
-      if (initialCamera != null &&
-          initialCamera!.lat != 0 &&
-          initialCamera!.lat != -1 &&
-          initialCamera!.lng != 0 &&
-          initialCamera!.lng != -1) {
-        // lat = longitude, lng = latitude, but LatLng expects (latitude, longitude)
-        final result = google_maps.LatLng(
-          initialCamera!.lat,
-          initialCamera!.lng,
-        );
+    Future<void> rebuildPlaceMarkers() async {
+      final generation = ++drawGeneration.value;
+      final markers = <google_maps.Marker>{};
 
-        return result;
-      }
-
-      // Priority 2: Use camera provider if valid
-      if (camera.lat != 0 &&
-          camera.lat != -1 &&
-          camera.lng != 0 &&
-          camera.lng != -1) {
-        final result = google_maps.LatLng(camera.lat, camera.lng);
-
-        return result;
-      }
-
-      // Priority 3: Use current travel location if valid
-      if (currentTravel.lat != 0 && currentTravel.lng != 0) {
-        // lat = latitude, lng = longitude
-        final result = google_maps.LatLng(
-          currentTravel.lat.toDouble(),
-          currentTravel.lng.toDouble(),
-        );
-
-        return result;
-      }
-
-      final result = const google_maps.LatLng(37.5665, 126.9780);
-
-      return result;
-    }
-
-    void onMapCreated(google_maps.GoogleMapController controller) =>
-        mapController.value = controller;
-
-    void moveCamera(google_maps.LatLng latLng, double zoom) async {
       try {
-        if (mapController.value != null) {
-          debugPrint(
-            'Moving camera to: ${latLng.latitude}, ${latLng.longitude}, zoom: $zoom',
-          );
-          await mapController.value!.animateCamera(
-            google_maps.CameraUpdate.newCameraPosition(
-              google_maps.CameraPosition(target: latLng, zoom: zoom),
+        for (final pin in pins) {
+          markers.add(
+            google_maps.Marker(
+              markerId: google_maps.MarkerId('trip_place_${pin.id}'),
+              position: google_maps.LatLng(pin.point.lat, pin.point.lng),
+              icon: await MarkerIcon(number: pin.order).toBitmapDescriptor(),
+              // 원형 마커의 중심이 좌표에 오도록 한다(기본값은 아래 끝).
+              anchor: const Offset(0.5, 0.5),
+              infoWindow: google_maps.InfoWindow(title: pin.title),
             ),
           );
         }
-      } catch (e) {
-        debugPrint('moveCamera error: $e');
+      } catch (error) {
+        debugPrint('Failed to build Google map markers: $error');
       }
+
+      final isLatestRequest = generation == drawGeneration.value;
+      if (!isLatestRequest || !context.mounted) return;
+      placeMarkers.value = markers;
     }
 
-    void deleteMarker(int? placeId) {
-      if (placeId == null) return;
+    useEffect(() {
+      rebuildPlaceMarkers();
+      return null;
+    }, [pinsDrawKey(pins)]);
 
-      markers.value = {...markers.value}
-        ..removeWhere(
-          (marker) => marker.markerId.value == "trip_place_$placeId",
-        );
-    }
-
-    Future<void> addMarkers(List<ModelPlace> places) async {
-      final newMarkers = <google_maps.Marker>{};
-
-      for (final (index, place) in places.indexed) {
-        final marker = google_maps.Marker(
-          markerId: google_maps.MarkerId('trip_place_${place.id}'),
-          position: google_maps.LatLng(
-            place.lat.toDouble(),
-            place.lng.toDouble(),
+    useEffect(() {
+      mapController.value?.animateCamera(
+        google_maps.CameraUpdate.newCameraPosition(
+          google_maps.CameraPosition(
+            target: google_maps.LatLng(camera.lat, camera.lng),
+            zoom: camera.zoom,
           ),
-          icon: await MarkerIcon(number: index + 1).toBitmapDescriptor(),
-          infoWindow: google_maps.InfoWindow(title: place.placeName),
-        );
-        newMarkers.add(marker);
-      }
-
-      markers.value = {...newMarkers};
-    }
-
-    void addMarker(google_maps.Marker marker) async {
-      markers.value = {...markers.value, marker};
-      await Future.delayed(const Duration(milliseconds: 100));
-      markers.value = {...markers.value, marker};
-    }
-
-    void searchPlaceByLatLngGoogle(double lat, double lng) {
-      if (onTapMapGoogle != null) {
-        onTapMapGoogle!(lat, lng);
-        return;
-      }
-      ServiceSearch().searchPlaceByLatLngGoogle(lat, lng);
-    }
-
-    // Only move camera when map controller is available and camera changes
-    useEffect(() {
-      if (mapController.value != null &&
-          camera.lat != 0 &&
-          camera.lat != -1 &&
-          camera.lng != 0 &&
-          camera.lng != -1) {
-        moveCamera(google_maps.LatLng(camera.lat, camera.lng), camera.zoom);
-      }
-      return null;
-    }, [camera.lat, camera.lng, camera.zoom]);
-
-    useEffect(
-      () {
-        polylines.value = {};
-
-        Future.microtask(() async {
-          await addMarkers(currentPlaces);
-        });
-
-        final polyline = google_maps.Polyline(
-          polylineId: google_maps.PolylineId('route'),
-          color: Colors.blue,
-          width: 5,
-          points: currentPlaces
-              .map(
-                (e) => google_maps.LatLng(e.lat.toDouble(), e.lng.toDouble()),
-              )
-              .toList(),
-        );
-
-        if (currentPlaces.isNotEmpty) {
-          polylines.value = {polyline};
-        } else {
-          polylines.value = {};
-        }
-
-        // debugPrint('polylines:>>> ${polylines.value}');
-        return null;
-      },
-      [
-        currentPlaces.map((e) => e.placeOrder).toList().toString(),
-        currentPlaces.map((e) => e.id).toList().toString(),
-      ],
-    ); // placeOrder 대신 length만 사용하여 불필요한 재실행 방지
-
-    useEffect(() {
-      if (mapController.value != null) {
-        deleteMarker(deletePlaceId);
-      }
-      return null;
-    }, [deletePlaceId, mapController.value]);
-
-    // Move camera when marker changes
-    useEffect(() {
-      if (mapController.value != null &&
-          curMarker.markerId.isNotEmpty &&
-          curMarker.lat != 0 &&
-          curMarker.lat != -1 &&
-          curMarker.lng != 0 &&
-          curMarker.lng != -1) {
-        moveCamera(
-          google_maps.LatLng(curMarker.lat, curMarker.lng),
-          camera.zoom,
-        );
-        addMarker(
-          google_maps.Marker(
-            markerId: google_maps.MarkerId(curMarker.markerId),
-            position: google_maps.LatLng(curMarker.lat, curMarker.lng),
-            infoWindow: google_maps.InfoWindow(title: curMarker.title),
-            icon: google_maps.BitmapDescriptor.defaultMarkerWithHue(
-              google_maps.BitmapDescriptor.hueRed,
-            ),
-          ),
-        );
-      }
-      return null;
-    }, [curMarker.lat, curMarker.lng, curMarker.title]);
-
-    final initialPosition = calculateCameraPosition();
-    final initialZoom = initialCamera?.zoom ?? camera.zoom;
-
-    return Scaffold(
-      body: google_maps.GoogleMap(
-        mapType: google_maps.MapType.normal,
-        initialCameraPosition: google_maps.CameraPosition(
-          target: initialPosition,
-          zoom: initialZoom,
         ),
-        markers: markers.value,
-        polylines: polylines.value,
-        onMapCreated: onMapCreated,
-        onLongPress: (latLng) =>
-            searchPlaceByLatLngGoogle(latLng.latitude, latLng.longitude),
-        myLocationButtonEnabled: false,
+      );
+      return null;
+    }, [mapController.value, camera]);
+
+    final marker = searchedMarker;
+    final allMarkers = {
+      ...placeMarkers.value,
+      if (marker != null)
+        google_maps.Marker(
+          markerId: const google_maps.MarkerId(_searchedMarkerId),
+          position: google_maps.LatLng(marker.lat, marker.lng),
+          infoWindow: google_maps.InfoWindow(title: marker.title),
+        ),
+    };
+
+    // 좌표가 연속된 구간만 잇는다. 점이 하나뿐인 구간은 선이 없다.
+    final polylines = {
+      for (final (index, segment) in routeSegmentsOf(pins).indexed)
+        google_maps.Polyline(
+          polylineId: google_maps.PolylineId('${_routePolylineId}_$index'),
+          color: Colors.blue,
+          width: _routePolylineWidth,
+          points: [
+            for (final pin in segment)
+              google_maps.LatLng(pin.point.lat, pin.point.lng),
+          ],
+        ),
+    };
+
+    return google_maps.GoogleMap(
+      mapType: google_maps.MapType.normal,
+      initialCameraPosition: google_maps.CameraPosition(
+        target: google_maps.LatLng(camera.lat, camera.lng),
+        zoom: camera.zoom,
       ),
+      markers: allMarkers,
+      polylines: polylines,
+      onMapCreated: (controller) => mapController.value = controller,
+      onLongPress: (latLng) =>
+          onLongPressMap?.call(latLng.latitude, latLng.longitude),
+      onTap: (latLng) => onTapMap?.call(latLng.latitude, latLng.longitude),
+      myLocationButtonEnabled: false,
     );
   }
 }

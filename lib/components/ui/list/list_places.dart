@@ -1,56 +1,46 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import 'package:pj_trip/services/service_place.dart';
-import 'package:pj_trip/store/current_places/pods_current_places.dart';
+import 'package:pj_trip/components/ui/place_status_chip.dart';
+import 'package:pj_trip/domain/place_view.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
-class ListPlaces extends HookConsumerWidget {
-  const ListPlaces({super.key, required this.onRemovePlace});
+/// 한 일차의 장소 목록. 드래그로 순서를 바꾸고, 탭하면 상세를 연다.
+///
+/// 저장값(이름·시각·메모·순서)으로 바로 그리고, 다시 찾은 상호·주소가 오면 채운다.
+/// 삭제는 목록에서 하지 않는다(장소 상세 메뉴에서 확인을 받고 지운다).
+/// 빈 일차에서는 장소 검색과 직접 핀 찍기 버튼을 보여 준다.
+class ListPlaces extends StatelessWidget {
+  const ListPlaces({
+    super.key,
+    required this.places,
+    required this.onTapPlace,
+    required this.onReorder,
+    required this.onSearchPlace,
+    required this.onManualPin,
+  });
 
-  final Function(int) onRemovePlace;
+  final List<PlaceView> places;
+  final ValueChanged<PlaceView> onTapPlace;
+  final VoidCallback onSearchPlace;
+  final VoidCallback onManualPin;
+
+  /// (이전 위치, 새 위치). 새 위치는 항목을 뺀 뒤의 인덱스다.
+  final void Function(int oldIndex, int newIndex) onReorder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currentPlaces = ref.watch(currentPlacesProvider);
-
-    if (currentPlaces.isEmpty) {
-      return Center(
-        child: Text(
-          'No places added yet',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).hintColor),
-        ),
-      );
+  Widget build(BuildContext context) {
+    if (places.isEmpty) {
+      return _EmptyDay(onSearchPlace: onSearchPlace, onManualPin: onManualPin);
     }
 
-    useEffect(() {
-      final tempList = currentPlaces
-          .asMap()
-          .entries
-          .map((entry) => entry.value.copyWith(placeOrder: entry.key))
-          .toList();
-
-      ServicePlace.updatePlaceOrder(tempList).then((_) {});
-      return null;
-    }, [currentPlaces]);
-
-    void onReorder(int oldIndex, int newIndex) {
-      if (oldIndex < newIndex) {
-        newIndex -= 1;
-      }
-      ref
-          .read(currentPlacesProvider.notifier)
-          .removeCurrentPlaceByIndex(oldIndex);
-      ref
-          .read(currentPlacesProvider.notifier)
-          .addCurrentPlaceByIndex(newIndex, currentPlaces[oldIndex]);
-    }
-
-    return ReorderableListView(
+    return ReorderableListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      onReorder: onReorder,
+      buildDefaultDragHandles: false,
+      itemCount: places.length,
+      onReorderItem: (oldIndex, newIndex) {
+        if (newIndex == oldIndex) return;
+        onReorder(oldIndex, newIndex);
+      },
       proxyDecorator: (child, index, animation) {
         return Material(
           elevation: 4,
@@ -59,84 +49,172 @@ class ListPlaces extends HookConsumerWidget {
           child: child,
         );
       },
-      children: [
-        for (int index = 0; index < currentPlaces.length; index++)
-          Container(
-            key: Key('${currentPlaces[index].id}'),
-            margin: const EdgeInsets.only(bottom: 8),
+      itemBuilder: (context, index) {
+        final place = places[index];
+        return _PlaceTile(
+          key: ValueKey(place.place.id),
+          index: index,
+          view: place,
+          onTap: () => onTapPlace(place),
+        );
+      },
+    );
+  }
+}
+
+class _PlaceTile extends StatelessWidget {
+  const _PlaceTile({
+    super.key,
+    required this.index,
+    required this.view,
+    required this.onTap,
+  });
+
+  final int index;
+  final PlaceView view;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+
+    final place = view.place;
+    final title = view.displayTitle(l10n.placeLabel);
+
+    // 시간·메모가 있으면 그것을, 없으면 실시간 주소를 보조 줄에 보여준다.
+    // 위치를 다시 연결해야 하면 그 안내가 먼저다.
+    final detailParts = [
+      if (place.visitTime != null) place.visitTime!,
+      if (place.memo.isNotEmpty) place.memo,
+    ];
+    final subtitle = (() {
+      if (view.status == PlaceStatus.unlinked) {
+        return [l10n.relinkNeeded, ...detailParts].join(' · ');
+      }
+      if (detailParts.isNotEmpty) return detailParts.join(' · ');
+      return view.liveAddress ?? '';
+    })();
+
+    // ListTile의 잉크 효과가 보이도록 배경은 Container가 아니라 Material로 칠한다.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: theme.cardTheme.color,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.1)),
+        ),
+        child: ListTile(
+          onTap: onTap,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 4,
+          ),
+          leading: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Theme.of(context).cardTheme.color,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: theme.primaryColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 4,
-              ),
-              leading: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(
-                  child: Text(
-                    '${index + 1}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Theme.of(context).primaryColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              title: Text(
-                currentPlaces[index].placeName.replaceAll(
-                  RegExp(r'<[^>]*>'),
-                  '',
-                ),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed: () => onRemovePlace(currentPlaces[index].id),
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: Theme.of(context).colorScheme.error,
-                      size: 20,
-                    ),
-                  ),
-                  ReorderableDragStartListener(
-                    index: index,
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      child: Icon(
-                        Icons.drag_handle_rounded,
-                        color: Theme.of(context).hintColor,
-                      ),
-                    ),
-                  ),
-                ],
+            child: Text(
+              '${index + 1}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.primaryColor,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
-      ],
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              PlaceStatusChip(status: view.status),
+            ],
+          ),
+          subtitle: subtitle.isEmpty
+              ? null
+              : Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          trailing: Semantics(
+            container: true,
+            label: l10n.reorderHandle(title),
+            child: ReorderableDragStartListener(
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Icon(Icons.drag_handle_rounded, color: theme.hintColor),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 빈 일차 안내와 첫 장소를 담는 두 가지 입구.
+class _EmptyDay extends StatelessWidget {
+  const _EmptyDay({required this.onSearchPlace, required this.onManualPin});
+
+  final VoidCallback onSearchPlace;
+  final VoidCallback onManualPin;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.emptyDayTitle,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.hintColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: onSearchPlace,
+                  icon: const Icon(Icons.search, size: 18),
+                  label: Text(l10n.searchPlace),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onManualPin,
+                  icon: const Icon(Icons.push_pin_outlined, size: 18),
+                  label: Text(l10n.pickOnMap),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

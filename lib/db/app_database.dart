@@ -1,0 +1,180 @@
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/utils/safe_log.dart';
+
+/// 로컬 SQLite 열기 + 스키마 버전 관리.
+///
+/// 스키마를 바꿀 때는
+/// 1. [schemaVersion]을 1 올리고
+/// 2. `_migrateToV{N}` 함수를 추가한 뒤
+/// 3. [_onUpgrade]에 `if (oldVersion < N)` 분기를 추가한다.
+/// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
+abstract final class AppDatabase {
+  static const String _fileName = 'pj_trip_v3.db';
+  static const int schemaVersion = 3;
+
+  static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
+    version: schemaVersion,
+    onCreate: _onCreate,
+    onUpgrade: _onUpgrade,
+  );
+
+  static Future<Database> open() async {
+    final path = join(await getDatabasesPath(), _fileName);
+    return openWith(databaseFactory, path);
+  }
+
+  /// [path]의 DB를 열고 필요한 마이그레이션을 적용한 뒤, 빈 페이지가 있으면 VACUUM한다.
+  ///
+  /// 마이그레이션으로 지운 상호·주소·좌표가 파일의 빈 페이지에 남지 않게 하기 위해서다.
+  /// 업그레이드 여부 대신 `PRAGMA freelist_count`를 보므로, 버전 관리 도입 전 DB(onCreate 경로)와
+  /// VACUUM 전에 앱이 꺼진 경우도 다음 실행에서 다시 정리된다.
+  /// VACUUM은 트랜잭션 안에서 실행할 수 없어서 onUpgrade가 아니라 open 직후에 한다.
+  static Future<Database> openWith(DatabaseFactory factory, String path) async {
+    final database = await factory.openDatabase(path, options: openOptions);
+    await vacuumIfNeeded(database);
+    return database;
+  }
+
+  /// 빈 페이지가 있으면 VACUUM한다. 실패해도 앱은 계속 쓰고 다음 실행에서 다시 시도한다.
+  static Future<void> vacuumIfNeeded(Database database) async {
+    try {
+      final rows = await database.rawQuery('PRAGMA freelist_count');
+      final freePageCount = rows.first.values.first as int? ?? 0;
+      if (freePageCount == 0) return;
+      await database.execute('VACUUM');
+    } catch (error) {
+      logErrorSafely('VACUUM failed', error);
+    }
+  }
+
+  /// 새 설치, 그리고 버전 관리 도입 전(user_version = 0)에 만들어진 DB에서 호출된다.
+  /// 후자는 테이블이 이미 있으므로 V1은 `IF NOT EXISTS`로 건너뛰고 이후 마이그레이션만 적용된다.
+  static Future<void> _onCreate(Database database, int version) async {
+    await _createV1(database);
+    await _onUpgrade(database, 1, version);
+  }
+
+  static Future<void> _onUpgrade(
+    Database database,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) await _migrateToV2(database);
+    if (oldVersion < 3) await _migrateToV3(database);
+  }
+
+  static Future<void> _createV1(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS travel (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        travelName TEXT,
+        placeName TEXT,
+        lat REAL,
+        lng REAL,
+        isSponsored INTEGER DEFAULT 0,
+        sponsorName TEXT,
+        description TEXT,
+        placeAddress TEXT,
+        navigationUrl TEXT,
+        boundsLowLatitude REAL,
+        boundsLowLongitude REAL,
+        boundsHighLatitude REAL,
+        boundsHighLongitude REAL
+      )
+    ''');
+
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS trip (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        travelId INTEGER,
+        tripName TEXT,
+        tripOrder INTEGER
+      )
+    ''');
+
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS place (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tripId INTEGER,
+        placeOrder INTEGER,
+        placeName TEXT,
+        lat REAL,
+        lng REAL,
+        placeAddress TEXT,
+        navigationUrl TEXT
+      )
+    ''');
+  }
+
+  /// V2: 여행 시작일, 장소 메모·방문 시각 추가.
+  static Future<void> _migrateToV2(Database database) async {
+    await database.execute('ALTER TABLE travel ADD COLUMN startDate TEXT');
+    await database.execute('ALTER TABLE place ADD COLUMN memo TEXT');
+    await database.execute('ALTER TABLE place ADD COLUMN visitTime TEXT');
+  }
+
+  /// V3: 장소 테이블을 약관에 맞게 다시 만든다.
+  ///
+  /// API에서 받은 placeName, placeAddress, lat, lng, navigationUrl은 옮기지 않고 버린다.
+  /// 기존 행은 출처를 알 수 없으므로 'unlinked'가 되고, 메모·시각·일차 안 순서만 남는다.
+  /// SQLite 3.35 미만은 DROP COLUMN을 지원하지 않아 새 테이블로 복사한 뒤 바꿔 끼운다.
+  /// onUpgrade가 이미 트랜잭션 안에서 실행되므로 여기서 트랜잭션을 다시 열지 않는다.
+  static Future<void> _migrateToV3(Database database) async {
+    await database.execute('''
+      CREATE TABLE place_v3 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tripId INTEGER NOT NULL,
+        placeOrder INTEGER NOT NULL,
+        provider TEXT NOT NULL,
+        providerPlaceId TEXT,
+        userQuery TEXT,
+        userLabel TEXT,
+        pinLat REAL,
+        pinLng REAL,
+        pinSource TEXT,
+        memo TEXT NOT NULL DEFAULT '',
+        visitTime TEXT
+      )
+    ''');
+
+    // 과거 순번은 비어 있거나 겹칠 수 있어서, 일차별 기존 조회 순서(placeOrder, id)대로 0부터 다시 매긴다.
+    final oldRows = await database.query(
+      'place',
+      columns: ['id', 'tripId', 'memo', 'visitTime'],
+      orderBy: 'tripId ASC, placeOrder ASC, id ASC',
+    );
+    final nextOrderByTripId = <int, int>{};
+    var skippedOrphanCount = 0;
+    for (final row in oldRows) {
+      final tripId = row['tripId'] as int?;
+      // 일차가 없는 행은 어떤 화면에도 보이지 않던 데이터라 옮기지 않는다.
+      if (tripId == null) {
+        skippedOrphanCount++;
+        continue;
+      }
+      final placeOrder = nextOrderByTripId[tripId] ?? 0;
+      nextOrderByTripId[tripId] = placeOrder + 1;
+      await database.insert('place_v3', {
+        'id': row['id'],
+        'tripId': tripId,
+        'placeOrder': placeOrder,
+        'provider': PlaceProvider.unlinked.dbValue,
+        'memo': row['memo'] as String? ?? '',
+        'visitTime': row['visitTime'],
+      });
+    }
+    if (skippedOrphanCount > 0) {
+      debugPrint('V3 migration skipped $skippedOrphanCount orphan place rows.');
+    }
+
+    await database.execute('DROP TABLE place');
+    await database.execute('ALTER TABLE place_v3 RENAME TO place');
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS idx_place_trip ON place(tripId, placeOrder)',
+    );
+  }
+}

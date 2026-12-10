@@ -41,7 +41,12 @@ const Duration _panelResizeDuration = Duration(milliseconds: 150);
 // 일차가 이보다 많으면 탭을 가로 스크롤로 바꾼다.
 const int _maxFixedTabCount = 4;
 
-enum _MapMenuAction { editTravel, addDay, deleteDay, share }
+enum _MapMenuAction { editTravel, manualPin, addDay, deleteDay }
+
+/// 지도 위 검색 바 높이와 그 아래 안내(배지)의 간격.
+const double _searchBarHeight = 50;
+const double _searchBarTopGap = 10;
+const double _badgeGap = 8;
 
 class ScreenMapHook extends ConsumerWidget {
   const ScreenMapHook({super.key});
@@ -216,6 +221,13 @@ class _TravelMapView extends HookConsumerWidget {
       );
     }
 
+    /// 장소를 다른 일차에 담았으면 그 일차 탭으로 옮겨 결과가 보이게 한다.
+    void selectTrip(int tripId) {
+      final index = travel.trips.indexWhere((trip) => trip.id == tripId);
+      if (index < 0 || index == tabController.index) return;
+      tabController.animateTo(index);
+    }
+
     Future<void> onOpenMapUri(Uri? uri) async {
       final isOpened = await openMapUri(uri);
       if (!isOpened) showMessage(l10n.directionsFailed, isError: true);
@@ -252,7 +264,8 @@ class _TravelMapView extends HookConsumerWidget {
 
     // ------------------------------------------------------ 장소 추가
 
-    Future<void> onManualPin() async {
+    Future<void> onManualPin({int? tripId}) async {
+      final targetTripId = tripId ?? selectedTrip.id;
       final newPlace = await Navigator.push<NewPlace>(
         context,
         MaterialPageRoute(
@@ -262,9 +275,10 @@ class _TravelMapView extends HookConsumerWidget {
       if (newPlace == null || !context.mounted) return;
       // 저장에 실패했거나 기다리는 동안 지도를 닫았으면 카메라를 옮기지 않는다.
       await saveThen(
-        save: () => currentTravel.addPlace(selectedTrip.id, newPlace),
+        save: () => currentTravel.addPlace(targetTripId, newPlace),
         isActive: () => context.mounted,
         onSaved: () {
+          selectTrip(targetTripId);
           final pin = newPlace.pin;
           if (pin != null) moveCameraTo(pin.lat, pin.lng);
         },
@@ -275,7 +289,7 @@ class _TravelMapView extends HookConsumerWidget {
       );
     }
 
-    Future<void> showSaveSheet(PlaceCandidate candidate) async {
+    Future<void> showSaveSheet(PlaceCandidate candidate, {int? tripId}) async {
       searchedMarker.value = SearchedMarker.fromCandidate(candidate);
       moveCameraTo(candidate.lat, candidate.lng);
 
@@ -283,28 +297,36 @@ class _TravelMapView extends HookConsumerWidget {
         candidate,
         fallbackLabel: l10n.placeFallback,
       )?.directionsUri;
+      int? savedTripId;
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (context) => BotSheetSavePlace(
           candidate: candidate,
-          onSave: (userLabel) async {
+          trips: travel.trips,
+          initialTripId: tripId ?? selectedTrip.id,
+          tripLabelOf: tripLabelOf,
+          onSave: (userLabel, targetTripId) async {
             final newPlace = NewPlace.fromCandidate(
               candidate,
               userLabel: userLabel,
             );
             await rememberPickedCandidate(candidate);
-            await currentTravel.addPlace(selectedTrip.id, newPlace);
+            await currentTravel.addPlace(targetTripId, newPlace);
+            savedTripId = targetTripId;
           },
           onDirections: directionsUri == null
               ? null
               : () => onOpenMapUri(directionsUri),
-          onManualPin: onManualPin,
+          onManualPin: () => onManualPin(tripId: tripId),
         ),
       );
+      if (!context.mounted) return;
       // 저장했든 닫았든 임시 마커는 치운다(저장했다면 번호 마커가 대신 그려진다).
       searchedMarker.value = null;
+      final targetTripId = savedTripId;
+      if (targetTripId != null) selectTrip(targetTripId);
     }
 
     Future<void> showCandidatesSheet(List<PlaceCandidate> candidates) async {
@@ -318,15 +340,65 @@ class _TravelMapView extends HookConsumerWidget {
       await showSaveSheet(pickedCandidate);
     }
 
+    /// 검색 화면에서 결과를 담고 새 장소 ID를 돌려준다.
+    Future<int> addSearchedPlace(
+      PlaceCandidate candidate,
+      int tripId,
+      String? userLabel,
+    ) async {
+      await rememberPickedCandidate(candidate);
+      return currentTravel.addPlaceReturningId(
+        tripId,
+        NewPlace.fromCandidate(candidate, userLabel: userLabel),
+      );
+    }
+
+    VoidCallback? directionsOfCandidate(PlaceCandidate candidate) {
+      final directionsUri = PlaceLinkTarget.ofCandidate(
+        candidate,
+        fallbackLabel: l10n.placeFallback,
+      )?.directionsUri;
+      if (directionsUri == null) return null;
+      return () => onOpenMapUri(directionsUri);
+    }
+
     Future<void> onSearchPlace() async {
-      final pickedCandidate = await Navigator.push<PlaceCandidate>(
+      int? lastAddedTripId;
+      final exit = await Navigator.push<SearchExit>(
         context,
         MaterialPageRoute(
-          builder: (context) => ScreenSearchHook(travel: travel),
+          builder: (context) => ScreenSearchHook(
+            travel: travel,
+            addTarget: SearchAddTarget(
+              trips: travel.trips,
+              initialTripId: selectedTrip.id,
+              tripLabelOf: tripLabelOf,
+              onAdd: (candidate, tripId, userLabel) async {
+                final placeId = await addSearchedPlace(
+                  candidate,
+                  tripId,
+                  userLabel,
+                );
+                lastAddedTripId = tripId;
+                return placeId;
+              },
+              onUndo: currentTravel.deletePlace,
+              directionsOf: directionsOfCandidate,
+            ),
+          ),
         ),
       );
-      if (pickedCandidate == null || !context.mounted) return;
-      await showSaveSheet(pickedCandidate);
+      if (!context.mounted) return;
+      final addedTripId = lastAddedTripId;
+      if (addedTripId != null) selectTrip(addedTripId);
+
+      switch (exit) {
+        case SearchManualPin(:final tripId):
+          await onManualPin(tripId: tripId);
+        // 담기 모드에서는 미리보기·저장을 검색 화면 안에서 끝낸다.
+        case SearchPicked() || null:
+          return;
+      }
     }
 
     /// 지도를 길게 누르면 그 지점을 보여 준다.
@@ -364,33 +436,30 @@ class _TravelMapView extends HookConsumerWidget {
 
     // ------------------------------------------------------ 장소 수정
 
-    Future<void> onSubmitPlaceDetail(
-      ModelPlace place,
-      PlaceDetailEdit edit,
-    ) async {
-      await runMutation(() async {
-        await currentTravel.updatePlaceDetail(
-          place.id,
-          memo: edit.memo,
-          visitTime: edit.visitTime,
-          userLabel: edit.userLabel,
-        );
-        final isMovedToAnotherDay = edit.tripId != place.tripId;
-        if (isMovedToAnotherDay) {
-          await currentTravel.movePlace(place.id, edit.tripId);
-        }
-      });
+    /// 상세의 변경을 한 트랜잭션으로 저장한다. 실패하면 시트가 오류를 보여 주고 입력을 남긴다.
+    Future<void> onSubmitPlaceDetail(ModelPlace place, PlaceDetailEdit edit) {
+      return currentTravel.savePlaceEdit(
+        place.id,
+        memo: edit.memo,
+        visitTime: edit.visitTime,
+        userLabel: edit.userLabel,
+        tripId: edit.tripId,
+      );
     }
 
-    /// 검색 화면을 빈 상태로 열고, 고른 결과로 같은 행의 위치를 다시 연결한다.
+    /// 검색 화면을 그 장소 이름으로 열고, 고른 결과로 같은 행의 위치를 다시 연결한다.
     Future<void> onRelinkPlace(ModelPlace place) async {
-      final pickedCandidate = await Navigator.push<PlaceCandidate>(
+      final exit = await Navigator.push<SearchExit>(
         context,
         MaterialPageRoute(
-          builder: (context) => ScreenSearchHook(travel: travel),
+          builder: (context) => ScreenSearchHook(
+            travel: travel,
+            initialQuery: place.userLabel ?? place.userQuery ?? '',
+          ),
         ),
       );
-      if (pickedCandidate == null || !context.mounted) return;
+      if (exit is! SearchPicked || !context.mounted) return;
+      final pickedCandidate = exit.candidate;
       if (!pickedCandidate.isSavable) return;
 
       await rememberPickedCandidate(pickedCandidate);
@@ -411,6 +480,8 @@ class _TravelMapView extends HookConsumerWidget {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
+        // 밀어서 닫기는 시트가 직접 처리한다(변경이 있으면 버릴지 묻기 위해).
+        enableDrag: false,
         builder: (context) => Consumer(
           builder: (context, ref, _) {
             // 상세에서는 사용자 이름이 있어도 실시간 상호·주소를 보여 준다.
@@ -440,8 +511,7 @@ class _TravelMapView extends HookConsumerWidget {
               trips: travel.trips,
               tripLabelOf: tripLabelOf,
               onSubmit: (edit) => onSubmitPlaceDetail(place, edit),
-              onDelete: () =>
-                  runMutation(() => currentTravel.deletePlace(place.id)),
+              onDelete: () => currentTravel.deletePlace(place.id),
               onDirections: directionsUri == null
                   ? null
                   : () => onOpenMapUri(directionsUri),
@@ -455,16 +525,16 @@ class _TravelMapView extends HookConsumerWidget {
 
     // ------------------------------------------------------ 여행·일차 수정
 
+    // 다이얼로그 안에서 저장해, 실패해도 입력값을 남긴 채 다시 시도할 수 있게 한다.
     Future<void> onEditTravel() async {
-      final edit = await showDialog<TravelInfoEdit>(
+      await showDialog<TravelInfoEdit>(
         context: context,
-        builder: (context) => DialogEditTravel(travel: travel),
-      );
-      if (edit == null) return;
-      await runMutation(
-        () => currentTravel.updateInfo(
-          travelName: edit.travelName,
-          startDate: edit.startDate,
+        builder: (context) => DialogEditTravel(
+          travel: travel,
+          onSubmit: (edit) => currentTravel.updateInfo(
+            travelName: edit.travelName,
+            startDate: edit.startDate,
+          ),
         ),
       );
     }
@@ -510,12 +580,12 @@ class _TravelMapView extends HookConsumerWidget {
       switch (action) {
         case _MapMenuAction.editTravel:
           onEditTravel();
+        case _MapMenuAction.manualPin:
+          onManualPin();
         case _MapMenuAction.addDay:
           onAddDay();
         case _MapMenuAction.deleteDay:
           onDeleteDay();
-        case _MapMenuAction.share:
-          onShare();
       }
     }
 
@@ -540,26 +610,21 @@ class _TravelMapView extends HookConsumerWidget {
                         onLongPressMap: onLongPressMap,
                       ),
                     ),
+                    // 지도 아래쪽 모서리에는 카카오·구글 로고가 있어 아무것도 올리지 않는다.
                     if (isResolutionSettled &&
                         selectedPins.length < selectedViews.length)
                       Positioned(
-                        left: 12,
-                        bottom: 12,
+                        left: 16,
+                        top:
+                            MediaQuery.paddingOf(context).top +
+                            _searchBarTopGap +
+                            _searchBarHeight +
+                            _badgeGap,
                         child: _MapPinsReadyBadge(
                           ready: selectedPins.length,
                           total: selectedViews.length,
                         ),
                       ),
-                    Positioned(
-                      right: 12,
-                      bottom: 12,
-                      child: FloatingActionButton.small(
-                        heroTag: 'manual_pin',
-                        onPressed: onManualPin,
-                        tooltip: l10n.manualPin,
-                        child: const Icon(Icons.push_pin_outlined),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -576,25 +641,64 @@ class _TravelMapView extends HookConsumerWidget {
                   top: false,
                   child: Column(
                     children: [
-                      IconButton(
-                        onPressed: () =>
-                            isPanelExpanded.value = !isPanelExpanded.value,
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).expandedIconTapHint,
-                        icon: Icon(
-                          isPanelExpanded.value
-                              ? Icons.expand_more
-                              : Icons.expand_less,
-                          color: theme.hintColor,
+                      Padding(
+                        padding: const EdgeInsets.only(left: 20, right: 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  travel.travelName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => isPanelExpanded.value =
+                                  !isPanelExpanded.value,
+                              tooltip: MaterialLocalizations.of(
+                                context,
+                              ).expandedIconTapHint,
+                              icon: Icon(
+                                isPanelExpanded.value
+                                    ? Icons.expand_more
+                                    : Icons.expand_less,
+                                color: theme.hintColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      TabBar(
-                        controller: tabController,
-                        isScrollable: tripCount > _maxFixedTabCount,
-                        tabs: [
-                          for (final trip in travel.trips)
-                            Tab(text: tripLabelOf(trip)),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TabBar(
+                              controller: tabController,
+                              isScrollable: tripCount > _maxFixedTabCount,
+                              tabAlignment: tripCount > _maxFixedTabCount
+                                  ? TabAlignment.start
+                                  : null,
+                              tabs: [
+                                for (final trip in travel.trips)
+                                  Tab(text: tripLabelOf(trip)),
+                              ],
+                            ),
+                          ),
+                          Tooltip(
+                            message: l10n.addDay,
+                            child: TextButton.icon(
+                              onPressed: tripCount >= maxTripDays
+                                  ? null
+                                  : onAddDay,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: Text(l10n.addDayShort),
+                            ),
+                          ),
                         ],
                       ),
                       Expanded(
@@ -606,10 +710,8 @@ class _TravelMapView extends HookConsumerWidget {
                                 places: trip.places,
                                 scope: scope,
                                 onTapPlace: onTapPlace,
-                                onRemovePlace: (view) => runMutation(
-                                  () =>
-                                      currentTravel.deletePlace(view.place.id),
-                                ),
+                                onSearchPlace: onSearchPlace,
+                                onManualPin: () => onManualPin(tripId: trip.id),
                                 onReorder: (oldIndex, newIndex) => runMutation(
                                   () => currentTravel.reorderPlaces(
                                     trip.id,
@@ -630,7 +732,7 @@ class _TravelMapView extends HookConsumerWidget {
 
           // 상단 검색 바
           Positioned(
-            top: MediaQuery.paddingOf(context).top + 10,
+            top: MediaQuery.paddingOf(context).top + _searchBarTopGap,
             left: 16,
             right: 16,
             child: Material(
@@ -639,7 +741,7 @@ class _TravelMapView extends HookConsumerWidget {
               borderRadius: BorderRadius.circular(25),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
-                height: 50,
+                height: _searchBarHeight,
                 child: Row(
                   children: [
                     IconButton(
@@ -653,27 +755,39 @@ class _TravelMapView extends HookConsumerWidget {
                     Expanded(
                       child: Semantics(
                         button: true,
-                        label: l10n.searchPlaceHint,
+                        label: l10n.searchPlace,
+                        // 안쪽 InkWell의 탭 동작이 제외되므로 여기서 직접 연결한다.
+                        onTap: onSearchPlace,
+                        excludeSemantics: true,
                         child: InkWell(
                           onTap: onSearchPlace,
                           child: Container(
                             height: double.infinity,
-                            alignment: Alignment.centerLeft,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              travel.travelName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge,
+                            child: Row(
+                              children: [
+                                Icon(Icons.search, color: theme.hintColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    l10n.searchPlace,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: theme.hintColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
                     ),
                     IconButton(
-                      onPressed: onSearchPlace,
-                      tooltip: l10n.searchPlaceHint,
-                      icon: const Icon(Icons.search),
+                      onPressed: onShare,
+                      tooltip: l10n.share,
+                      icon: const Icon(Icons.ios_share),
                     ),
                     PopupMenuButton<_MapMenuAction>(
                       tooltip: l10n.more,
@@ -684,6 +798,10 @@ class _TravelMapView extends HookConsumerWidget {
                           child: Text(l10n.editTravel),
                         ),
                         PopupMenuItem(
+                          value: _MapMenuAction.manualPin,
+                          child: Text(l10n.manualPin),
+                        ),
+                        PopupMenuItem(
                           value: _MapMenuAction.addDay,
                           child: Text(l10n.addDay),
                         ),
@@ -691,10 +809,6 @@ class _TravelMapView extends HookConsumerWidget {
                           value: _MapMenuAction.deleteDay,
                           enabled: tripCount > minTripDays,
                           child: Text(l10n.deleteDay),
-                        ),
-                        PopupMenuItem(
-                          value: _MapMenuAction.share,
-                          child: Text(l10n.share),
                         ),
                       ],
                     ),
@@ -715,14 +829,16 @@ class _TripPlaceList extends ConsumerWidget {
     required this.places,
     required this.scope,
     required this.onTapPlace,
-    required this.onRemovePlace,
+    required this.onSearchPlace,
+    required this.onManualPin,
     required this.onReorder,
   });
 
   final List<ModelPlace> places;
   final _ResolveScope scope;
   final ValueChanged<PlaceView> onTapPlace;
-  final ValueChanged<PlaceView> onRemovePlace;
+  final VoidCallback onSearchPlace;
+  final VoidCallback onManualPin;
   final void Function(int oldIndex, int newIndex) onReorder;
 
   @override
@@ -730,8 +846,9 @@ class _TripPlaceList extends ConsumerWidget {
     return ListPlaces(
       places: _watchPlaceViews(ref, places, scope),
       onTapPlace: onTapPlace,
-      onRemovePlace: onRemovePlace,
       onReorder: onReorder,
+      onSearchPlace: onSearchPlace,
+      onManualPin: onManualPin,
     );
   }
 }

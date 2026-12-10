@@ -27,6 +27,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noTrips => 'No trips planned yet';
 
   @override
+  String get recommendedCities => 'Popular destinations';
+
+  @override
+  String tripDayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tripPlaceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count places',
+      one: '1 place',
+      zero: 'No places',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openTravel => 'Open';
+
+  @override
+  String get decreaseDay => 'Remove a day';
+
+  @override
+  String get increaseDay => 'Add a day';
+
+  @override
+  String get setStartDate => 'Set start date (optional)';
+
+  @override
+  String get enterTripName => 'Please enter a trip name.';
+
+  @override
+  String get backupAllTrips => 'Back up all trips';
+
+  @override
+  String get importAction => 'Import';
+
+  @override
+  String importConfirmBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count trips',
+      one: '1 trip',
+    );
+    return 'This will add $_temp0.';
+  }
+
+  @override
+  String importLegacyNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count places',
+      one: '1 place',
+    );
+    return '($_temp0 from an older backup will need to be relinked.)';
+  }
+
+  @override
+  String get importDuplicateNotice =>
+      'Your existing trips stay as they are. Importing the same backup again will add duplicate trips.';
+
+  @override
+  String get restoreEmpty => 'This backup has no trips.';
+
+  @override
   String get cancel => 'Cancel';
 
   @override
@@ -39,13 +115,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get share => 'Share';
 
   @override
-  String get days => 'days';
-
-  @override
   String get whereTo => 'Where do you want to go?';
 
   @override
-  String get howManyDays => 'How many days?';
+  String get howManyDays => 'Duration';
 
   @override
   String get tripNameLabel => 'Trip name';
@@ -58,14 +131,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearDate => 'Clear date';
-
-  @override
-  String get enterInfo => 'Please enter a trip name and duration.';
-
-  @override
-  String invalidDays(int min, int max) {
-    return 'Duration must be between $min and $max days.';
-  }
 
   @override
   String get successCreate => 'Travel plan created!';
@@ -219,7 +284,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get myLabelHelper =>
-      'A name you write yourself is shown even offline.';
+      'This name appears in your list and shared itinerary.';
 
   @override
   String get saveOnlineNotice =>
@@ -292,4 +357,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get placeFallback => 'Place';
+
+  @override
+  String get searchPlace => 'Search places';
+
+  @override
+  String addToDay(int day) {
+    return 'Add to Day $day';
+  }
+
+  @override
+  String addToDayShort(int day) {
+    return 'Add to Day $day';
+  }
+
+  @override
+  String get addedMark => 'Added ✓';
+
+  @override
+  String addedToDay(int day) {
+    return 'Added to Day $day';
+  }
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String get targetDay => 'Add to';
+
+  @override
+  String get manualPinFromSearch => 'Can\'t find it? Drop a pin on the map';
+
+  @override
+  String get emptyDayTitle => 'No places in this day yet';
+
+  @override
+  String get pickOnMap => 'Drop a pin on the map';
+
+  @override
+  String deletePlaceConfirm(String name, int day) {
+    return 'Delete ‘$name’ from Day $day?';
+  }
+
+  @override
+  String get discardChangesTitle => 'You have unsaved changes';
+
+  @override
+  String get keepEditing => 'Keep editing';
+
+  @override
+  String get discardChanges => 'Discard changes';
+
+  @override
+  String get retry => 'Try again';
+
+  @override
+  String searchFailedFor(String query) {
+    return 'Couldn\'t search for ‘$query’. Check your connection and try again.';
+  }
+
+  @override
+  String reorderHandle(String name) {
+    return 'Reorder $name';
+  }
+
+  @override
+  String get addDayShort => 'Day';
 }

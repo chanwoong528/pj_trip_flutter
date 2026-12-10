@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pj_trip/components/ui/bot_sheet_place_detail.dart';
 import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
+import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/list/list_places.dart';
 import 'package:pj_trip/db/model/model_place.dart';
@@ -45,6 +48,17 @@ final _viewB = PlaceView(
     ResolvedPlace(title: '센소지', address: '다이토구', fetchedAt: DateTime(2026)),
   ),
 );
+final _viewAResolved = PlaceView(
+  place: _placeA,
+  order: 1,
+  resolution: Resolved(
+    ResolvedPlace(
+      title: 'Tokyo Tower',
+      address: 'Minato',
+      fetchedAt: DateTime(2026),
+    ),
+  ),
+);
 const _viewOffline = PlaceView(place: _placeB, order: 2, resolution: Offline());
 const _viewC = PlaceView(place: _placeC, order: 3, resolution: Unlinked());
 const _trips = [
@@ -62,28 +76,37 @@ Widget _app(Widget child) {
 }
 
 void main() {
-  testWidgets('ListPlaces: 빈 목록 안내와 탭·삭제 콜백', (tester) async {
+  testWidgets('ListPlaces: 빈 일차는 검색·직접 핀 버튼, 행에는 삭제 버튼이 없다(A1·A8)', (
+    tester,
+  ) async {
+    var searchOpened = 0;
+    var manualPinOpened = 0;
     await tester.pumpWidget(
       _app(
         ListPlaces(
           places: const [],
           onTapPlace: (_) {},
-          onRemovePlace: (_) {},
           onReorder: (_, _) {},
+          onSearchPlace: () => searchOpened++,
+          onManualPin: () => manualPinOpened++,
         ),
       ),
     );
-    expect(find.text('아직 추가된 장소가 없습니다'), findsOneWidget);
+    expect(find.text('아직 담은 장소가 없어요'), findsOneWidget);
+    await tester.tap(find.text('장소 검색'));
+    await tester.tap(find.text('지도에서 직접 찍기'));
+    expect(searchOpened, 1);
+    expect(manualPinOpened, 1);
 
     final tapped = <int>[];
-    final removed = <int>[];
     await tester.pumpWidget(
       _app(
         ListPlaces(
           places: [_viewA, _viewB, _viewC],
           onTapPlace: (view) => tapped.add(view.place.id),
-          onRemovePlace: (view) => removed.add(view.place.id),
           onReorder: (_, _) {},
+          onSearchPlace: () {},
+          onManualPin: () {},
         ),
       ),
     );
@@ -100,9 +123,14 @@ void main() {
     expect(find.text('연결 안 됨'), findsOneWidget);
 
     await tester.tap(find.text('센소지'));
-    await tester.tap(find.byTooltip('삭제').first);
     expect(tapped, [2]);
-    expect(removed, [1]);
+    expect(find.byTooltip('삭제'), findsNothing, reason: '목록에서 바로 지우지 않는다');
+    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+    expect(
+      find.bySemanticsLabel('도쿄 타워 순서 바꾸기'),
+      findsOneWidget,
+      reason: '정렬 손잡이에 낭독 이름이 있다(A11)',
+    );
   });
 
   testWidgets('ListPlaces: 오프라인이면 "장소 N"과 오프라인 칩', (tester) async {
@@ -111,8 +139,9 @@ void main() {
         ListPlaces(
           places: const [_viewOffline],
           onTapPlace: (_) {},
-          onRemovePlace: (_) {},
           onReorder: (_, _) {},
+          onSearchPlace: () {},
+          onManualPin: () {},
         ),
       ),
     );
@@ -144,8 +173,8 @@ void main() {
                 ),
                 trips: _trips,
                 tripLabelOf: (trip) => '${trip.tripOrder}일차',
-                onSubmit: (edit) => submitted = edit,
-                onDelete: () {},
+                onSubmit: (edit) async => submitted = edit,
+                onDelete: () async {},
                 onDirections: () {},
               ),
             ),
@@ -165,6 +194,13 @@ void main() {
     );
     expect(find.text('Minato City'), findsOneWidget, reason: '실시간 주소');
     expect(find.text('10:00'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '저장'))
+          .onPressed,
+      isNull,
+      reason: '바뀐 것이 없으면 저장할 수 없다',
+    );
 
     await tester.enterText(find.byType(TextField).first, ' 타워 전망대 ');
     await tester.enterText(find.byType(TextField).last, '  예약 완료 ');
@@ -188,6 +224,7 @@ void main() {
     tester,
   ) async {
     String? savedLabel = 'unset';
+    int? savedTripId;
     await tester.pumpWidget(
       _app(
         Builder(
@@ -205,7 +242,13 @@ void main() {
                   providerPlaceId: '7942812',
                   userQuery: '해운대',
                 ),
-                onSave: (label) async => savedLabel = label,
+                trips: _trips,
+                initialTripId: 10,
+                tripLabelOf: (trip) => '${trip.tripOrder}일차',
+                onSave: (label, tripId) async {
+                  savedLabel = label;
+                  savedTripId = tripId;
+                },
                 onDirections: null,
               ),
             ),
@@ -220,10 +263,23 @@ void main() {
     final labelField = tester.widget<TextField>(find.byType(TextField));
     expect(labelField.controller!.text, isEmpty);
     expect(labelField.decoration!.hintText, '해운대해수욕장');
+    expect(
+      labelField.focusNode?.hasFocus ?? false,
+      isFalse,
+      reason: '자동 포커스 없음',
+    );
+    expect(labelField.decoration!.helperText, '목록·공유 일정에 이 이름이 표시돼요');
 
-    await tester.tap(find.text('저장'));
+    // 저장 대상 일차가 칩과 버튼에 보인다(A4).
+    expect(find.text('1일차에 추가'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '2일차'));
+    await tester.pump();
+    expect(find.text('2일차에 추가'), findsOneWidget);
+
+    await tester.tap(find.text('2일차에 추가'));
     await tester.pumpAndSettle();
     expect(savedLabel, isNull, reason: '빈칸이면 이름 없이 저장한다');
+    expect(savedTripId, 11);
   });
 
   testWidgets('BotSheetSavePlace: 저장할 수 없는 주소 미리보기는 직접 핀 찍기로 안내한다', (
@@ -244,7 +300,10 @@ void main() {
                   lat: 37.5663,
                   lng: 126.9779,
                 ),
-                onSave: (_) async => fail('must not save'),
+                trips: _trips,
+                initialTripId: 10,
+                tripLabelOf: (trip) => '${trip.tripOrder}일차',
+                onSave: (_, _) async => fail('must not save'),
                 onDirections: null,
                 onManualPin: () => manualPinOpened = true,
               ),
@@ -257,11 +316,208 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('저장'), findsNothing);
+    expect(find.textContaining('일차에 추가'), findsNothing);
     expect(find.textContaining('직접 핀 찍기로 저장하세요'), findsOneWidget);
     await tester.tap(find.text('직접 핀 찍기'));
     await tester.pumpAndSettle();
     expect(manualPinOpened, isTrue);
+  });
+
+  testWidgets('BotSheetPlaceDetail: 삭제는 메뉴에서 확인을 받은 뒤에만 한다(A1)', (
+    tester,
+  ) async {
+    var deleteCount = 0;
+    await _openDetailSheet(
+      tester,
+      onSubmit: (_) async {},
+      onDelete: () async => deleteCount++,
+    );
+
+    expect(find.byTooltip('삭제'), findsNothing, reason: '바로 지우는 버튼이 없다');
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('‘도쿄 타워’ 장소를 1일차에서 삭제할까요?'), findsOneWidget);
+
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(deleteCount, 0);
+    expect(find.byType(BotSheetPlaceDetail), findsOneWidget);
+
+    await tester.tap(find.byTooltip('더보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.pumpAndSettle();
+    expect(deleteCount, 1);
+    expect(find.byType(BotSheetPlaceDetail), findsNothing);
+  });
+
+  testWidgets('BotSheetPlaceDetail: 저장이 실패하면 입력과 일차를 남기고 닫히지 않는다(A2)', (
+    tester,
+  ) async {
+    var submitCount = 0;
+    await _openDetailSheet(
+      tester,
+      onSubmit: (_) async {
+        submitCount++;
+        throw StateError('db failed');
+      },
+      onDelete: () async {},
+    );
+
+    await tester.enterText(find.byType(TextField).last, '새 메모');
+    await tester.tap(find.text('1일차'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2일차').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '저장'));
+    await tester.pumpAndSettle();
+
+    expect(submitCount, 1);
+    expect(find.byType(BotSheetPlaceDetail), findsOneWidget);
+    expect(find.text('새 메모'), findsOneWidget);
+    expect(find.text('2일차'), findsOneWidget, reason: '고른 일차가 남는다');
+    expect(find.text('문제가 발생했습니다. 다시 시도해주세요.'), findsWidgets);
+  });
+
+  testWidgets('BotSheetPlaceDetail: 변경이 있으면 닫기 전에 계속 편집/변경 버리기를 묻는다(A2)', (
+    tester,
+  ) async {
+    await _openDetailSheet(
+      tester,
+      onSubmit: (_) async {},
+      onDelete: () async {},
+    );
+
+    // 변경이 없으면 그냥 닫힌다.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(BotSheetPlaceDetail), findsNothing);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '바뀐 메모');
+    await tester.pump();
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('계속 편집'), findsOneWidget);
+    await tester.tap(find.text('계속 편집'));
+    await tester.pumpAndSettle();
+    expect(find.text('바뀐 메모'), findsOneWidget);
+
+    // 아래로 밀어도 묻는다.
+    await tester.fling(
+      find.byType(BotSheetPlaceDetail),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('변경 버리기'), findsOneWidget);
+    await tester.tap(find.text('변경 버리기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BotSheetPlaceDetail), findsNothing);
+  });
+
+  testWidgets('BotSheetPlaceDetail: 저장 중에는 닫기·편집을 잠그고, 끝난 뒤에만 닫힌다(A2)', (
+    tester,
+  ) async {
+    final saveCompleter = Completer<void>();
+    await _openDetailSheet(
+      tester,
+      onSubmit: (_) => saveCompleter.future,
+      onDelete: () async {},
+    );
+
+    await tester.enterText(find.byType(TextField).last, '바뀐 메모');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(OutlinedButton, '저장'));
+    await tester.pump();
+
+    // 바깥을 눌러도 버리기 대화상자가 뜨지 않고 시트가 남는다.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('변경 버리기'), findsNothing);
+    expect(find.byType(BotSheetPlaceDetail), findsOneWidget);
+    for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect(field.enabled, isFalse, reason: '저장 중에는 편집할 수 없다');
+    }
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '저장'))
+          .onPressed,
+      isNull,
+    );
+
+    saveCompleter.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(BotSheetPlaceDetail), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('open'), findsOneWidget, reason: '시트만 닫히고 아래 화면은 남는다');
+  });
+
+  testWidgets('DayChoiceChips: 선택된 일차가 화면 밖이면 처음부터 보이도록 스크롤한다', (tester) async {
+    final manyTrips = [
+      for (var order = 1; order <= 30; order++)
+        ModelTrip(id: order, travelId: 1, tripName: '', tripOrder: order),
+    ];
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: DayChoiceChips(
+              trips: manyTrips,
+              selectedTripId: 30,
+              tripLabelOf: (trip) => '${trip.tripOrder}일차',
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('30일차').hitTestable(), findsOneWidget);
+    expect(find.text('1일차').hitTestable(), findsNothing);
+  });
+
+  testWidgets('BotSheetPlaceDetail: 주 행동은 길찾기, 연결 안 된 장소는 다시 검색해 연결(A9)', (
+    tester,
+  ) async {
+    var relinkCount = 0;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              enableDrag: false,
+              builder: (context) => BotSheetPlaceDetail(
+                view: _viewC,
+                trips: _trips,
+                tripLabelOf: (trip) => '${trip.tripOrder}일차',
+                onSubmit: (_) async {},
+                onDelete: () async {},
+                onRelink: () => relinkCount++,
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('길찾기'), findsNothing);
+    await tester.tap(find.widgetWithText(ElevatedButton, '다시 검색해 연결'));
+    await tester.pumpAndSettle();
+    expect(relinkCount, 1);
   });
 
   testWidgets('DialogEditTravel: 이름이 비면 저장할 수 없다', (tester) async {
@@ -303,4 +559,91 @@ void main() {
     expect(result!.travelName, '봄 도쿄');
     expect(result!.startDate, isNull);
   });
+  testWidgets('DialogEditTravel: 저장이 실패하면 입력값을 남기고 다시 시도할 수 있다', (
+    tester,
+  ) async {
+    var attempt = 0;
+    final submitted = <String>[];
+    TravelInfoEdit? result;
+    const travel = ModelTravel(
+      id: 1,
+      travelName: '도쿄 여행',
+      placeName: '도쿄',
+      lat: 35.6895,
+      lng: 139.6917,
+    );
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showDialog<TravelInfoEdit>(
+              context: context,
+              builder: (context) => DialogEditTravel(
+                travel: travel,
+                onSubmit: (edit) async {
+                  submitted.add(edit.travelName);
+                  attempt++;
+                  if (attempt == 1) throw StateError('db failed');
+                },
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '봄 도쿄');
+    await tester.pump();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byType(DialogEditTravel),
+      findsOneWidget,
+      reason: '실패하면 닫히지 않는다',
+    );
+    expect(find.text('봄 도쿄'), findsOneWidget, reason: '입력값이 남는다');
+    expect(find.text('문제가 발생했습니다. 다시 시도해주세요.'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(submitted, ['봄 도쿄', '봄 도쿄']);
+    expect(find.byType(DialogEditTravel), findsNothing);
+    expect(result!.travelName, '봄 도쿄');
+  });
+}
+
+Future<void> _openDetailSheet(
+  WidgetTester tester, {
+  required Future<void> Function(PlaceDetailEdit edit) onSubmit,
+  required Future<void> Function() onDelete,
+}) async {
+  await tester.pumpWidget(
+    _app(
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            enableDrag: false,
+            builder: (context) => BotSheetPlaceDetail(
+              view: _viewAResolved,
+              trips: _trips,
+              tripLabelOf: (trip) => '${trip.tripOrder}일차',
+              onSubmit: onSubmit,
+              onDelete: onDelete,
+              onDirections: () {},
+            ),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
 }

@@ -259,6 +259,67 @@ class TravelRepository {
     });
   }
 
+  /// 장소를 일차 맨 뒤에 추가하고 새 장소의 ID를 돌려준다(방금 담은 장소를 취소할 때 쓴다).
+  Future<int> addPlaceReturningId(int tripId, NewPlace place) {
+    return _database.transaction((txn) async {
+      return txn.insert('place', {
+        'tripId': tripId,
+        'placeOrder': await _nextPlaceOrder(txn, tripId),
+        ...place.toLinkColumns(),
+        'userLabel': place.userLabel,
+      });
+    });
+  }
+
+  /// 장소 상세의 변경(이름·메모·방문 시각·일차 이동)을 한 트랜잭션으로 저장한다.
+  ///
+  /// 일차를 옮기면 새 일차의 맨 뒤로 간다. 옮길 일차가 같은 여행에 없거나 장소가 없으면
+  /// [StateError]를 던지고, 그 전에 쓴 내용도 모두 되돌린다.
+  Future<void> savePlaceEdit(
+    int placeId, {
+    required String memo,
+    required String? visitTime,
+    required String? userLabel,
+    required int tripId,
+  }) {
+    final trimmedLabel = userLabel?.trim() ?? '';
+    return _database.transaction((txn) async {
+      final placeRows = await txn.query(
+        'place',
+        columns: ['tripId'],
+        where: 'id = ?',
+        whereArgs: [placeId],
+      );
+      if (placeRows.isEmpty) throw StateError('Place not found.');
+      final currentTripId = placeRows.first['tripId'] as int;
+
+      await txn.update(
+        'place',
+        {
+          'memo': memo,
+          'visitTime': visitTime,
+          'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel,
+        },
+        where: 'id = ?',
+        whereArgs: [placeId],
+      );
+
+      if (tripId == currentTripId) return;
+      final isSameTravel = await _isTripInSameTravel(
+        txn,
+        fromTripId: currentTripId,
+        toTripId: tripId,
+      );
+      if (!isSameTravel) throw StateError('Target day is not in this travel.');
+      await txn.update(
+        'place',
+        {'tripId': tripId, 'placeOrder': await _nextPlaceOrder(txn, tripId)},
+        where: 'id = ?',
+        whereArgs: [placeId],
+      );
+    });
+  }
+
   // ---------------------------------------------------------------- 백업
 
   Future<Map<String, dynamic>> exportBackup() async {
@@ -270,6 +331,39 @@ class TravelRepository {
       'attribution': _backupAttribution,
       'travels': travels.map((travel) => travel.toBackupJson()).toList(),
     };
+  }
+
+  /// 가져오기 전에 보여줄 요약. DB에는 아무것도 쓰지 않는다.
+  /// [importBackup]과 같은 기준으로 형식을 검사하고, 맞지 않으면 [FormatException].
+  ///
+  /// v1 백업의 장소는 모두 위치 재연결이 필요하므로 [BackupPreview.legacyPlaceCount]로 센다.
+  BackupPreview previewBackup(Map<String, dynamic> backup) {
+    if (backup['format'] != _backupFormat) {
+      throw const FormatException('Not a trip backup file.');
+    }
+    final version = backup['version'];
+    final isSupportedVersion =
+        version == _legacyBackupVersion || version == _backupVersion;
+    if (!isSupportedVersion) {
+      throw const FormatException('Unsupported backup version.');
+    }
+
+    try {
+      final travels = (backup['travels'] as List).cast<Map<String, dynamic>>();
+      int placeCount = 0;
+      for (final travel in travels) {
+        final trips = (travel['trips'] as List).cast<Map<String, dynamic>>();
+        for (final trip in trips) {
+          placeCount += (trip['places'] as List).length;
+        }
+      }
+      return BackupPreview(
+        travelCount: travels.length,
+        legacyPlaceCount: version == _legacyBackupVersion ? placeCount : 0,
+      );
+    } on TypeError {
+      throw const FormatException('Backup file is corrupted.');
+    }
   }
 
   /// 백업의 여행들을 기존 데이터에 "추가"한다(덮어쓰지 않음). 가져온 여행 수를 반환.
@@ -470,6 +564,19 @@ class TravelRepository {
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
+  Future<bool> _isTripInSameTravel(
+    Transaction txn, {
+    required int fromTripId,
+    required int toTripId,
+  }) async {
+    final rows = await txn.rawQuery(
+      'SELECT COUNT(*) FROM trip a JOIN trip b ON a.travelId = b.travelId '
+      'WHERE a.id = ? AND b.id = ?',
+      [fromTripId, toTripId],
+    );
+    return (Sqflite.firstIntValue(rows) ?? 0) > 0;
+  }
+
   Future<int> _nextPlaceOrder(Transaction txn, int tripId) async {
     final rows = await txn.rawQuery(
       'SELECT COALESCE(MAX(placeOrder), -1) + 1 FROM place WHERE tripId = ?',
@@ -477,4 +584,18 @@ class TravelRepository {
     );
     return Sqflite.firstIntValue(rows) ?? 0;
   }
+}
+
+/// 백업을 가져오기 전에 사용자에게 보여줄 요약.
+class BackupPreview {
+  const BackupPreview({
+    required this.travelCount,
+    required this.legacyPlaceCount,
+  });
+
+  /// 추가될 여행 수.
+  final int travelCount;
+
+  /// 구버전(v1) 백업이라 위치를 다시 연결해야 하는 장소 수.
+  final int legacyPlaceCount;
 }

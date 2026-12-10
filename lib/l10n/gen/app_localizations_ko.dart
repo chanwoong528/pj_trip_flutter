@@ -27,6 +27,68 @@ class AppLocalizationsKo extends AppLocalizations {
   String get noTrips => '계획된 여행이 없습니다';
 
   @override
+  String get recommendedCities => '추천 여행지';
+
+  @override
+  String tripDayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count일',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String tripPlaceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '장소 $count곳',
+      zero: '장소 없음',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openTravel => '열기';
+
+  @override
+  String get decreaseDay => '하루 줄이기';
+
+  @override
+  String get increaseDay => '하루 늘리기';
+
+  @override
+  String get setStartDate => '시작일 정하기 (선택)';
+
+  @override
+  String get enterTripName => '여행 이름을 입력해주세요.';
+
+  @override
+  String get backupAllTrips => '전체 여행 백업';
+
+  @override
+  String get importAction => '가져오기';
+
+  @override
+  String importConfirmBody(int count) {
+    return '여행 $count개를 추가합니다.';
+  }
+
+  @override
+  String importLegacyNotice(int count) {
+    return '(구버전 장소 $count곳은 위치 재연결 필요)';
+  }
+
+  @override
+  String get importDuplicateNotice =>
+      '기존 여행은 그대로 두고 추가돼요. 같은 백업을 다시 가져오면 여행이 중복으로 생겨요.';
+
+  @override
+  String get restoreEmpty => '백업에 여행이 없습니다.';
+
+  @override
   String get cancel => '취소';
 
   @override
@@ -39,13 +101,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get share => '공유';
 
   @override
-  String get days => '일';
-
-  @override
   String get whereTo => '어디로 떠나시나요?';
 
   @override
-  String get howManyDays => '며칠 동안?';
+  String get howManyDays => '기간';
 
   @override
   String get tripNameLabel => '여행 이름';
@@ -58,14 +117,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get clearDate => '날짜 지우기';
-
-  @override
-  String get enterInfo => '여행 이름과 기간을 입력해주세요.';
-
-  @override
-  String invalidDays(int min, int max) {
-    return '기간은 $min일에서 $max일 사이로 입력해주세요.';
-  }
 
   @override
   String get successCreate => '여행 계획이 생성되었습니다!';
@@ -214,7 +265,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get myLabel => '내가 부를 이름';
 
   @override
-  String get myLabelHelper => '직접 이름을 쓰면 오프라인에서도 보여요.';
+  String get myLabelHelper => '목록·공유 일정에 이 이름이 표시돼요';
 
   @override
   String get saveOnlineNotice => '장소 이름·주소와 지도 위치는 온라인에서 확인할 수 있어요.';
@@ -283,4 +334,70 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get placeFallback => '장소';
+
+  @override
+  String get searchPlace => '장소 검색';
+
+  @override
+  String addToDay(int day) {
+    return '$day일차에 추가';
+  }
+
+  @override
+  String addToDayShort(int day) {
+    return '$day일차에 담기';
+  }
+
+  @override
+  String get addedMark => '담음 ✓';
+
+  @override
+  String addedToDay(int day) {
+    return '$day일차에 담았어요';
+  }
+
+  @override
+  String get undo => '취소';
+
+  @override
+  String get targetDay => '담을 일차';
+
+  @override
+  String get manualPinFromSearch => '찾는 곳이 없나요? 지도에서 직접 찍기';
+
+  @override
+  String get emptyDayTitle => '아직 담은 장소가 없어요';
+
+  @override
+  String get pickOnMap => '지도에서 직접 찍기';
+
+  @override
+  String deletePlaceConfirm(String name, int day) {
+    return '‘$name’ 장소를 $day일차에서 삭제할까요?';
+  }
+
+  @override
+  String get discardChangesTitle => '변경 사항을 저장하지 않았어요';
+
+  @override
+  String get keepEditing => '계속 편집';
+
+  @override
+  String get discardChanges => '변경 버리기';
+
+  @override
+  String get retry => '다시 시도';
+
+  @override
+  String searchFailedFor(String query) {
+    return '‘$query’ 검색에 실패했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.';
+  }
+
+  @override
+  String reorderHandle(String name) {
+    return '$name 순서 바꾸기';
+  }
+
+  @override
+  String get addDayShort => '일차';
 }

@@ -5,29 +5,58 @@
   "heroSubtitle": "Plan each day of your trip on the map.",
   "createTrip": "Create Trip",
   "noTrips": "No trips planned yet",
-  "cancel": "Cancel",
-  "save": "Save",
-  "delete": "Delete",
-  "share": "Share",
-  "days": "days",
-  "whereTo": "Where do you want to go?",
-  "howManyDays": "How many days?",
-  "tripNameLabel": "Trip name",
-  "startDateLabel": "Start date (optional)",
-  "startDateNotSet": "No start date",
-  "clearDate": "Clear date",
-  "enterInfo": "Please enter a trip name and duration.",
-  "invalidDays": "Duration must be between {min} and {max} days.",
-  "@invalidDays": {
+  "recommendedCities": "Popular destinations",
+  "tripDayCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@tripDayCount": {
     "placeholders": {
-      "min": {
-        "type": "int"
-      },
-      "max": {
+      "count": {
         "type": "int"
       }
     }
   },
+  "tripPlaceCount": "{count, plural, =0{No places} =1{1 place} other{{count} places}}",
+  "@tripPlaceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "openTravel": "Open",
+  "decreaseDay": "Remove a day",
+  "increaseDay": "Add a day",
+  "setStartDate": "Set start date (optional)",
+  "enterTripName": "Please enter a trip name.",
+  "backupAllTrips": "Back up all trips",
+  "importAction": "Import",
+  "importConfirmBody": "This will add {count, plural, =1{1 trip} other{{count} trips}}.",
+  "@importConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importLegacyNotice": "({count, plural, =1{1 place} other{{count} places}} from an older backup will need to be relinked.)",
+  "@importLegacyNotice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importDuplicateNotice": "Your existing trips stay as they are. Importing the same backup again will add duplicate trips.",
+  "restoreEmpty": "This backup has no trips.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "share": "Share",
+  "whereTo": "Where do you want to go?",
+  "howManyDays": "Duration",
+  "tripNameLabel": "Trip name",
+  "startDateLabel": "Start date (optional)",
+  "startDateNotSet": "No start date",
+  "clearDate": "Clear date",
   "successCreate": "Travel plan created!",
   "noTravelInfo": "No travel information",
   "searchPlaceHint": "Search for a place",
@@ -121,7 +150,7 @@
   "statusFailed": "Couldn't load",
   "statusFailedHint": "Couldn't load the place details.",
   "myLabel": "Your name for this place",
-  "myLabelHelper": "A name you write yourself is shown even offline.",
+  "myLabelHelper": "This name appears in your list and shared itinerary.",
   "saveOnlineNotice": "The place name, address and map position are shown when you're online.",
   "longPressKoreaNotice": "Points picked on the search map can't be saved. Use Drop a pin instead.",
   "manualPin": "Drop a pin",
@@ -152,5 +181,68 @@
       }
     }
   },
-  "placeFallback": "Place"
+  "placeFallback": "Place",
+  "searchPlace": "Search places",
+  "addToDay": "Add to Day {day}",
+  "@addToDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "addToDayShort": "Add to Day {day}",
+  "@addToDayShort": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "addedMark": "Added ✓",
+  "addedToDay": "Added to Day {day}",
+  "@addedToDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "undo": "Undo",
+  "targetDay": "Add to",
+  "manualPinFromSearch": "Can't find it? Drop a pin on the map",
+  "emptyDayTitle": "No places in this day yet",
+  "pickOnMap": "Drop a pin on the map",
+  "deletePlaceConfirm": "Delete ‘{name}’ from Day {day}?",
+  "@deletePlaceConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "discardChangesTitle": "You have unsaved changes",
+  "keepEditing": "Keep editing",
+  "discardChanges": "Discard changes",
+  "retry": "Try again",
+  "searchFailedFor": "Couldn't search for ‘{query}’. Check your connection and try again.",
+  "@searchFailedFor": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "reorderHandle": "Reorder {name}",
+  "@reorderHandle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addDayShort": "Day"
 }

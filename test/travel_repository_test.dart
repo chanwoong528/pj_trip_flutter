@@ -297,6 +297,82 @@ void main() {
     expect(place.userLabel, isNull, reason: '빈 이름은 null로 저장한다');
   });
 
+  test('장소 상세 저장: 메모·시각·이름·일차 이동을 한 번에 저장한다(A2)', () async {
+    final travelId = await createTokyoTravel();
+    var travel = (await repository.getTravel(travelId))!;
+    final firstTripId = travel.trips[0].id;
+    final secondTripId = travel.trips[1].id;
+    await repository.addPlace(secondTripId, _place('X'));
+    final placeId = await repository.addPlaceReturningId(
+      firstTripId,
+      _place('A'),
+    );
+
+    await repository.savePlaceEdit(
+      placeId,
+      memo: '예약',
+      visitTime: '09:00',
+      userLabel: ' 새 이름 ',
+      tripId: secondTripId,
+    );
+
+    travel = (await repository.getTravel(travelId))!;
+    expect(travel.trips[0].places, isEmpty);
+    final moved = travel.trips[1].places.last;
+    expect(moved.id, placeId);
+    expect(moved.memo, '예약');
+    expect(moved.visitTime, '09:00');
+    expect(moved.userLabel, '새 이름');
+    expect(travel.trips[1].places.map((place) => place.userLabel), [
+      'X',
+      '새 이름',
+    ]);
+  });
+
+  test('장소 상세 저장: 일차 이동이 실패하면 메모·시각·이름도 되돌린다(A2)', () async {
+    final travelId = await createTokyoTravel();
+    final otherTravelId = await createTokyoTravel(dayCount: 1);
+    final tripId = (await repository.getTravel(travelId))!.trips[0].id;
+    final otherTripId = (await repository.getTravel(
+      otherTravelId,
+    ))!.trips[0].id;
+    final placeId = await repository.addPlaceReturningId(tripId, _place('A'));
+
+    await expectLater(
+      repository.savePlaceEdit(
+        placeId,
+        memo: '바뀐 메모',
+        visitTime: '10:00',
+        userLabel: '바뀐 이름',
+        tripId: otherTripId,
+      ),
+      throwsStateError,
+    );
+
+    final place = (await repository.getTravel(
+      travelId,
+    ))!.trips[0].places.single;
+    expect(place.id, placeId);
+    expect(place.memo, '');
+    expect(place.visitTime, isNull);
+    expect(place.userLabel, 'A');
+  });
+
+  test('addPlaceReturningId는 새 장소 ID를 돌려주고, 그 ID로 바로 지울 수 있다(A5 취소)', () async {
+    final travelId = await createTokyoTravel();
+    final tripId = (await repository.getTravel(travelId))!.trips[0].id;
+    await repository.addPlace(tripId, _place('A'));
+
+    final placeId = await repository.addPlaceReturningId(tripId, _place('B'));
+    var places = (await repository.getTravel(travelId))!.trips[0].places;
+    expect(places.last.id, placeId);
+    expect(places.last.placeOrder, 1);
+
+    await repository.deletePlace(placeId);
+    places = (await repository.getTravel(travelId))!.trips[0].places;
+    expect(places.map((place) => place.userLabel), ['A']);
+  });
+
   test('일차를 지우면 장소도 지워지고 번호를 다시 매긴다', () async {
     final travelId = await createTokyoTravel();
     var travel = (await repository.getTravel(travelId))!;
@@ -802,5 +878,83 @@ void main() {
     expect(rows[1]['providerPlaceId'], isNull);
     expect(rows[1]['memo'], 'm2');
     expect(rows[2]['providerPlaceId'], '777');
+  });
+
+  group('previewBackup (가져오기 전 확인)', () {
+    Map<String, dynamic> legacyBackup({required int placeCount}) => {
+      'format': 'pj_trip_backup',
+      'version': 1,
+      'travels': [
+        {
+          'travelName': '부산 여행',
+          'placeName': '부산광역시',
+          'lat': 35.1796,
+          'lng': 129.0756,
+          'trips': [
+            {
+              'places': [
+                for (int index = 0; index < placeCount; index++)
+                  {'placeName': 'V1상호$index', 'lat': 35.1, 'lng': 129.1},
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    test('v2 백업은 여행 수만 세고 재연결 장소는 0, DB에는 쓰지 않는다', () async {
+      final travelId = await createTokyoTravel(dayCount: 2);
+      final tripId = (await repository.getTravel(travelId))!.trips.first.id;
+      await repository.addPlace(tripId, _place('A'));
+      await createTokyoTravel();
+      final backup =
+          jsonDecode(jsonEncode(await repository.exportBackup()))
+              as Map<String, dynamic>;
+
+      final preview = repository.previewBackup(backup);
+
+      expect(preview.travelCount, 2);
+      expect(preview.legacyPlaceCount, 0);
+      expect(await repository.getTravels(), hasLength(2));
+    });
+
+    test('v1 백업은 모든 장소를 재연결 필요로 센다', () async {
+      final preview = repository.previewBackup(legacyBackup(placeCount: 3));
+
+      expect(preview.travelCount, 1);
+      expect(preview.legacyPlaceCount, 3);
+      expect(await repository.getTravels(), isEmpty);
+    });
+
+    test('같은 백업을 두 번 가져오면 여행이 중복으로 추가된다', () async {
+      final backup = legacyBackup(placeCount: 1);
+      await repository.importBackup(backup);
+      await repository.importBackup(backup);
+
+      expect(await repository.getTravels(), hasLength(2));
+    });
+
+    test('형식이 맞지 않으면 FormatException', () {
+      expect(
+        () => repository.previewBackup({'format': 'other', 'version': 2}),
+        throwsFormatException,
+      );
+      expect(
+        () => repository.previewBackup({
+          'format': 'pj_trip_backup',
+          'version': 99,
+          'travels': [],
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => repository.previewBackup({
+          'format': 'pj_trip_backup',
+          'version': 2,
+          'travels': 'broken',
+        }),
+        throwsFormatException,
+      );
+    });
   });
 }

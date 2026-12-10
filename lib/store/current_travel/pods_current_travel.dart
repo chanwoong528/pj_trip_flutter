@@ -4,6 +4,7 @@ import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/store/pods_travel.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
 part 'pods_current_travel.g.dart';
 
@@ -21,9 +22,11 @@ class CurrentTravel extends _$CurrentTravel {
     state = travel;
   }
 
+  /// DB에서 여행을 다시 읽는다. 홈 목록은 읽기 전에 먼저 무효화해,
+  /// 다시 읽기가 실패해도 방금 커밋한 변경이 목록에 반영되게 한다.
   Future<void> selectById(int travelId) async {
-    state = await _repository.getTravel(travelId);
     ref.invalidate(travelListProvider);
+    state = await _repository.getTravel(travelId);
   }
 
   Future<void> updateInfo({
@@ -72,6 +75,44 @@ class CurrentTravel extends _$CurrentTravel {
     );
   }
 
+  /// 장소를 추가하고 새 장소의 ID를 돌려준다(검색 화면의 "담기 취소"용).
+  ///
+  /// INSERT가 커밋되면 이어지는 새로고침이 실패해도 저장 성공으로 보고 ID를 돌려준다.
+  /// (실패로 알리면 사용자가 다시 눌러 같은 장소가 두 번 저장되고, 첫 행은 취소할 수 없다.)
+  Future<int> addPlaceReturningId(int tripId, NewPlace place) async {
+    final travel = state;
+    if (travel == null) throw StateError('No travel is selected.');
+
+    final int placeId;
+    try {
+      placeId = await _repository.addPlaceReturningId(tripId, place);
+    } catch (_) {
+      await _refreshSafely(travel.id);
+      rethrow;
+    }
+    await _refreshSafely(travel.id);
+    return placeId;
+  }
+
+  /// 장소 상세의 변경을 한 번에 저장한다. 실패하면 아무것도 바뀌지 않는다.
+  Future<void> savePlaceEdit(
+    int placeId, {
+    required String memo,
+    required String? visitTime,
+    required String? userLabel,
+    required int tripId,
+  }) {
+    return _mutate(
+      (_) => _repository.savePlaceEdit(
+        placeId,
+        memo: memo,
+        visitTime: visitTime,
+        userLabel: userLabel,
+        tripId: tripId,
+      ),
+    );
+  }
+
   Future<void> deletePlace(int placeId) {
     return _mutate((_) => _repository.deletePlace(placeId));
   }
@@ -99,6 +140,15 @@ class CurrentTravel extends _$CurrentTravel {
         reorderedPlaces.map((place) => place.id).toList(),
       );
     });
+  }
+
+  /// 다시 읽기만 한다. 실패해도 이미 커밋된 쓰기를 실패로 만들지 않도록 기록만 남긴다.
+  Future<void> _refreshSafely(int travelId) async {
+    try {
+      await selectById(travelId);
+    } catch (error) {
+      logErrorSafely('Failed to refresh the current travel', error);
+    }
   }
 
   Future<void> _mutate(Future<void> Function(ModelTravel travel) write) async {

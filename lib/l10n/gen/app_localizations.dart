@@ -134,6 +134,90 @@ abstract class AppLocalizations {
   /// **'No trips planned yet'**
   String get noTrips;
 
+  /// No description provided for @recommendedCities.
+  ///
+  /// In en, this message translates to:
+  /// **'Popular destinations'**
+  String get recommendedCities;
+
+  /// No description provided for @tripDayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String tripDayCount(int count);
+
+  /// No description provided for @tripPlaceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No places} =1{1 place} other{{count} places}}'**
+  String tripPlaceCount(int count);
+
+  /// No description provided for @openTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get openTravel;
+
+  /// No description provided for @decreaseDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove a day'**
+  String get decreaseDay;
+
+  /// No description provided for @increaseDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a day'**
+  String get increaseDay;
+
+  /// No description provided for @setStartDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set start date (optional)'**
+  String get setStartDate;
+
+  /// No description provided for @enterTripName.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a trip name.'**
+  String get enterTripName;
+
+  /// No description provided for @backupAllTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up all trips'**
+  String get backupAllTrips;
+
+  /// No description provided for @importAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importAction;
+
+  /// No description provided for @importConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This will add {count, plural, =1{1 trip} other{{count} trips}}.'**
+  String importConfirmBody(int count);
+
+  /// No description provided for @importLegacyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'({count, plural, =1{1 place} other{{count} places}} from an older backup will need to be relinked.)'**
+  String importLegacyNotice(int count);
+
+  /// No description provided for @importDuplicateNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your existing trips stay as they are. Importing the same backup again will add duplicate trips.'**
+  String get importDuplicateNotice;
+
+  /// No description provided for @restoreEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup has no trips.'**
+  String get restoreEmpty;
+
   /// No description provided for @cancel.
   ///
   /// In en, this message translates to:
@@ -158,12 +242,6 @@ abstract class AppLocalizations {
   /// **'Share'**
   String get share;
 
-  /// No description provided for @days.
-  ///
-  /// In en, this message translates to:
-  /// **'days'**
-  String get days;
-
   /// No description provided for @whereTo.
   ///
   /// In en, this message translates to:
@@ -173,7 +251,7 @@ abstract class AppLocalizations {
   /// No description provided for @howManyDays.
   ///
   /// In en, this message translates to:
-  /// **'How many days?'**
+  /// **'Duration'**
   String get howManyDays;
 
   /// No description provided for @tripNameLabel.
@@ -199,18 +277,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear date'**
   String get clearDate;
-
-  /// No description provided for @enterInfo.
-  ///
-  /// In en, this message translates to:
-  /// **'Please enter a trip name and duration.'**
-  String get enterInfo;
-
-  /// No description provided for @invalidDays.
-  ///
-  /// In en, this message translates to:
-  /// **'Duration must be between {min} and {max} days.'**
-  String invalidDays(int min, int max);
 
   /// No description provided for @successCreate.
   ///
@@ -479,7 +545,7 @@ abstract class AppLocalizations {
   /// No description provided for @myLabelHelper.
   ///
   /// In en, this message translates to:
-  /// **'A name you write yourself is shown even offline.'**
+  /// **'This name appears in your list and shared itinerary.'**
   String get myLabelHelper;
 
   /// No description provided for @saveOnlineNotice.
@@ -607,6 +673,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Place'**
   String get placeFallback;
+
+  /// No description provided for @searchPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Search places'**
+  String get searchPlace;
+
+  /// No description provided for @addToDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Day {day}'**
+  String addToDay(int day);
+
+  /// No description provided for @addToDayShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Day {day}'**
+  String addToDayShort(int day);
+
+  /// No description provided for @addedMark.
+  ///
+  /// In en, this message translates to:
+  /// **'Added ✓'**
+  String get addedMark;
+
+  /// No description provided for @addedToDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to Day {day}'**
+  String addedToDay(int day);
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @targetDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to'**
+  String get targetDay;
+
+  /// No description provided for @manualPinFromSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t find it? Drop a pin on the map'**
+  String get manualPinFromSearch;
+
+  /// No description provided for @emptyDayTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No places in this day yet'**
+  String get emptyDayTitle;
+
+  /// No description provided for @pickOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop a pin on the map'**
+  String get pickOnMap;
+
+  /// No description provided for @deletePlaceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete ‘{name}’ from Day {day}?'**
+  String deletePlaceConfirm(String name, int day);
+
+  /// No description provided for @discardChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You have unsaved changes'**
+  String get discardChangesTitle;
+
+  /// No description provided for @keepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get keepEditing;
+
+  /// No description provided for @discardChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes'**
+  String get discardChanges;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get retry;
+
+  /// No description provided for @searchFailedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t search for ‘{query}’. Check your connection and try again.'**
+  String searchFailedFor(String query);
+
+  /// No description provided for @reorderHandle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder {name}'**
+  String reorderHandle(String name);
+
+  /// No description provided for @addDayShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get addDayShort;
 }
 
 class _AppLocalizationsDelegate

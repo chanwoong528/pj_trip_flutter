@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -24,8 +23,18 @@ const double _defaultLat = 37.5665;
 const double _defaultLng = 126.9780;
 
 const double _searchResultsMaxHeight = 250;
+const double _searchSidePadding = 20;
+const double _sectionGap = 8;
+const double _sheetRadius = 32;
+const double _sheetPadding = 24;
+const double _createButtonHeight = 54;
+const double _stepperValueMinWidth = 64;
+
+/// 기간을 건드리지 않아도 만들 수 있도록 1일로 시작한다. 지도에서 일차를 쉽게 늘릴 수 있다.
+const int defaultTripDays = 1;
 
 /// 여행 만들기: 여행지(도시)를 검색해 고르고, 이름·기간·시작일을 입력한다.
+/// 이름은 고른 도시명으로 채우고, 기간은 1일이 기본이며 시작일은 선택이다.
 class ScreenTravelHook extends HookConsumerWidget {
   const ScreenTravelHook({super.key, this.presetDestination});
 
@@ -43,7 +52,9 @@ class ScreenTravelHook extends HookConsumerWidget {
     final travelNameController = useTextEditingController(
       text: presetDestination?.title ?? '',
     );
-    final daysController = useTextEditingController();
+    // 사용자가 이름을 직접 고친 뒤에는 도시를 다시 골라도 덮어쓰지 않는다.
+    final isNameEditedByUser = useRef(false);
+    final dayCount = useState(defaultTripDays);
     final startDate = useState<DateTime?>(null);
     final searchResults = useState<List<PlaceCandidate>>([]);
     final isSearching = useState(false);
@@ -86,38 +97,37 @@ class ScreenTravelHook extends HookConsumerWidget {
     void onSelectCity(PlaceCandidate city) {
       destination.value = city;
       searchResults.value = [];
-      travelNameController.text = city.title;
+      if (!isNameEditedByUser.value) travelNameController.text = city.title;
+    }
+
+    void onTravelNameChanged(String name) {
+      // 이름을 모두 지우면 다시 도시명으로 자동 입력되게 한다.
+      isNameEditedByUser.value = name.trim().isNotEmpty;
     }
 
     Future<void> onCreateTravel() async {
       final selectedDestination = destination.value;
+      if (selectedDestination == null) return;
+
       final travelName = travelNameController.text.trim();
-      final dayCount = int.tryParse(daysController.text.trim());
-
-      if (selectedDestination == null ||
-          travelName.isEmpty ||
-          dayCount == null) {
-        showMessage(l10n.enterInfo, isError: true);
-        return;
-      }
-      final isDayCountInRange =
-          dayCount >= minTripDays && dayCount <= maxTripDays;
-      if (!isDayCountInRange) {
-        showMessage(l10n.invalidDays(minTripDays, maxTripDays), isError: true);
+      if (travelName.isEmpty) {
+        showMessage(l10n.enterTripName, isError: true);
         return;
       }
 
+      // await 뒤에는 화면이 이미 닫혔을 수 있으므로 ref는 미리 읽어 둔다.
+      final repository = ref.read(travelRepositoryProvider);
+      final currentTravel = ref.read(currentTravelProvider.notifier);
       isSaving.value = true;
       try {
-        final travelId = await ref
-            .read(travelRepositoryProvider)
-            .createTravel(
-              travelName: travelName,
-              destination: selectedDestination,
-              dayCount: dayCount,
-              startDate: startDate.value,
-            );
-        await ref.read(currentTravelProvider.notifier).selectById(travelId);
+        final travelId = await repository.createTravel(
+          travelName: travelName,
+          destination: selectedDestination,
+          dayCount: dayCount.value,
+          startDate: startDate.value,
+        );
+        // 화면이 닫혔어도 홈 목록은 갱신되도록 커밋 직후 바로 다시 읽는다(목록 무효화 포함).
+        await currentTravel.selectById(travelId);
         if (!context.mounted) return;
 
         showMessage(l10n.successCreate);
@@ -155,8 +165,75 @@ class ScreenTravelHook extends HookConsumerWidget {
       ),
     ];
 
+    final searchField = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: cardShadow,
+      ),
+      child: CustomTextField(
+        controller: searchController,
+        hintText: l10n.whereTo,
+        prefixIcon: Icons.search_rounded,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) => onSearchCity(),
+        suffixIcon: isSearching.value
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : IconButton(
+                onPressed: onSearchCity,
+                tooltip: l10n.whereTo,
+                icon: const Icon(Icons.arrow_forward_rounded),
+              ),
+      ),
+    );
+
+    final searchResultList = Container(
+      constraints: const BoxConstraints(maxHeight: _searchResultsMaxHeight),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: cardShadow,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListView.separated(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          itemCount: searchResults.value.length,
+          separatorBuilder: (context, index) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final city = searchResults.value[index];
+            return ListTile(
+              leading: Icon(
+                Icons.location_on_outlined,
+                color: theme.primaryColor,
+              ),
+              title: Text(city.title),
+              subtitle: city.address.isEmpty
+                  ? null
+                  : Text(
+                      city.address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              onTap: () => onSelectCity(city),
+            );
+          },
+        ),
+      ),
+    );
+
     return Scaffold(
       extendBodyBehindAppBar: true,
+      // 키보드가 올라오면 본문이 줄어들고, 입력 시트는 그 안에서 스크롤된다.
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         leading: Padding(
@@ -176,172 +253,236 @@ class ScreenTravelHook extends HookConsumerWidget {
               searchedMarker: searchedMarker,
             ),
           ),
-
-          // 여행지 검색
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + kToolbarHeight + 8,
-            left: 20,
-            right: 20,
+          SafeArea(
+            bottom: false,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: cardShadow,
+                const SizedBox(height: kToolbarHeight + _sectionGap),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _searchSidePadding,
                   ),
-                  child: CustomTextField(
-                    controller: searchController,
-                    hintText: l10n.whereTo,
-                    prefixIcon: Icons.search_rounded,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => onSearchCity(),
-                    suffixIcon: isSearching.value
-                        ? const Padding(
-                            padding: EdgeInsets.all(14),
-                            child: SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : IconButton(
-                            onPressed: onSearchCity,
-                            tooltip: l10n.whereTo,
-                            icon: const Icon(Icons.arrow_forward_rounded),
-                          ),
-                  ),
+                  child: searchField,
                 ),
-                if (searchResults.value.isNotEmpty)
-                  Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    constraints: const BoxConstraints(
-                      maxHeight: _searchResultsMaxHeight,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: theme.cardColor,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: cardShadow,
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: ListView.separated(
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        itemCount: searchResults.value.length,
-                        separatorBuilder: (context, index) =>
-                            const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final city = searchResults.value[index];
-                          return ListTile(
-                            leading: Icon(
-                              Icons.location_on_outlined,
-                              color: theme.primaryColor,
-                            ),
-                            title: Text(city.title),
-                            subtitle: city.address.isEmpty
-                                ? null
-                                : Text(
-                                    city.address,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                            onTap: () => onSelectCity(city),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-
-          // 여행 정보 입력
-          if (selectedDestination != null)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  24,
-                  24,
-                  24 + MediaQuery.viewInsetsOf(context).bottom,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.cardColor,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(32),
-                  ),
-                  boxShadow: cardShadow,
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: _sectionGap),
+                // 검색창 아래 남은 공간. 입력 시트는 이 안에서만 커지므로
+                // 키보드가 올라와도 뒤로 버튼·검색창을 덮지 않는다.
+                Expanded(
+                  child: Stack(
                     children: [
-                      Text(
-                        selectedDestination.title,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      if (selectedDestination.address.isNotEmpty)
-                        Text(
-                          selectedDestination.address,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      const SizedBox(height: 16),
-                      CustomTextField(
-                        controller: travelNameController,
-                        hintText: l10n.tripNameLabel,
-                        prefixIcon: Icons.edit_outlined,
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: daysController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        style: theme.textTheme.bodyMedium,
-                        decoration: InputDecoration(
-                          hintText: l10n.howManyDays,
-                          prefixIcon: Icon(
-                            Icons.calendar_today_rounded,
-                            color: theme.hintColor,
+                      if (selectedDestination != null)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: _FormSheet(
+                            shadow: cardShadow,
+                            child: TravelCreateForm(
+                              destination: selectedDestination,
+                              nameController: travelNameController,
+                              onNameChanged: onTravelNameChanged,
+                              dayCount: dayCount.value,
+                              onDayCountChanged: (count) =>
+                                  dayCount.value = count,
+                              startDate: startDate.value,
+                              onStartDateChanged: (date) =>
+                                  startDate.value = date,
+                              isSaving: isSaving.value,
+                              onSubmit: onCreateTravel,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      StartDateField(
-                        date: startDate.value,
-                        onChanged: (date) => startDate.value = date,
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: ElevatedButton(
-                          onPressed: isSaving.value ? null : onCreateTravel,
-                          child: isSaving.value
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(l10n.createTrip),
+                      // 검색 결과는 입력 시트 위에 뜬다.
+                      if (searchResults.value.isNotEmpty)
+                        Positioned(
+                          top: 0,
+                          left: _searchSidePadding,
+                          right: _searchSidePadding,
+                          child: searchResultList,
                         ),
-                      ),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// 지도 위 아래쪽 입력 시트. 내용이 남은 공간보다 길면 스크롤된다.
+class _FormSheet extends StatelessWidget {
+  const _FormSheet({required this.shadow, required this.child});
+
+  final List<BoxShadow> shadow;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(_sheetRadius),
+        ),
+        boxShadow: shadow,
+      ),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          _sheetPadding,
+          _sheetPadding,
+          _sheetPadding,
+          _sheetPadding + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 여행 만들기 입력: 여행지, 이름, 기간(스테퍼), 시작일(선택, 접힘), 만들기 버튼.
+/// 스크롤 가능한 부모 안에 두는 것을 전제로 높이를 내용에 맞춘다.
+class TravelCreateForm extends HookWidget {
+  const TravelCreateForm({
+    super.key,
+    required this.destination,
+    required this.nameController,
+    required this.onNameChanged,
+    required this.dayCount,
+    required this.onDayCountChanged,
+    required this.startDate,
+    required this.onStartDateChanged,
+    required this.isSaving,
+    required this.onSubmit,
+  });
+
+  final PlaceCandidate destination;
+  final TextEditingController nameController;
+
+  /// 사용자가 이름 칸을 직접 고쳤을 때만 불린다.
+  final ValueChanged<String> onNameChanged;
+  final int dayCount;
+  final ValueChanged<int> onDayCountChanged;
+  final DateTime? startDate;
+  final ValueChanged<DateTime?> onStartDateChanged;
+  final bool isSaving;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final isStartDateExpanded = useState(startDate != null);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(destination.title, style: theme.textTheme.titleLarge),
+        if (destination.address.isNotEmpty)
+          Text(destination.address, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 16),
+        TextField(
+          controller: nameController,
+          onChanged: onNameChanged,
+          textInputAction: TextInputAction.done,
+          style: theme.textTheme.bodyMedium,
+          decoration: InputDecoration(
+            labelText: l10n.tripNameLabel,
+            prefixIcon: Icon(Icons.edit_outlined, color: theme.hintColor),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TripDaysStepper(dayCount: dayCount, onChanged: onDayCountChanged),
+        const SizedBox(height: 8),
+        if (isStartDateExpanded.value)
+          StartDateField(
+            date: startDate,
+            dayCount: dayCount,
+            onChanged: onStartDateChanged,
+          )
+        else
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => isStartDateExpanded.value = true,
+              icon: const Icon(Icons.event_rounded),
+              label: Text(l10n.setStartDate),
+            ),
+          ),
+        const SizedBox(height: 20),
+        SizedBox(
+          height: _createButtonHeight,
+          child: ElevatedButton(
+            onPressed: isSaving ? null : onSubmit,
+            child: isSaving
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l10n.createTrip),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 여행 기간 − N일 + 스테퍼. [minTripDays]~[maxTripDays] 밖으로는 못 간다.
+class TripDaysStepper extends StatelessWidget {
+  const TripDaysStepper({
+    super.key,
+    required this.dayCount,
+    required this.onChanged,
+  });
+
+  final int dayCount;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final canDecrease = dayCount > minTripDays;
+    final canIncrease = dayCount < maxTripDays;
+    final dayCountText = l10n.tripDayCount(dayCount);
+
+    return Row(
+      children: [
+        Icon(Icons.calendar_today_rounded, color: theme.hintColor),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(l10n.howManyDays, style: theme.textTheme.bodyMedium),
+        ),
+        IconButton.outlined(
+          onPressed: canDecrease ? () => onChanged(dayCount - 1) : null,
+          tooltip: l10n.decreaseDay,
+          icon: const Icon(Icons.remove_rounded),
+        ),
+        Semantics(
+          liveRegion: true,
+          label: '${l10n.howManyDays} $dayCountText',
+          excludeSemantics: true,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: _stepperValueMinWidth),
+            child: Text(
+              dayCountText,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+        ),
+        IconButton.outlined(
+          onPressed: canIncrease ? () => onChanged(dayCount + 1) : null,
+          tooltip: l10n.increaseDay,
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
     );
   }
 }

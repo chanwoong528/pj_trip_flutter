@@ -4,19 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:pj_trip/constant/constant.dart';
 
 const double _carouselHeight = 200;
-const Duration _autoPlayInterval = Duration(seconds: 3);
-const Duration _autoPlayAnimationDuration = Duration(milliseconds: 800);
 
 /// 대표 여행지 캐러셀. 탭하면 그 도시로 여행 만들기를 시작한다.
+/// 누르는 순간 카드가 바뀌어 다른 도시가 잡히지 않도록 자동으로 넘기지 않는다.
 class HomeCarousel extends StatelessWidget {
-  const HomeCarousel({
-    super.key,
-    required this.onTapCity,
-    required this.onPageChanged,
-  });
+  const HomeCarousel({super.key, required this.onTapCity, this.onPageChanged});
 
   final ValueChanged<RepresentativeCity> onTapCity;
-  final ValueChanged<RepresentativeCity> onPageChanged;
+  final ValueChanged<RepresentativeCity>? onPageChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -27,14 +22,11 @@ class HomeCarousel extends StatelessWidget {
       ],
       options: CarouselOptions(
         height: _carouselHeight,
-        autoPlay: true,
-        autoPlayInterval: _autoPlayInterval,
-        autoPlayAnimationDuration: _autoPlayAnimationDuration,
-        autoPlayCurve: Curves.fastOutSlowIn,
+        autoPlay: false,
         enlargeCenterPage: true,
         viewportFraction: 0.8,
         onPageChanged: (index, reason) =>
-            onPageChanged(representativeCities[index]),
+            onPageChanged?.call(representativeCities[index]),
       ),
     );
   }

@@ -36,9 +36,9 @@ class ServiceBackup {
     );
   }
 
-  /// 사용자가 고른 백업 파일을 가져온다. 가져온 여행 수를 반환하고,
-  /// 선택을 취소하면 null을 반환한다. 형식이 잘못되면 [FormatException].
-  Future<int?> pickAndImport() async {
+  /// 사용자가 백업 파일을 고르게 하고 그 내용을 읽는다. 아직 DB에는 쓰지 않는다.
+  /// 선택을 취소하면 null. JSON이 아니거나 형식이 다르면 [FormatException].
+  Future<Map<String, dynamic>?> pickBackup() async {
     final pickedFiles = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: [_backupFileExtension],
@@ -50,6 +50,16 @@ class ServiceBackup {
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Not a trip backup file.');
     }
-    return _repository.importBackup(decoded);
+    return decoded;
+  }
+
+  /// 가져오기 확인에 보여줄 요약(추가될 여행 수, 재연결이 필요한 구버전 장소 수).
+  BackupPreview preview(Map<String, dynamic> backup) {
+    return _repository.previewBackup(backup);
+  }
+
+  /// 읽어 둔 백업을 기존 여행에 추가한다. 가져온 여행 수를 반환.
+  Future<int> importBackup(Map<String, dynamic> backup) {
+    return _repository.importBackup(backup);
   }
 }

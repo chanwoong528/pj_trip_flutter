@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+
+import 'package:pj_trip/domain/place_view.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+
+/// 장소를 다시 찾지 못한 이유를 짧게 보여 주는 칩. 정상·로딩 중이면 아무것도 그리지 않는다.
+class PlaceStatusChip extends StatelessWidget {
+  const PlaceStatusChip({super.key, required this.status});
+
+  final PlaceStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+
+    final (label, icon) = switch (status) {
+      PlaceStatus.offline => (l10n.statusOffline, Icons.cloud_off_outlined),
+      PlaceStatus.notFound => (
+        l10n.statusNotFound,
+        Icons.location_off_outlined,
+      ),
+      PlaceStatus.quotaExceeded => (
+        l10n.statusQuotaExceeded,
+        Icons.hourglass_empty_rounded,
+      ),
+      PlaceStatus.unlinked => (l10n.statusUnlinked, Icons.link_off_rounded),
+      PlaceStatus.failed => (l10n.statusFailed, Icons.error_outline_rounded),
+      PlaceStatus.loading || PlaceStatus.ready => (null, null),
+    };
+    if (label == null || icon == null) return const SizedBox.shrink();
+
+    return Semantics(
+      label: label,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: theme.hintColor.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: theme.hintColor),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.hintColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 상세 시트에 보여 줄 상태 설명. 설명할 것이 없으면 null.
+String? placeStatusHint(PlaceStatus status, AppLocalizations l10n) {
+  return switch (status) {
+    PlaceStatus.offline => l10n.statusOfflineHint,
+    PlaceStatus.notFound => l10n.statusNotFoundHint,
+    PlaceStatus.quotaExceeded => l10n.statusQuotaExceededHint,
+    PlaceStatus.unlinked => l10n.relinkNeeded,
+    PlaceStatus.failed => l10n.statusFailedHint,
+    PlaceStatus.loading || PlaceStatus.ready => null,
+  };
+}

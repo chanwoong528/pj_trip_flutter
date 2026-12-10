@@ -1,6 +1,9 @@
 # Uncomment this line to define a global platform for your project
 platform :ios, '18.0'
 
+# Xcode가 지원하는 최소 배포 타깃. 이보다 낮게 선언한 Pod은 이 값으로 올린다.
+MIN_POD_DEPLOYMENT_TARGET = '15.0'
+
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
@@ -39,5 +42,12 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    # 일부 플러그인 Pod이 현재 Xcode가 지원하지 않는 낮은 배포 타깃(13/14)을 선언한다.
+    target.build_configurations.each do |config|
+      current_target = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if current_target.nil? || current_target.to_f < MIN_POD_DEPLOYMENT_TARGET.to_f
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = MIN_POD_DEPLOYMENT_TARGET
+      end
+    end
   end
 end

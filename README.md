@@ -1,39 +1,65 @@
-# pj_trip
+# Trip Scheduler (pj_trip)
 
-A new Flutter project.
+지도 위에서 일차별 여행 일정을 짜는 Flutter 앱. 한국은 카카오 지도 + 카카오 로컬 검색, 해외는 구글 지도 + Google Places를 쓴다. 데이터는 기기 안 SQLite에만 저장된다.
 
-## Getting Started
+## 실행
 
-This project is a starting point for a Flutter application.
+```sh
+cp .env.example .env        # 키를 채운다
+flutter pub get
+flutter run --dart-define-from-file=.env
+```
 
-A few resources to get you started if this is your first Flutter project:
+- 키는 `--dart-define-from-file`로 빌드 시 주입한다. `.env`를 앱 에셋으로 번들하지 않는다.
+- Android의 Google Maps 키(`GOOGLE_MAPS_API_KEY_AOS`)는 Gradle이 `.env`에서 읽어 매니페스트에 넣는다.
+- VS Code 실행 구성(`.vscode/launch.json`)에는 위 옵션이 이미 들어 있다.
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## 코드 생성
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+dart run build_runner build -d   # Riverpod (*.g.dart)
+flutter gen-l10n                 # lib/l10n/*.arb -> lib/l10n/gen
+```
 
-## Dep
+## 테스트
 
-- flutter config -> riverpod config
+```sh
+flutter analyze
+flutter test
+```
 
-dart run build_runner watch -d
+## 구조
 
-keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore | openssl sha1 -binary | openssl base64
+```
+lib/
+├── config/      빌드 시 주입되는 키
+├── db/          AppDatabase(스키마 버전·마이그레이션), TravelRepository, 모델
+├── domain/      PlaceCandidate(검색 결과), GeoBounds, 지도 뷰 모델
+├── services/    검색 / 길찾기 / 공유 / 백업
+├── store/       Riverpod 프로바이더
+├── components/  지도(카카오·구글)와 UI 조각
+├── screens/     홈 / 여행 만들기 / 지도 / 장소 검색
+└── utils/       한국 판별, 카메라 계산, 날짜·라벨
+```
 
-##TODO
+- 화면은 DB를 직접 만지지 않고 `TravelRepository`(→ `currentTravelProvider`)만 쓴다.
+- 제공자별 좌표 변환은 `PlaceCandidate`의 팩토리에서만 한다.
 
-- [x] map onTap giving location info -> and save
-  - on tap -> api -> bottomsheet list of 5 -> choose -> save
-- [ ] internalization
-- [ ] share
-- [x] google map development (done)
-  - two map feature needs to be synced (minor bug i guess)
-- [ ] ui development (dark mode / light mode)
+## DB 스키마 변경
 
-- [ ] optional (landing page better ui)
-- 
+`lib/db/app_database.dart`의 주석 참고: `schemaVersion`을 올리고 `_migrateToV{N}`을 추가한다. 이미 배포된 마이그레이션은 수정하지 않는다.
 
-https://pub.dev/packages/flutter_osm_plugin
+## 릴리스 (Android)
+
+1. 업로드 키스토어를 만든다 (`android/key.properties.example` 참고).
+2. `android/key.properties`를 만든다. 없으면 릴리스 빌드가 디버그 키로 서명되어 스토어에 올릴 수 없다.
+3. `flutter build appbundle --dart-define-from-file=.env`
+
+## 출시 전 확인
+
+- [ ] 각 API 키에 앱 제한(패키지명+SHA-1 / 번들 ID)과 일일 쿼터 설정. Kakao REST 키·Google Places 키는 앱 바이너리에 포함되므로, 트래픽이 생기면 서버 프록시로 옮긴다.
+- [x] Google Places 결과(이름·주소·좌표)의 기기 저장이 약관상 허용 범위인지 확인. 장소 ID·사용자 입력만 저장하고, 구글 좌표는 별도 캐시에 29일만 둔다(`docs/place-storage/README.md`).
+- [ ] 개인정보처리방침 URL, 스토어 등록 정보, 앱 아이콘.
+- [ ] Kakao Developers에 플랫폼 등록: Android 패키지명 + 키 해시(디버그·릴리스 각각, `KakaoMapSdk.instance.hashKey()`로 확인), iOS 번들 ID.
+- [ ] 카카오 지도는 Android x86/x64를 지원하지 않는다(Intel 에뮬레이터 불가, 실기기나 arm64 에뮬레이터 사용).
+- [ ] iOS 최소 버전이 18.0으로 설정돼 있다. 대상 기기를 넓히려면 낮출 수 있는지 확인.

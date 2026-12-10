@@ -4,8 +4,6 @@ import GoogleMaps
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
-  private var googleMapsApiKey: String = "YOUR KEY HERE"
-  
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -35,21 +33,12 @@ import GoogleMaps
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
   
+  /// Flutter(main.dart)가 빌드 시 주입된 Google Maps 키를 넘겨준다. 키는 로그에 남기지 않는다.
   private func handleEnvData(_ data: [String: Any]) {
-    // Google Maps API 키 설정
-    if let apiKey = data["googleMapsApiKey"] as? String, !apiKey.isEmpty {
-      self.googleMapsApiKey = apiKey
-      GMSServices.provideAPIKey(apiKey)
-      NSLog("Google Maps API 키가 Flutter에서 전달받았습니다: \(apiKey)")
-    } else {
-      // 기본값 사용
-      GMSServices.provideAPIKey(googleMapsApiKey)
-      NSLog("Google Maps API 키가 전달되지 않아 기본값을 사용합니다.")
+    guard let apiKey = data["googleMapsApiKey"] as? String, !apiKey.isEmpty else {
+      NSLog("Google Maps API key was not provided. Build with --dart-define-from-file=.env")
+      return
     }
-    
-    // 다른 환경변수들도 필요에 따라 사용
-    if let naverClientKey = data["naverMapClientKey"] as? String {
-      NSLog("Naver Map Client Key: \(naverClientKey)")
-    }
+    GMSServices.provideAPIKey(apiKey)
   }
 }

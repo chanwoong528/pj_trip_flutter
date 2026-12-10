@@ -1,88 +1,84 @@
-class Bounds {
-  final double lowLatitude;
-  final double lowLongitude;
-  final double highLatitude;
-  final double highLongitude;
+import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/place_provider.dart';
 
-  Bounds({
-    required this.lowLatitude,
-    required this.lowLongitude,
-    required this.highLatitude,
-    required this.highLongitude,
-  });
-}
-
+/// 일정에 저장한 방문 한 건.
+///
+/// 약관상 저장할 수 있는 값만 가진다: 공급자 장소 ID, 사용자가 친 검색어,
+/// 사용자가 쓴 이름·메모·시각, 사용자가 직접 찍은 핀. API가 돌려준 상호·주소·좌표는 없다.
 class ModelPlace {
-  final int id;
-  final int tripId;
-  final num placeOrder;
-  final String placeName;
-  final num lat;
-  final num lng;
-  final String placeAddress;
-  final String navigationUrl;
-
-  ModelPlace({
+  const ModelPlace({
     required this.id,
     required this.tripId,
     required this.placeOrder,
-    required this.placeName,
-    required this.lat,
-    required this.lng,
-    required this.placeAddress,
-    required this.navigationUrl,
+    required this.provider,
+    this.providerPlaceId,
+    this.userQuery,
+    this.userLabel,
+    this.pin,
+    this.pinSource,
+    this.memo = '',
+    this.visitTime,
   });
 
-  factory ModelPlace.fromJson(Map<String, dynamic> json) {
+  final int id;
+  final int tripId;
+  final int placeOrder;
+  final PlaceProvider provider;
+
+  /// 카카오 장소 ID 또는 구글 place ID.
+  final String? providerPlaceId;
+
+  /// 사용자가 검색창에 직접 친 검색어. 카카오 장소를 다시 찾을 때 쓴다.
+  final String? userQuery;
+
+  /// 사용자가 직접 쓴 이름. 비어 있으면 null.
+  final String? userLabel;
+
+  /// 사용자가 "직접 핀 찍기"로 고른 좌표.
+  final GeoPoint? pin;
+  final PinSource? pinSource;
+  final String memo;
+
+  /// 방문 예정 시각. "HH:mm" 형식, 미정이면 null.
+  final String? visitTime;
+
+  factory ModelPlace.fromMap(Map<String, dynamic> map) {
+    final pinLat = map['pinLat'] as num?;
+    final pinLng = map['pinLng'] as num?;
     return ModelPlace(
-      id: json['id'] as int? ?? 0,
-      tripId: json['tripId'] as int? ?? 0,
-      placeOrder: json['placeOrder'] as num? ?? 0,
-      placeName: json['placeName'] as String? ?? '',
-      lat: json['lat'] as num? ?? 0.0,
-      lng: json['lng'] as num? ?? 0.0,
-      placeAddress: json['placeAddress'] as String? ?? '',
-      navigationUrl: json['navigationUrl'] as String? ?? '',
+      id: map['id'] as int,
+      tripId: map['tripId'] as int,
+      placeOrder: (map['placeOrder'] as num?)?.toInt() ?? 0,
+      provider:
+          PlaceProvider.tryParse(map['provider']) ?? PlaceProvider.unlinked,
+      providerPlaceId: map['providerPlaceId'] as String?,
+      userQuery: map['userQuery'] as String?,
+      userLabel: _nonEmpty(map['userLabel'] as String?),
+      pin: pinLat == null || pinLng == null
+          ? null
+          : GeoPoint(pinLat.toDouble(), pinLng.toDouble()),
+      pinSource: PinSource.tryParse(map['pinSource']),
+      memo: map['memo'] as String? ?? '',
+      visitTime: map['visitTime'] as String?,
     );
   }
 
-  factory ModelPlace.fromKakao(
-    Map<String, dynamic> json,
-    int tripId,
-    int placeOrder,
-  ) {
-    return ModelPlace(
-      id: json['id'] as int? ?? 0,
-      placeName: json['place_name'] as String? ?? '',
-      lat: json['y'] as num? ?? 0.0,
-      lng: json['x'] as num? ?? 0.0,
-      placeAddress: json['address_name'] as String? ?? '',
-      navigationUrl: json['place_url'] as String? ?? '',
+  /// 백업 JSON v2의 장소 항목. 저장한 값만 그대로 내보낸다.
+  Map<String, dynamic> toBackupJson() => {
+    'provider': provider.dbValue,
+    'providerPlaceId': providerPlaceId,
+    'userQuery': userQuery,
+    'userLabel': userLabel,
+    'pinLat': pin?.lat,
+    'pinLng': pin?.lng,
+    'pinSource': pinSource?.dbValue,
+    'memo': memo,
+    'visitTime': visitTime,
+  };
+}
 
-      tripId: tripId,
-      placeOrder: placeOrder,
-    );
-  }
-
-  ModelPlace copyWith({
-    int? id,
-    int? tripId,
-    num? placeOrder,
-    String? placeName,
-    num? lat,
-    num? lng,
-    String? placeAddress,
-    String? navigationUrl,
-  }) {
-    return ModelPlace(
-      id: id ?? this.id,
-      tripId: tripId ?? this.tripId,
-      placeOrder: placeOrder ?? this.placeOrder,
-      placeName: placeName ?? this.placeName,
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
-      placeAddress: placeAddress ?? this.placeAddress,
-      navigationUrl: navigationUrl ?? this.navigationUrl,
-    );
-  }
+String? _nonEmpty(String? value) {
+  final trimmed = value?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  return trimmed;
 }

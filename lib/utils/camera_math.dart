@@ -1,82 +1,42 @@
-// import 'package:flutter/material.dart';
-
-import 'package:pj_trip/domain/location.dart';
-import 'package:pj_trip/db/model/model_place.dart';
-
 import 'dart:math';
 
-double getZoomFromPlacesByPlacesModel(List<ModelPlace> places) {
-  if (places.isEmpty) return 13.5;
+import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/map_view_model.dart';
 
-  // 위도/경도의 최소/최대값 찾기
-  double minLat = double.infinity;
-  double maxLat = -double.infinity;
-  double minLng = double.infinity;
-  double maxLng = -double.infinity;
+/// 도시 전체가 보이는 정도의 줌.
+const double cityZoom = 11;
 
-  for (final place in places) {
-    final lat = place.lat.toDouble();
-    final lng = place.lng.toDouble();
+/// 장소 하나를 가까이 보는 줌.
+const double placeZoom = 15;
 
-    if (lat != 0.0 && lng != 0.0) {
-      minLat = minLat > lat ? lat : minLat;
-      maxLat = maxLat < lat ? lat : maxLat;
-      minLng = minLng > lng ? lng : minLng;
-      maxLng = maxLng < lng ? lng : maxLng;
-    }
-  }
+const double _minFitZoom = 8;
+const double _maxFitZoom = 15;
 
-  // 유효한 좌표가 없으면 기본 줌
-  if (minLat == double.infinity || maxLat == -double.infinity) {
-    return 13.5;
-  }
+// 줌 0에서 경도 360도가 256px 타일 하나에 들어간다는 웹 메르카토르 기준의 근사식.
+const double _degreesAtZoomZero = 256;
 
-  // 위도/경도 차이 계산
-  final latDiff = maxLat - minLat;
-  final lngDiff = maxLng - minLng;
-  final maxDiff = latDiff > lngDiff ? latDiff : lngDiff;
+/// 점들이 모두 화면에 들어오는 카메라. 점이 없으면 null.
+MapCamera? fitCameraToPoints(List<GeoPoint> points) {
+  if (points.isEmpty) return null;
 
-  // 표준 줌 레벨 계산 공식 (바운딩 박스 기반)
-  // zoom = log2(360 / maxDiff) - 1
-  // 또는 더 정확한 공식: zoom = log2(256 / maxDiff) - 1
-  final zoom = (log(256 / maxDiff) / log(2)) - 1;
+  final latitudes = points.map((point) => point.lat);
+  final longitudes = points.map((point) => point.lng);
+  final minLat = latitudes.reduce(min);
+  final maxLat = latitudes.reduce(max);
+  final minLng = longitudes.reduce(min);
+  final maxLng = longitudes.reduce(max);
 
-  // 줌 레벨 범위 제한 (너무 가깝거나 멀지 않게)
-  final clampedZoom = zoom.clamp(8.0, 15.0);
+  final widestSpanDegrees = max(maxLat - minLat, maxLng - minLng);
+  final zoom = widestSpanDegrees == 0
+      ? _maxFitZoom
+      : (log(_degreesAtZoomZero / widestSpanDegrees) / ln2 - 1).clamp(
+          _minFitZoom,
+          _maxFitZoom,
+        );
 
-  return clampedZoom;
-}
-
-Location getAvgCenterLocationByPlacesModel(List<ModelPlace> places) {
-  double totalLat = 0;
-  double totalLng = 0;
-  int validCount = 0;
-
-  for (final place in places) {
-    final lat = place.lat.toDouble();
-    final lng = place.lng.toDouble();
-
-    if (lat != 0.0 && lng != 0.0) {
-      totalLat += lat;
-      totalLng += lng;
-      validCount++;
-    }
-  }
-
-  final centerLat = totalLat / validCount;
-  final centerLng = totalLng / validCount;
-  return Location(title: 'Center', lng: centerLng, lat: centerLat, address: '');
-}
-
-bool isLocationInKorea(Location location) {
-  // 주소에 한국 관련 키워드가 있는지 확인
-  final koreanKeywords = ['한국', '대한민국', 'Korea', 'South Korea', 'KR'];
-  final address = location.address.toLowerCase();
-  return koreanKeywords.any(
-    (keyword) => address.contains(keyword.toLowerCase()),
+  return MapCamera(
+    lat: (minLat + maxLat) / 2,
+    lng: (minLng + maxLng) / 2,
+    zoom: zoom,
   );
-}
-
-bool isInKoreaByPosition(double latitude, double longitude) {
-  return latitude > 33 && latitude < 38.5 && longitude > 124 && longitude < 132;
 }

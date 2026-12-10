@@ -19,13 +19,12 @@ class TravelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: theme.cardTheme.color,
         borderRadius: BorderRadius.circular(16),
@@ -99,6 +98,8 @@ class TravelCard extends StatelessWidget {
                       children: [
                         Text(
                           travel.travelName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -112,7 +113,13 @@ class TravelCard extends StatelessWidget {
                               color: textTheme.bodySmall?.color,
                             ),
                             const SizedBox(width: 4),
-                            Text(travel.placeName, style: textTheme.bodySmall),
+                            Flexible(
+                              child: Text(
+                                travel.placeName,
+                                style: textTheme.bodySmall,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                             const SizedBox(width: 12),
                             Icon(
                               Icons.calendar_today_outlined,

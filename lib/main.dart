@@ -1,80 +1,69 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_naver_map/flutter_naver_map.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:pj_trip/l10n/gen/app_localizations.dart';
-
-import 'screens/screen_home.dart';
-import 'screens/screen_map.dart';
-import 'screens/screen_search.dart';
-import 'screens/screen_travel.dart';
-
-import 'services/service_location.dart';
-import 'db/service_db.dart';
-
+import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'package:pj_trip/config/app_config.dart';
 import 'package:pj_trip/constant/app_theme.dart';
+import 'package:pj_trip/db/app_database.dart';
+import 'package:pj_trip/db/google_coord_cache.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_home.dart';
+import 'package:pj_trip/screens/screen_map.dart';
+import 'package:pj_trip/store/pods_place_view.dart';
+import 'package:pj_trip/store/pods_travel.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized(); // runApp 실행 이전이면 필요
-  await dotenv.load(fileName: ".env");
-  // iOS로 환경변수 전달
-  await sendEnvToIOS();
+const MethodChannel _iosEnvChannel = MethodChannel('com.moonspace.pj_trip/env');
 
-  final database = await ServiceDB.getDatabase();
-  await ServiceDB.initTables(database);
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
-  await FlutterNaverMap().init(
-    clientId: dotenv.env['NAVER_MAP_CLIENT_KEY'],
-    onAuthFailed: (ex) {
-      switch (ex) {
-        case NQuotaExceededException(:final message):
-          debugPrint("사용량 초과 (message: $message)");
-          break;
-        case NUnauthorizedClientException() ||
-            NClientUnspecifiedException() ||
-            NAnotherAuthFailedException():
-          debugPrint("인증 실패: $ex");
-          break;
-      }
-    },
+  await provideGoogleMapsKeyToIOS();
+  final database = await AppDatabase.open();
+  final coordCache = await openGoogleCoordCache();
+  await KakaoMapSdk.instance.initialize(AppConfig.kakaoNativeAppKey);
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        googleCoordCacheProvider.overrideWithValue(coordCache),
+      ],
+      child: const MyApp(),
+    ),
   );
-
-  ServiceLocation serviceLocation = ServiceLocation();
-
-  try {
-    Position position = await serviceLocation.getCurrentPosition();
-    debugPrint("position: ${position.latitude}, ${position.longitude}");
-  } catch (e) {
-    debugPrint("Location permission denied or error: $e");
-    // Default to Google Maps when permission denied
-  }
-
-  runApp(ProviderScope(child: MyApp()));
 }
 
-// iOS로 환경변수 전달하는 함수
-Future<void> sendEnvToIOS() async {
+/// 구글 좌표 캐시를 열고 만료분을 지운다.
+/// 캐시 파일을 열지 못하면 메모리 DB로 대신한다(캐시는 없어도 앱이 동작한다).
+Future<GoogleCoordCache> openGoogleCoordCache() async {
   try {
-    const platform = MethodChannel('com.moonspace.pj_trip/env');
-
-    final envData = {
-      'googleMapsApiKey': dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '',
-      'naverMapClientKey': dotenv.env['NAVER_MAP_CLIENT_KEY'] ?? '',
-      'naverMapClientSecret': dotenv.env['NAVER_MAP_CLIENT_SECRET'] ?? '',
-    };
-
-    await platform.invokeMethod('setEnvData', envData);
-    debugPrint('환경변수가 iOS로 전달되었습니다.');
-  } catch (e) {
-    debugPrint('iOS 환경변수 전달 중 오류: $e');
+    final cache = await GoogleCoordCache.open();
+    await cache.purgeExpired();
+    return cache;
+  } catch (error) {
+    logErrorSafely('Failed to open the Google coordinate cache', error);
+    return GoogleCoordCache.openWith(databaseFactory, inMemoryDatabasePath);
   }
 }
 
-bool isSouthKorea(double latitude, double longitude) {
-  return latitude > 33 && latitude < 38.5 && longitude > 124 && longitude < 132;
+/// iOS의 Google Maps SDK는 네이티브(AppDelegate)에서 키를 받아야 한다.
+/// Android는 빌드 시 AndroidManifest에 주입되므로 호출하지 않는다.
+Future<void> provideGoogleMapsKeyToIOS() async {
+  final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  if (!isIOS) return;
+
+  try {
+    await _iosEnvChannel.invokeMethod('setEnvData', {
+      'googleMapsApiKey': AppConfig.googleMapsApiKeyIos,
+    });
+  } on PlatformException catch (error) {
+    debugPrint('Failed to pass the Google Maps key to iOS: ${error.code}');
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -83,40 +72,21 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Trip Scheduler',
+      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.dark, // Default to Dark Mode as requested
+      themeMode: ThemeMode.dark,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('en'), // English
-        Locale('ko'), // Korean
-      ],
+      supportedLocales: AppLocalizations.supportedLocales,
       initialRoute: '/',
       routes: {
         '/': (context) => const ScreenHomeHook(),
         '/map': (context) => const ScreenMapHook(),
-        '/search': (context) => const ScreenSearchHook(),
-        '/travel': (context) => const ScreenTravelHook(),
-      },
-      onGenerateRoute: (settings) {
-        if (settings.name == '/search') {
-          return PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                ScreenSearchHook(tripId: settings.arguments as int),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) {
-                  return child;
-                },
-            transitionDuration: Duration.zero,
-          );
-        }
-        return null;
       },
     );
   }

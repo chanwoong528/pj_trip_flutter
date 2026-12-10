@@ -1,281 +1,181 @@
 import 'package:flutter/material.dart';
-import 'package:pj_trip/db/model/model_place.dart';
-import 'package:pj_trip/db/service_db.dart';
-import 'package:pj_trip/domain/location.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:pj_trip/store/current_places/pods_current_places.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
-class BotSheetSavePlace extends HookConsumerWidget {
+import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
+import 'package:pj_trip/components/ui/google_attribution.dart';
+import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/utils/safe_log.dart';
+
+const int _labelMaxLength = 50;
+
+/// 검색·선택한 장소를 보여주고 현재 일차에 저장할지 묻는 시트.
+///
+/// 상호·주소는 미리보기일 뿐 저장하지 않는다. "내가 부를 이름"은 빈칸으로 시작하고,
+/// 상호는 placeholder로만 보여 준다(API 값을 기본값으로 채우지 않는다).
+/// 저장할 수 없는 후보(국내 길게 누르기 주소 미리보기)는 "직접 핀 찍기"로 안내한다.
+class BotSheetSavePlace extends HookWidget {
   const BotSheetSavePlace({
     super.key,
-    required this.location,
-    required this.tripId,
+    required this.candidate,
+    required this.onSave,
+    required this.onDirections,
+    this.onManualPin,
   });
 
-  final Location location;
-  final int tripId;
+  final PlaceCandidate candidate;
+
+  /// 사용자가 쓴 이름(비어 있으면 null)을 받아 저장한다.
+  final Future<void> Function(String? userLabel) onSave;
+  final VoidCallback? onDirections;
+
+  /// 저장할 수 없는 후보일 때 보여 주는 "직접 핀 찍기" 동작.
+  final VoidCallback? onManualPin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> addPlaceToTrip(int tripId, Location place) async {
-      final database = await ServiceDB.getDatabase();
-      final places = await database.query(
-        'place',
-        where: 'tripId = ?',
-        whereArgs: [tripId],
-      );
-      final placeOrder = places.length + 1;
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final isSaving = useState(false);
+    final labelController = useTextEditingController();
 
-      final id = await database.insert('place', {
-        'tripId': tripId,
-        'placeOrder': placeOrder,
-        'placeName': place.title,
-        'lat': place.lat,
-        'lng': place.lng,
-        'placeAddress': place.address,
-        'navigationUrl': 'place_url_${place.title}',
-      });
-
-      ref
-          .read(currentPlacesProvider.notifier)
-          .addCurrentPlace(
-            ModelPlace(
-              id: id,
-              tripId: tripId,
-              placeOrder: placeOrder,
-              placeName: place.title,
-              lat: place.lat,
-              lng: place.lng,
-              placeAddress: place.address,
-              navigationUrl: 'place_url_${place.title}',
-            ),
-          );
+    Future<void> onSavePressed() async {
+      isSaving.value = true;
+      final label = labelController.text.trim();
+      try {
+        await onSave(label.isEmpty ? null : label);
+        if (context.mounted) Navigator.pop(context);
+      } catch (error) {
+        logErrorSafely('Failed to save place', error);
+        if (!context.mounted) return;
+        isSaving.value = false;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.errorOccurred)));
+      }
     }
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+    return BotSheetFrame(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(candidate.title, style: theme.textTheme.titleLarge),
+            if (candidate.address.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(candidate.address, style: theme.textTheme.bodySmall),
+            ],
+            if (candidate.provider == PlaceProvider.google) ...[
+              const SizedBox(height: 8),
+              const GoogleAttribution(),
+            ],
+            const SizedBox(height: 16),
+            if (candidate.isSavable)
+              _SavableFields(
+                hintTitle: candidate.title,
+                labelController: labelController,
+              )
+            else
+              _NoticeText(text: l10n.longPressKoreaNotice),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                if (onDirections != null) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onDirections,
+                      icon: const Icon(Icons.directions),
+                      label: Text(l10n.directions),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: candidate.isSavable
+                      ? ElevatedButton.icon(
+                          onPressed: isSaving.value ? null : onSavePressed,
+                          icon: const Icon(Icons.bookmark_border),
+                          label: Text(l10n.save),
+                        )
+                      : ElevatedButton.icon(
+                          onPressed: onManualPin == null
+                              ? null
+                              : () {
+                                  Navigator.pop(context);
+                                  onManualPin!();
+                                },
+                          icon: const Icon(Icons.push_pin_outlined),
+                          label: Text(l10n.manualPin),
+                        ),
+                ),
+              ],
+            ),
+          ],
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 드래그 핸들
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          // 장소 정보
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  location.title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  location.address,
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Icon(Icons.location_on, color: Colors.red[400], size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${location.lng.toStringAsFixed(6)}, ${location.lat.toStringAsFixed(6)}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // 액션 버튼들
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      // 길찾기 기능
-                    },
-                    icon: const Icon(Icons.directions),
-                    label: const Text('길찾기'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      addPlaceToTrip(tripId, location);
-                      Navigator.pop(context, {
-                        'isLocationKorea': true,
-                        'location': location,
-                      });
-                    },
-                    icon: const Icon(Icons.bookmark_border),
-                    label: const Text('저장'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
 }
 
-class BotSheetSingle extends StatelessWidget {
-  const BotSheetSingle({
-    super.key,
-    required this.location,
-    required this.tripId,
+class _SavableFields extends StatelessWidget {
+  const _SavableFields({
+    required this.hintTitle,
+    required this.labelController,
   });
 
-  final Location location;
-  final int tripId;
-
-  Future<void> _addPlaceToTrip(int tripId, Location place) async {
-    final database = await ServiceDB.getDatabase();
-    final places = await database.query(
-      'place',
-      where: 'tripId = ?',
-      whereArgs: [tripId],
-    );
-    final placeOrder = places.length + 1;
-
-    await database.insert('place', {
-      'tripId': tripId,
-      'placeOrder': placeOrder,
-      'placeName': place.title,
-      'lat': place.lat,
-      'lng': place.lng,
-      'placeAddress': place.address,
-      'navigationUrl': 'place_url_${place.title}',
-    });
-  }
+  final String hintTitle;
+  final TextEditingController labelController;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+    final l10n = AppLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: labelController,
+          autofocus: true,
+          maxLength: _labelMaxLength,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: l10n.myLabel,
+            // API 상호는 placeholder로만 보여 준다. 입력값으로 채우지 않는다.
+            hintText: hintTitle,
+            helperText: l10n.myLabelHelper,
+          ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 드래그 핸들
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+        const SizedBox(height: 4),
+        _NoticeText(text: l10n.saveOnlineNotice),
+      ],
+    );
+  }
+}
 
-          // 장소 정보
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  location.title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  location.address,
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Icon(Icons.location_on, color: Colors.red[400], size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${location.lng.toStringAsFixed(6)}, ${location.lat.toStringAsFixed(6)}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+class _NoticeText extends StatelessWidget {
+  const _NoticeText({required this.text});
 
-          // 액션 버튼들
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      // 길찾기 기능
-                    },
-                    icon: const Icon(Icons.directions),
-                    label: const Text('길찾기'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      _addPlaceToTrip(tripId, location);
-                      Navigator.pop(context, {
-                        'isLocationKorea': true,
-                        'location': location,
-                      });
-                    },
-                    icon: const Icon(Icons.bookmark_border),
-                    label: const Text('저장'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.info_outline, size: 16, color: theme.hintColor),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

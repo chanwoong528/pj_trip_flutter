@@ -1,12 +1,10 @@
 {
   "appTitle": "Trip Scheduler",
   "myTrips": "My Trips",
-  "planYourTrip": "Plan your trip with us",
+  "heroTitle": "Where to next?",
+  "heroSubtitle": "Plan each day of your trip on the map.",
   "createTrip": "Create Trip",
   "noTrips": "No trips planned yet",
-  "searchLocation": "Search Location",
-  "tripName": "Trip Name",
-  "duration": "Duration (days)",
   "cancel": "Cancel",
   "save": "Save",
   "delete": "Delete",
@@ -14,6 +12,145 @@
   "days": "days",
   "whereTo": "Where do you want to go?",
   "howManyDays": "How many days?",
-  "enterInfo": "Please enter travel name and duration.",
-  "successCreate": "Travel plan created successfully!"
+  "tripNameLabel": "Trip name",
+  "startDateLabel": "Start date (optional)",
+  "startDateNotSet": "No start date",
+  "clearDate": "Clear date",
+  "enterInfo": "Please enter a trip name and duration.",
+  "invalidDays": "Duration must be between {min} and {max} days.",
+  "@invalidDays": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "successCreate": "Travel plan created!",
+  "noTravelInfo": "No travel information",
+  "searchPlaceHint": "Search for a place",
+  "searchResultHere": "Search results will appear here",
+  "searchResults": "Search results",
+  "noSearchResults": "No results found",
+  "searchFailed": "Search failed. Check your connection and try again.",
+  "errorOccurred": "Something went wrong. Please try again.",
+  "dayLabel": "Day {day}",
+  "@dayLabel": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteTravelConfirm": "Delete \"{name}\" and all of its places?",
+  "@deleteTravelConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "travelDeleted": "{name} deleted.",
+  "@travelDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noPlacesYet": "No places added yet",
+  "directions": "Directions",
+  "directionsFailed": "Could not open a maps app.",
+  "memo": "Memo",
+  "memoHint": "Reservation, things to bring, etc.",
+  "visitTime": "Visit time",
+  "visitTimeNotSet": "Not set",
+  "clearTime": "Clear time",
+  "moveToDay": "Day",
+  "editTravel": "Edit trip info",
+  "addDay": "Add a day",
+  "deleteDay": "Delete this day",
+  "deleteDayConfirm": "Delete Day {day} and all of its places?",
+  "@deleteDayConfirm": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "maxDaysReached": "A trip can have up to {max} days.",
+  "@maxDaysReached": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "exportBackup": "Export backup",
+  "importBackup": "Import backup",
+  "backupFailed": "Could not create the backup.",
+  "restoreDone": "{count} trip(s) imported.",
+  "@restoreDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restoreFailed": "This is not a valid backup file.",
+  "more": "More",
+  "placeLabel": "Place {order}",
+  "@placeLabel": {
+    "placeholders": {
+      "order": {
+        "type": "int"
+      }
+    }
+  },
+  "relinkNeeded": "Please reconnect the location",
+  "relinkPlace": "Search again to reconnect",
+  "statusOffline": "Offline",
+  "statusOfflineHint": "You're offline. Names and addresses appear when you're connected.",
+  "statusNotFound": "Not found",
+  "statusNotFoundHint": "This place couldn't be found. It may have closed or changed.",
+  "statusQuotaExceeded": "Lookup limit reached",
+  "statusQuotaExceededHint": "Place lookups hit today's limit. Please try again later.",
+  "statusUnlinked": "Not linked",
+  "statusFailed": "Couldn't load",
+  "statusFailedHint": "Couldn't load the place details.",
+  "myLabel": "Your name for this place",
+  "myLabelHelper": "A name you write yourself is shown even offline.",
+  "saveOnlineNotice": "The place name, address and map position are shown when you're online.",
+  "longPressKoreaNotice": "Points picked on the search map can't be saved. Use Drop a pin instead.",
+  "manualPin": "Drop a pin",
+  "manualPinGuide": "Tap the map to choose a spot.",
+  "manualPinNameHint": "Name for this spot (e.g. cafe near the hotel)",
+  "manualPinNeedPoint": "Tap a spot on the map first.",
+  "openInKakaoMap": "Open in KakaoMap",
+  "openInGoogleMaps": "Open in Google Maps",
+  "openInMap": "Open in map",
+  "dataSources": "Data sources",
+  "dataSourcesIntro": "This app uses maps and place data from the services below.",
+  "dataSourceOsmTitle": "OpenStreetMap",
+  "dataSourceOsmBody": "Destination (city) search: © OpenStreetMap contributors. Data is available under the Open Database License (ODbL).",
+  "dataSourceGoogleTitle": "Google",
+  "dataSourceGoogleBody": "Maps and place data outside Korea: Google Maps Platform. Map data © Google.",
+  "dataSourceKakaoTitle": "Kakao",
+  "dataSourceKakaoBody": "Place search: KakaoMap Open API. Maps in Korea: KakaoMap.",
+  "openLicensePage": "View license",
+  "poweredByGoogle": "Powered by Google",
+  "mapPinsReady": "Showing {ready} of {total} places on the map",
+  "@mapPinsReady": {
+    "placeholders": {
+      "ready": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "placeFallback": "Place"
 }

@@ -67,8 +67,8 @@ abstract class AppLocalizations {
 
   final String localeName;
 
-  static AppLocalizations? of(BuildContext context) {
-    return Localizations.of<AppLocalizations>(context, AppLocalizations);
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
@@ -110,11 +110,17 @@ abstract class AppLocalizations {
   /// **'My Trips'**
   String get myTrips;
 
-  /// No description provided for @planYourTrip.
+  /// No description provided for @heroTitle.
   ///
   /// In en, this message translates to:
-  /// **'Plan your trip with us'**
-  String get planYourTrip;
+  /// **'Where to next?'**
+  String get heroTitle;
+
+  /// No description provided for @heroSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan each day of your trip on the map.'**
+  String get heroSubtitle;
 
   /// No description provided for @createTrip.
   ///
@@ -127,24 +133,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No trips planned yet'**
   String get noTrips;
-
-  /// No description provided for @searchLocation.
-  ///
-  /// In en, this message translates to:
-  /// **'Search Location'**
-  String get searchLocation;
-
-  /// No description provided for @tripName.
-  ///
-  /// In en, this message translates to:
-  /// **'Trip Name'**
-  String get tripName;
-
-  /// No description provided for @duration.
-  ///
-  /// In en, this message translates to:
-  /// **'Duration (days)'**
-  String get duration;
 
   /// No description provided for @cancel.
   ///
@@ -188,17 +176,437 @@ abstract class AppLocalizations {
   /// **'How many days?'**
   String get howManyDays;
 
+  /// No description provided for @tripNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip name'**
+  String get tripNameLabel;
+
+  /// No description provided for @startDateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Start date (optional)'**
+  String get startDateLabel;
+
+  /// No description provided for @startDateNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No start date'**
+  String get startDateNotSet;
+
+  /// No description provided for @clearDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear date'**
+  String get clearDate;
+
   /// No description provided for @enterInfo.
   ///
   /// In en, this message translates to:
-  /// **'Please enter travel name and duration.'**
+  /// **'Please enter a trip name and duration.'**
   String get enterInfo;
+
+  /// No description provided for @invalidDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration must be between {min} and {max} days.'**
+  String invalidDays(int min, int max);
 
   /// No description provided for @successCreate.
   ///
   /// In en, this message translates to:
-  /// **'Travel plan created successfully!'**
+  /// **'Travel plan created!'**
   String get successCreate;
+
+  /// No description provided for @noTravelInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'No travel information'**
+  String get noTravelInfo;
+
+  /// No description provided for @searchPlaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search for a place'**
+  String get searchPlaceHint;
+
+  /// No description provided for @searchResultHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results will appear here'**
+  String get searchResultHere;
+
+  /// No description provided for @searchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Search results'**
+  String get searchResults;
+
+  /// No description provided for @noSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results found'**
+  String get noSearchResults;
+
+  /// No description provided for @searchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Search failed. Check your connection and try again.'**
+  String get searchFailed;
+
+  /// No description provided for @errorOccurred.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get errorOccurred;
+
+  /// No description provided for @dayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Day {day}'**
+  String dayLabel(int day);
+
+  /// No description provided for @deleteTravelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\" and all of its places?'**
+  String deleteTravelConfirm(String name);
+
+  /// No description provided for @travelDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} deleted.'**
+  String travelDeleted(String name);
+
+  /// No description provided for @noPlacesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No places added yet'**
+  String get noPlacesYet;
+
+  /// No description provided for @directions.
+  ///
+  /// In en, this message translates to:
+  /// **'Directions'**
+  String get directions;
+
+  /// No description provided for @directionsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open a maps app.'**
+  String get directionsFailed;
+
+  /// No description provided for @memo.
+  ///
+  /// In en, this message translates to:
+  /// **'Memo'**
+  String get memo;
+
+  /// No description provided for @memoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reservation, things to bring, etc.'**
+  String get memoHint;
+
+  /// No description provided for @visitTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit time'**
+  String get visitTime;
+
+  /// No description provided for @visitTimeNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get visitTimeNotSet;
+
+  /// No description provided for @clearTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear time'**
+  String get clearTime;
+
+  /// No description provided for @moveToDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get moveToDay;
+
+  /// No description provided for @editTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit trip info'**
+  String get editTravel;
+
+  /// No description provided for @addDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a day'**
+  String get addDay;
+
+  /// No description provided for @deleteDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this day'**
+  String get deleteDay;
+
+  /// No description provided for @deleteDayConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Day {day} and all of its places?'**
+  String deleteDayConfirm(int day);
+
+  /// No description provided for @maxDaysReached.
+  ///
+  /// In en, this message translates to:
+  /// **'A trip can have up to {max} days.'**
+  String maxDaysReached(int max);
+
+  /// No description provided for @exportBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Export backup'**
+  String get exportBackup;
+
+  /// No description provided for @importBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup'**
+  String get importBackup;
+
+  /// No description provided for @backupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the backup.'**
+  String get backupFailed;
+
+  /// No description provided for @restoreDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} trip(s) imported.'**
+  String restoreDone(int count);
+
+  /// No description provided for @restoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a valid backup file.'**
+  String get restoreFailed;
+
+  /// No description provided for @more.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get more;
+
+  /// No description provided for @placeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Place {order}'**
+  String placeLabel(int order);
+
+  /// No description provided for @relinkNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Please reconnect the location'**
+  String get relinkNeeded;
+
+  /// No description provided for @relinkPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Search again to reconnect'**
+  String get relinkPlace;
+
+  /// No description provided for @statusOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get statusOffline;
+
+  /// No description provided for @statusOfflineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. Names and addresses appear when you\'re connected.'**
+  String get statusOfflineHint;
+
+  /// No description provided for @statusNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Not found'**
+  String get statusNotFound;
+
+  /// No description provided for @statusNotFoundHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This place couldn\'t be found. It may have closed or changed.'**
+  String get statusNotFoundHint;
+
+  /// No description provided for @statusQuotaExceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Lookup limit reached'**
+  String get statusQuotaExceeded;
+
+  /// No description provided for @statusQuotaExceededHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Place lookups hit today\'s limit. Please try again later.'**
+  String get statusQuotaExceededHint;
+
+  /// No description provided for @statusUnlinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not linked'**
+  String get statusUnlinked;
+
+  /// No description provided for @statusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load'**
+  String get statusFailed;
+
+  /// No description provided for @statusFailedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the place details.'**
+  String get statusFailedHint;
+
+  /// No description provided for @myLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name for this place'**
+  String get myLabel;
+
+  /// No description provided for @myLabelHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'A name you write yourself is shown even offline.'**
+  String get myLabelHelper;
+
+  /// No description provided for @saveOnlineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The place name, address and map position are shown when you\'re online.'**
+  String get saveOnlineNotice;
+
+  /// No description provided for @longPressKoreaNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Points picked on the search map can\'t be saved. Use Drop a pin instead.'**
+  String get longPressKoreaNotice;
+
+  /// No description provided for @manualPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop a pin'**
+  String get manualPin;
+
+  /// No description provided for @manualPinGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the map to choose a spot.'**
+  String get manualPinGuide;
+
+  /// No description provided for @manualPinNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name for this spot (e.g. cafe near the hotel)'**
+  String get manualPinNameHint;
+
+  /// No description provided for @manualPinNeedPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a spot on the map first.'**
+  String get manualPinNeedPoint;
+
+  /// No description provided for @openInKakaoMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in KakaoMap'**
+  String get openInKakaoMap;
+
+  /// No description provided for @openInGoogleMaps.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in Google Maps'**
+  String get openInGoogleMaps;
+
+  /// No description provided for @openInMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in map'**
+  String get openInMap;
+
+  /// No description provided for @dataSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Data sources'**
+  String get dataSources;
+
+  /// No description provided for @dataSourcesIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'This app uses maps and place data from the services below.'**
+  String get dataSourcesIntro;
+
+  /// No description provided for @dataSourceOsmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenStreetMap'**
+  String get dataSourceOsmTitle;
+
+  /// No description provided for @dataSourceOsmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination (city) search: © OpenStreetMap contributors. Data is available under the Open Database License (ODbL).'**
+  String get dataSourceOsmBody;
+
+  /// No description provided for @dataSourceGoogleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Google'**
+  String get dataSourceGoogleTitle;
+
+  /// No description provided for @dataSourceGoogleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Maps and place data outside Korea: Google Maps Platform. Map data © Google.'**
+  String get dataSourceGoogleBody;
+
+  /// No description provided for @dataSourceKakaoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Kakao'**
+  String get dataSourceKakaoTitle;
+
+  /// No description provided for @dataSourceKakaoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Place search: KakaoMap Open API. Maps in Korea: KakaoMap.'**
+  String get dataSourceKakaoBody;
+
+  /// No description provided for @openLicensePage.
+  ///
+  /// In en, this message translates to:
+  /// **'View license'**
+  String get openLicensePage;
+
+  /// No description provided for @poweredByGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'Powered by Google'**
+  String get poweredByGoogle;
+
+  /// No description provided for @mapPinsReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {ready} of {total} places on the map'**
+  String mapPinsReady(int ready, int total);
+
+  /// No description provided for @placeFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get placeFallback;
 }
 
 class _AppLocalizationsDelegate

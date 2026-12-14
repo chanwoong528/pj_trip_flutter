@@ -134,11 +134,23 @@ abstract class AppLocalizations {
   /// **'No trips planned yet'**
   String get noTrips;
 
-  /// No description provided for @recommendedCities.
+  /// No description provided for @departuresCode.
   ///
   /// In en, this message translates to:
-  /// **'Popular destinations'**
-  String get recommendedCities;
+  /// **'DEPARTURES'**
+  String get departuresCode;
+
+  /// No description provided for @departuresTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to next?'**
+  String get departuresTitle;
+
+  /// Semantics label of a departures board row. needsEuro is 'true' when the Korean city name needs the particle 으로 (final consonant other than ㄹ).
+  ///
+  /// In en, this message translates to:
+  /// **'Plan a trip to {city}'**
+  String planTripTo(String city, String needsEuro);
 
   /// No description provided for @tripDayCount.
   ///
@@ -293,7 +305,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchPlaceHint.
   ///
   /// In en, this message translates to:
-  /// **'Search for a place'**
+  /// **'Place name, or paste a shared place'**
   String get searchPlaceHint;
 
   /// No description provided for @searchResultHere.
@@ -515,7 +527,7 @@ abstract class AppLocalizations {
   /// No description provided for @statusQuotaExceededHint.
   ///
   /// In en, this message translates to:
-  /// **'Place lookups hit today\'s limit. Please try again later.'**
+  /// **'The place lookup limit was reached. Your saved names, order and memos are still here.'**
   String get statusQuotaExceededHint;
 
   /// No description provided for @statusUnlinked.
@@ -781,6 +793,432 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Day'**
   String get addDayShort;
+
+  /// No description provided for @homeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trips'**
+  String get homeTitle;
+
+  /// No description provided for @createNewTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'New Trip'**
+  String get createNewTrip;
+
+  /// Boarding-pass day chip label. day is zero-padded (01).
+  ///
+  /// In en, this message translates to:
+  /// **'DAY {day}'**
+  String dayChip(String day);
+
+  /// No description provided for @myTripsCode.
+  ///
+  /// In en, this message translates to:
+  /// **'MY TRIPS · {count}'**
+  String myTripsCode(int count);
+
+  /// No description provided for @ticketDate.
+  ///
+  /// In en, this message translates to:
+  /// **'DATE'**
+  String get ticketDate;
+
+  /// No description provided for @ticketDays.
+  ///
+  /// In en, this message translates to:
+  /// **'DAYS'**
+  String get ticketDays;
+
+  /// No description provided for @ticketStops.
+  ///
+  /// In en, this message translates to:
+  /// **'STOPS'**
+  String get ticketStops;
+
+  /// No description provided for @ticketStopCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 stop} other{{count} stops}}'**
+  String ticketStopCount(int count);
+
+  /// No description provided for @ticketDone.
+  ///
+  /// In en, this message translates to:
+  /// **'DONE'**
+  String get ticketDone;
+
+  /// No description provided for @ticketDDay.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =0{D-DAY} other{D-{days}}}'**
+  String ticketDDay(int days);
+
+  /// No description provided for @ticketDDaySemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =0{Departs today} =1{Departs in 1 day} other{Departs in {days} days}}'**
+  String ticketDDaySemantics(int days);
+
+  /// No description provided for @ticketDoneSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Past trip'**
+  String get ticketDoneSemantics;
+
+  /// No description provided for @panelCode.
+  ///
+  /// In en, this message translates to:
+  /// **'{code} · {count, plural, =1{1 DAY} other{{count} DAYS}}'**
+  String panelCode(String code, int count);
+
+  /// No description provided for @stopCode.
+  ///
+  /// In en, this message translates to:
+  /// **'STOP {stop} · DAY {day}'**
+  String stopCode(String stop, String day);
+
+  /// No description provided for @departureCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Seoul'**
+  String get departureCity;
+
+  /// No description provided for @sharePreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview before sending'**
+  String get sharePreviewTitle;
+
+  /// No description provided for @shareIncludeMemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Include memos'**
+  String get shareIncludeMemo;
+
+  /// No description provided for @shareIncludeMemoHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Memos may be private notes. They are left out unless you turn this on.'**
+  String get shareIncludeMemoHelper;
+
+  /// No description provided for @shareSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get shareSend;
+
+  /// No description provided for @searchQuotaExceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Place search is unavailable right now (usage limit reached). Your saved itinerary is still here.'**
+  String get searchQuotaExceeded;
+
+  /// No description provided for @pastedLinkOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'A link alone can\'t be searched. Please type the place name.'**
+  String get pastedLinkOnly;
+
+  /// No description provided for @photoAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add photos'**
+  String get photoAdd;
+
+  /// No description provided for @photoCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photos'**
+  String get photoCamera;
+
+  /// No description provided for @photoPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Import photos'**
+  String get photoPick;
+
+  /// No description provided for @photoDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get photoDone;
+
+  /// No description provided for @photoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every photo you take is saved to your library. Choose which ones to add to your itinerary on the next screen.'**
+  String get photoHint;
+
+  /// No description provided for @photoDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera unavailable. You can import photos from your library.'**
+  String get photoDenied;
+
+  /// No description provided for @photoMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Import more'**
+  String get photoMore;
+
+  /// No description provided for @photoConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {count} to day {day}'**
+  String photoConfirm(int day, int count);
+
+  /// No description provided for @photoSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {count} to day {day}'**
+  String photoSuccess(int count, int day);
+
+  /// No description provided for @photoPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {count} of {total}'**
+  String photoPartial(int total, int count);
+
+  /// No description provided for @photoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Day {day} photo {index} of {total}'**
+  String photoLabel(int day, int index, int total);
+
+  /// No description provided for @photoRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from day'**
+  String get photoRemove;
+
+  /// No description provided for @photoRemovePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from this day? The original stays in your library.'**
+  String get photoRemovePrompt;
+
+  /// No description provided for @photoResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue choosing photos ({count})'**
+  String photoResume(int count);
+
+  /// No description provided for @photoRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry saving {count} to your library'**
+  String photoRetry(int count);
+
+  /// No description provided for @photoDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard drafts'**
+  String get photoDiscard;
+
+  /// No description provided for @photoUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos stored in app: {count} · {mb} MB'**
+  String photoUsage(int count, int mb);
+
+  /// No description provided for @photoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos'**
+  String photoCount(int count);
+
+  /// No description provided for @photoError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not process the photo. Please try again.'**
+  String get photoError;
+
+  /// No description provided for @photoStripLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PHOTOS · {count}'**
+  String photoStripLabel(int count);
+
+  /// No description provided for @photoDiscardUnsavedPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} originals that are not in your library will be permanently deleted.'**
+  String photoDiscardUnsavedPrompt(int count);
+
+  /// No description provided for @photoDeleteUnsavedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photos not saved to your library will also be deleted.'**
+  String photoDeleteUnsavedWarning(int count);
+
+  /// No description provided for @shareItinerary.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get shareItinerary;
+
+  /// No description provided for @photoSectionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PHOTOS'**
+  String get photoSectionLabel;
+
+  /// No description provided for @photoDraftPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photo(s) not chosen yet'**
+  String photoDraftPending(int count);
+
+  /// No description provided for @photoUnsavedPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} photo(s) not saved to your library'**
+  String photoUnsavedPending(int count);
+
+  /// No description provided for @photoResumeShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue choosing'**
+  String get photoResumeShort;
+
+  /// No description provided for @photoDiscardShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get photoDiscardShort;
+
+  /// No description provided for @photoJump.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos {count} ›'**
+  String photoJump(int count);
+
+  /// No description provided for @photoJumpSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to {count} photo(s) of this day'**
+  String photoJumpSemantics(int count);
+
+  /// No description provided for @photoDoneCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Done ({count})'**
+  String photoDoneCount(int count);
+
+  /// No description provided for @photoViewerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Day {day} · {index}/{total}'**
+  String photoViewerTitle(int day, int index, int total);
+
+  /// No description provided for @photoShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share photo'**
+  String get photoShare;
+
+  /// No description provided for @placeCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get placeCategory;
+
+  /// No description provided for @placeCategoryFood.
+  ///
+  /// In en, this message translates to:
+  /// **'Food'**
+  String get placeCategoryFood;
+
+  /// No description provided for @placeCategoryDrink.
+  ///
+  /// In en, this message translates to:
+  /// **'Cafe'**
+  String get placeCategoryDrink;
+
+  /// No description provided for @placeCategorySight.
+  ///
+  /// In en, this message translates to:
+  /// **'Sights'**
+  String get placeCategorySight;
+
+  /// No description provided for @placeCategoryStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay'**
+  String get placeCategoryStay;
+
+  /// No description provided for @placeCategoryShop.
+  ///
+  /// In en, this message translates to:
+  /// **'Shopping'**
+  String get placeCategoryShop;
+
+  /// No description provided for @placeCategoryMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Transit'**
+  String get placeCategoryMove;
+
+  /// No description provided for @placeCategoryEtc.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get placeCategoryEtc;
+
+  /// No description provided for @placeCategoryAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto · {category}'**
+  String placeCategoryAuto(String category);
+
+  /// No description provided for @placeCategoryKeepAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep automatic'**
+  String get placeCategoryKeepAuto;
+
+  /// No description provided for @placeCategoryPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a category'**
+  String get placeCategoryPickerTitle;
+
+  /// No description provided for @placeCategoryEditSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Category: {category}. Double tap to change'**
+  String placeCategoryEditSemantics(String category);
+
+  /// No description provided for @visitTimeSpoken.
+  ///
+  /// In en, this message translates to:
+  /// **'{hour}:{minute}'**
+  String visitTimeSpoken(String hour, String minute);
+
+  /// No description provided for @visitTimeSpokenHour.
+  ///
+  /// In en, this message translates to:
+  /// **'{hour} o\'clock'**
+  String visitTimeSpokenHour(String hour);
+
+  /// No description provided for @showPlaceDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'View details'**
+  String get showPlaceDetail;
+
+  /// No description provided for @previousDayLastPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday · last stop of Day {day}'**
+  String previousDayLastPlace(int day);
+
+  /// Badge on the faded map marker of the previous day's last place. Keep it very short.
+  ///
+  /// In en, this message translates to:
+  /// **'Yday'**
+  String get previousDayBadge;
 }
 
 class _AppLocalizationsDelegate

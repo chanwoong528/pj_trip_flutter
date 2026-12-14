@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/start_date_field.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/safe_log.dart';
@@ -69,6 +71,8 @@ class DialogEditTravel extends HookWidget {
       if (context.mounted) Navigator.pop(context, edit);
     }
 
+    final colors = AppColors.of(context);
+
     return PopScope(
       canPop: isEditable,
       child: AlertDialog(
@@ -76,14 +80,19 @@ class DialogEditTravel extends HookWidget {
         title: Text(l10n.editTravel),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: nameController,
-              enabled: isEditable,
-              maxLength: _travelNameMaxLength,
-              decoration: InputDecoration(labelText: l10n.tripNameLabel),
+            FieldLabel(
+              label: l10n.tripNameLabel,
+              child: TextField(
+                controller: nameController,
+                enabled: isEditable,
+                maxLength: _travelNameMaxLength,
+                style: AppTextStyles.body.copyWith(color: colors.ink),
+                decoration: const InputDecoration(counterText: ''),
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.l),
             IgnorePointer(
               ignoring: !isEditable,
               child: StartDateField(
@@ -92,24 +101,20 @@ class DialogEditTravel extends HookWidget {
               ),
             ),
             if (hasFailed.value) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.s),
               Text(
                 l10n.errorOccurred,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: AppTextStyles.caption.copyWith(color: colors.danger),
               ),
             ],
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: isEditable ? () => Navigator.pop(context) : null,
-            child: Text(l10n.cancel),
-          ),
-          ElevatedButton(
-            onPressed: isNameEmpty || !isEditable ? null : onSavePressed,
-            child: Text(l10n.save),
+          DialogButtonRow(
+            cancelLabel: l10n.cancel,
+            onCancel: isEditable ? () => Navigator.pop(context) : null,
+            confirmLabel: l10n.save,
+            onConfirm: isNameEmpty || !isEditable ? null : onSavePressed,
           ),
         ],
       ),
@@ -126,18 +131,19 @@ Future<bool> showDeleteConfirmDialog(
   final isConfirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l10n.cancel),
+      content: Text(
+        message,
+        style: AppTextStyles.headline.copyWith(
+          color: AppColors.of(context).ink,
         ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
-          child: Text(l10n.delete),
+      ),
+      actions: [
+        DialogButtonRow(
+          cancelLabel: l10n.cancel,
+          onCancel: () => Navigator.pop(context, false),
+          confirmLabel: l10n.delete,
+          onConfirm: () => Navigator.pop(context, true),
+          isDanger: true,
         ),
       ],
     ),

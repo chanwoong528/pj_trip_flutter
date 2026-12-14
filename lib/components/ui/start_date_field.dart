@@ -1,4 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/trip_label.dart';
@@ -23,7 +27,6 @@ class StartDateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final selectedDate = date;
 
     Future<void> onPickDate() async {
@@ -38,29 +41,60 @@ class StartDateField extends StatelessWidget {
       onChanged(pickedDate);
     }
 
-    return InkWell(
-      onTap: onPickDate,
-      borderRadius: BorderRadius.circular(12),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: l10n.startDateLabel,
-          prefixIcon: Icon(Icons.event_rounded, color: theme.hintColor),
-          suffixIcon: selectedDate == null
-              ? null
-              : IconButton(
-                  onPressed: () => onChanged(null),
-                  tooltip: l10n.clearDate,
-                  icon: const Icon(Icons.close, size: 18),
+    final colors = AppColors.of(context);
+    final selectionText = _formatSelection(
+      selectedDate,
+      dayCount: dayCount,
+      notSetText: l10n.startDateNotSet,
+      localeName: localeNameOf(context),
+    );
+
+    return FieldLabel(
+      label: l10n.startDateLabel,
+      child: Semantics(
+        button: true,
+        child: Pressable(
+          onTap: onPickDate,
+          color: colors.ticket,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.line),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            height: AppSizes.inputHeight,
+            child: Row(
+              children: [
+                const SizedBox(width: AppSpacing.l),
+                Icon(CupertinoIcons.calendar, size: 20, color: colors.inkMuted),
+                const SizedBox(width: AppSpacing.s),
+                Expanded(
+                  child: Text(
+                    selectionText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.body.copyWith(
+                      color: selectedDate == null
+                          ? colors.inkMuted
+                          : colors.ink,
+                    ),
+                  ),
                 ),
-        ),
-        child: Text(
-          _formatSelection(
-            selectedDate,
-            dayCount: dayCount,
-            notSetText: l10n.startDateNotSet,
-            localeName: localeNameOf(context),
+                if (selectedDate != null)
+                  IconButton(
+                    onPressed: () => onChanged(null),
+                    tooltip: l10n.clearDate,
+                    icon: Icon(
+                      CupertinoIcons.xmark_circle_fill,
+                      size: 18,
+                      color: colors.inkMuted,
+                    ),
+                  )
+                else
+                  const SizedBox(width: AppSpacing.l),
+              ],
+            ),
           ),
-          style: theme.textTheme.bodyMedium,
         ),
       ),
     );

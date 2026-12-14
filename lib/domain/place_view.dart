@@ -1,5 +1,6 @@
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/services/place_resolver/place_resolver.dart';
 
@@ -36,6 +37,20 @@ class PlaceView {
 
   /// 공급자에서 방금 받은 주소. 저장하지 않는다.
   String? get liveAddress => _nonEmpty(_resolved?.address);
+
+  /// 카카오에서 방금 받은 분류를 바꾼 값. 저장하지 않는다.
+  PlaceCategory? get liveCategory => _resolved?.category;
+
+  /// 보여 줄 분류: 사용자 분류 → 실시간 카카오 분류 → 기타.
+  PlaceCategory get displayCategory =>
+      place.userCategory ?? liveCategory ?? PlaceCategory.etc;
+
+  /// 사용자가 분류를 고르지 않았다(자동 분류를 보여 준다).
+  bool get isCategoryAutomatic => place.userCategory == null;
+
+  /// 사용자 분류가 없는 직접 핀은 분류 아이콘 대신 핀 아이콘을 쓴다.
+  bool get showsPinIcon =>
+      isCategoryAutomatic && place.provider == PlaceProvider.pin;
 
   /// 사용자 이름 → 실시간 상호 → "장소 N".
   String displayTitle(String Function(int order) placeLabel) {

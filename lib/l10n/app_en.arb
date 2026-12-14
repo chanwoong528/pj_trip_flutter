@@ -5,7 +5,20 @@
   "heroSubtitle": "Plan each day of your trip on the map.",
   "createTrip": "Create Trip",
   "noTrips": "No trips planned yet",
-  "recommendedCities": "Popular destinations",
+  "departuresCode": "DEPARTURES",
+  "departuresTitle": "Where to next?",
+  "planTripTo": "Plan a trip to {city}",
+  "@planTripTo": {
+    "description": "Semantics label of a departures board row. needsEuro is 'true' when the Korean city name needs the particle 으로 (final consonant other than ㄹ).",
+    "placeholders": {
+      "city": {
+        "type": "String"
+      },
+      "needsEuro": {
+        "type": "String"
+      }
+    }
+  },
   "tripDayCount": "{count, plural, =1{1 day} other{{count} days}}",
   "@tripDayCount": {
     "placeholders": {
@@ -59,7 +72,7 @@
   "clearDate": "Clear date",
   "successCreate": "Travel plan created!",
   "noTravelInfo": "No travel information",
-  "searchPlaceHint": "Search for a place",
+  "searchPlaceHint": "Place name, or paste a shared place",
   "searchResultHere": "Search results will appear here",
   "searchResults": "Search results",
   "noSearchResults": "No results found",
@@ -145,7 +158,7 @@
   "statusNotFound": "Not found",
   "statusNotFoundHint": "This place couldn't be found. It may have closed or changed.",
   "statusQuotaExceeded": "Lookup limit reached",
-  "statusQuotaExceededHint": "Place lookups hit today's limit. Please try again later.",
+  "statusQuotaExceededHint": "The place lookup limit was reached. Your saved names, order and memos are still here.",
   "statusUnlinked": "Not linked",
   "statusFailed": "Couldn't load",
   "statusFailedHint": "Couldn't load the place details.",
@@ -244,5 +257,316 @@
       }
     }
   },
-  "addDayShort": "Day"
+  "addDayShort": "Day",
+  "homeTitle": "Trips",
+  "createNewTrip": "New Trip",
+  "dayChip": "DAY {day}",
+  "@dayChip": {
+    "description": "Boarding-pass day chip label. day is zero-padded (01).",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "myTripsCode": "MY TRIPS · {count}",
+  "@myTripsCode": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketDate": "DATE",
+  "ticketDays": "DAYS",
+  "ticketStops": "STOPS",
+  "ticketStopCount": "{count, plural, =1{1 stop} other{{count} stops}}",
+  "@ticketStopCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketDone": "DONE",
+  "ticketDDay": "{days, plural, =0{D-DAY} other{D-{days}}}",
+  "@ticketDDay": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketDDaySemantics": "{days, plural, =0{Departs today} =1{Departs in 1 day} other{Departs in {days} days}}",
+  "@ticketDDaySemantics": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketDoneSemantics": "Past trip",
+  "panelCode": "{code} · {count, plural, =1{1 DAY} other{{count} DAYS}}",
+  "@panelCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stopCode": "STOP {stop} · DAY {day}",
+  "@stopCode": {
+    "placeholders": {
+      "stop": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "departureCity": "Seoul",
+  "sharePreviewTitle": "Preview before sending",
+  "shareIncludeMemo": "Include memos",
+  "shareIncludeMemoHelper": "Memos may be private notes. They are left out unless you turn this on.",
+  "shareSend": "Send",
+  "searchQuotaExceeded": "Place search is unavailable right now (usage limit reached). Your saved itinerary is still here.",
+  "pastedLinkOnly": "A link alone can't be searched. Please type the place name.",
+  "photoAdd": "Add photos",
+  "photoCamera": "Take photos",
+  "photoPick": "Import photos",
+  "photoDone": "Done",
+  "photoHint": "Every photo you take is saved to your library. Choose which ones to add to your itinerary on the next screen.",
+  "photoDenied": "Camera unavailable. You can import photos from your library.",
+  "photoMore": "Import more",
+  "photoConfirm": "Add {count} to day {day}",
+  "@photoConfirm": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoSuccess": "Added {count} to day {day}",
+  "@photoSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "photoPartial": "Added {count} of {total}",
+  "@photoPartial": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoLabel": "Day {day} photo {index} of {total}",
+  "@photoLabel": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "photoRemove": "Remove from day",
+  "photoRemovePrompt": "Remove from this day? The original stays in your library.",
+  "photoResume": "Continue choosing photos ({count})",
+  "@photoResume": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoRetry": "Retry saving {count} to your library",
+  "@photoRetry": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDiscard": "Discard drafts",
+  "photoUsage": "Photos stored in app: {count} · {mb} MB",
+  "@photoUsage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "mb": {
+        "type": "int"
+      }
+    }
+  },
+  "photoCount": "{count} photos",
+  "@photoCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoError": "Could not process the photo. Please try again.",
+  "photoStripLabel": "PHOTOS · {count}",
+  "@photoStripLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDiscardUnsavedPrompt": "{count} originals that are not in your library will be permanently deleted.",
+  "@photoDiscardUnsavedPrompt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDeleteUnsavedWarning": "{count} photos not saved to your library will also be deleted.",
+  "@photoDeleteUnsavedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareItinerary": "Share",
+  "photoSectionLabel": "PHOTOS",
+  "photoDraftPending": "{count} photo(s) not chosen yet",
+  "@photoDraftPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoUnsavedPending": "{count} photo(s) not saved to your library",
+  "@photoUnsavedPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoResumeShort": "Continue choosing",
+  "photoDiscardShort": "Discard",
+  "photoJump": "Photos {count} ›",
+  "@photoJump": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoJumpSemantics": "Go to {count} photo(s) of this day",
+  "@photoJumpSemantics": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDoneCount": "Done ({count})",
+  "@photoDoneCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoViewerTitle": "Day {day} · {index}/{total}",
+  "@photoViewerTitle": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "photoShare": "Share photo",
+  "placeCategory": "Category",
+  "placeCategoryFood": "Food",
+  "placeCategoryDrink": "Cafe",
+  "placeCategorySight": "Sights",
+  "placeCategoryStay": "Stay",
+  "placeCategoryShop": "Shopping",
+  "placeCategoryMove": "Transit",
+  "placeCategoryEtc": "Other",
+  "placeCategoryAuto": "Auto · {category}",
+  "@placeCategoryAuto": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "placeCategoryKeepAuto": "Keep automatic",
+  "placeCategoryPickerTitle": "Choose a category",
+  "placeCategoryEditSemantics": "Category: {category}. Double tap to change",
+  "@placeCategoryEditSemantics": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "visitTimeSpoken": "{hour}:{minute}",
+  "@visitTimeSpoken": {
+    "placeholders": {
+      "hour": {
+        "type": "String"
+      },
+      "minute": {
+        "type": "String"
+      }
+    }
+  },
+  "visitTimeSpokenHour": "{hour} o'clock",
+  "@visitTimeSpokenHour": {
+    "placeholders": {
+      "hour": {
+        "type": "String"
+      }
+    }
+  },
+  "showPlaceDetail": "View details",
+  "previousDayLastPlace": "Yesterday · last stop of Day {day}",
+  "@previousDayLastPlace": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "previousDayBadge": "Yday",
+  "@previousDayBadge": {
+    "description": "Badge on the faded map marker of the previous day's last place. Keep it very short."
+  }
 }

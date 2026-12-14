@@ -1,5 +1,6 @@
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 
 /// 공급자에서 방금 받은 표시용 값. 메모리에만 존재하고 디스크에 쓰지 않는다.
@@ -8,12 +9,16 @@ class ResolvedPlace {
     this.title,
     this.address,
     this.point,
+    this.category,
     required this.fetchedAt,
   });
 
   final String? title;
   final String? address;
   final GeoPoint? point;
+
+  /// 카카오 분류를 바꾼 앱 분류. 구글은 분류를 요청하지 않으므로 null.
+  final PlaceCategory? category;
   final DateTime fetchedAt;
 }
 

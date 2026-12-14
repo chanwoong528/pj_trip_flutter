@@ -1,4 +1,5 @@
 import 'package:pj_trip/domain/geo_bounds.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 
 /// 검색 API(카카오·구글·Nominatim)나 지도 탭에서 얻은, 아직 저장되지 않은 장소.
@@ -16,6 +17,7 @@ class PlaceCandidate {
     this.provider,
     this.providerPlaceId,
     this.userQuery,
+    this.category,
   });
 
   final String title;
@@ -31,6 +33,9 @@ class PlaceCandidate {
   /// 이 후보를 찾을 때 사용자가 검색창에 직접 친 검색어.
   final String? userQuery;
 
+  /// 카카오 분류를 바꾼 앱 분류. 화면 표시 전용이고 저장하지 않는다(구글·주소는 null).
+  final PlaceCategory? category;
+
   bool get isSavable =>
       provider != null && (providerPlaceId?.isNotEmpty ?? false);
 
@@ -44,6 +49,7 @@ class PlaceCandidate {
       provider: provider,
       providerPlaceId: providerPlaceId,
       userQuery: query,
+      category: category,
     );
   }
 
@@ -58,6 +64,10 @@ class PlaceCandidate {
       lng: double.parse(json['x'] as String),
       provider: PlaceProvider.kakao,
       providerPlaceId: json['id']?.toString(),
+      category: categoryFromKakao(
+        json['category_group_code'] as String?,
+        json['category_name'] as String?,
+      ),
     );
   }
 

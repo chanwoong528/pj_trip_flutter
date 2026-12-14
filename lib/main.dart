@@ -1,3 +1,4 @@
+import 'package:pj_trip/db/photo_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,28 +14,35 @@ import 'package:pj_trip/db/google_coord_cache.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_home.dart';
 import 'package:pj_trip/screens/screen_map.dart';
+import 'package:pj_trip/screens/screen_splash.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 
 const MethodChannel _iosEnvChannel = MethodChannel('com.moonspace.pj_trip/env');
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(ScreenSplash(nextScreen: _initializeApp()));
+}
 
+Future<Widget> _initializeApp() async {
   await provideGoogleMapsKeyToIOS();
   final database = await AppDatabase.open();
+  try {
+    await PhotoRepository(database).recover();
+  } catch (error) {
+    logErrorSafely('Photo picker recovery failed', error);
+  }
   final coordCache = await openGoogleCoordCache();
   await KakaoMapSdk.instance.initialize(AppConfig.kakaoNativeAppKey);
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        databaseProvider.overrideWithValue(database),
-        googleCoordCacheProvider.overrideWithValue(coordCache),
-      ],
-      child: const MyApp(),
-    ),
+  return ProviderScope(
+    overrides: [
+      databaseProvider.overrideWithValue(database),
+      googleCoordCacheProvider.overrideWithValue(coordCache),
+    ],
+    child: const MyApp(),
   );
 }
 
@@ -75,7 +83,7 @@ class MyApp extends StatelessWidget {
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.dark,
+      themeMode: ThemeMode.system,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,

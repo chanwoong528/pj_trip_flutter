@@ -5,7 +5,9 @@
   "heroSubtitle": "지도 위에서 하루하루 일정을 짜보세요.",
   "createTrip": "여행 만들기",
   "noTrips": "계획된 여행이 없습니다",
-  "recommendedCities": "추천 여행지",
+  "departuresCode": "DEPARTURES",
+  "departuresTitle": "어디로 떠날까요?",
+  "planTripTo": "{city}{needsEuro, select, true{으로} other{로}} 새 여행 만들기",
   "tripDayCount": "{count, plural, other{{count}일}}",
   "tripPlaceCount": "{count, plural, =0{장소 없음} other{장소 {count}곳}}",
   "openTravel": "열기",
@@ -31,7 +33,7 @@
   "clearDate": "날짜 지우기",
   "successCreate": "여행 계획이 생성되었습니다!",
   "noTravelInfo": "여행 정보가 없습니다",
-  "searchPlaceHint": "장소를 검색하세요",
+  "searchPlaceHint": "장소 이름 또는 공유 글 붙여넣기",
   "searchResultHere": "검색 결과가 여기에 표시됩니다",
   "searchResults": "검색 결과",
   "noSearchResults": "검색 결과가 없습니다",
@@ -68,7 +70,7 @@
   "statusNotFound": "찾을 수 없음",
   "statusNotFoundHint": "장소를 찾을 수 없어요. 폐업했거나 정보가 바뀌었을 수 있어요.",
   "statusQuotaExceeded": "조회 한도 초과",
-  "statusQuotaExceededHint": "오늘 장소 조회 한도를 넘었어요. 잠시 후 다시 열어 주세요.",
+  "statusQuotaExceededHint": "장소 조회 한도를 넘었어요. 저장한 이름·순서·메모는 그대로 볼 수 있어요.",
   "statusUnlinked": "연결 안 됨",
   "statusFailed": "불러오지 못함",
   "statusFailedHint": "장소 정보를 불러오지 못했어요.",
@@ -112,5 +114,171 @@
   "retry": "다시 시도",
   "searchFailedFor": "‘{query}’ 검색에 실패했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.",
   "reorderHandle": "{name} 순서 바꾸기",
-  "addDayShort": "일차"
+  "addDayShort": "일차",
+  "homeTitle": "여행",
+  "createNewTrip": "새 여행 만들기",
+  "dayChip": "DAY {day}",
+  "myTripsCode": "MY TRIPS · {count}",
+  "ticketDate": "DATE",
+  "ticketDays": "DAYS",
+  "ticketStops": "STOPS",
+  "ticketStopCount": "{count}곳",
+  "ticketDone": "DONE",
+  "ticketDDay": "{days, plural, =0{D-DAY} other{D-{days}}}",
+  "ticketDDaySemantics": "{days, plural, =0{오늘 출발} other{출발 {days}일 전}}",
+  "ticketDoneSemantics": "지난 여행",
+  "panelCode": "{code} · {count, plural, =1{1 DAY} other{{count} DAYS}}",
+  "stopCode": "STOP {stop} · DAY {day}",
+  "departureCity": "서울",
+  "sharePreviewTitle": "보내기 전에 확인",
+  "shareIncludeMemo": "메모 포함",
+  "shareIncludeMemoHelper": "메모는 나만 볼 내용일 수 있어 기본으로 빼고 보냅니다.",
+  "shareSend": "보내기",
+  "searchQuotaExceeded": "지금은 장소 검색을 쓸 수 없어요(이용 한도 초과). 저장한 일정은 그대로 볼 수 있어요.",
+  "pastedLinkOnly": "링크만으로는 장소를 찾을 수 없어요. 장소 이름을 입력해 주세요.",
+  "photoAdd": "사진 넣기",
+  "photoCamera": "찍기",
+  "photoPick": "가져오기",
+  "photoDone": "완료",
+  "photoHint": "찍은 사진은 모두 사진첩에 저장해요. 다음 화면에서 일정에 넣을 사진을 골라요.",
+  "photoDenied": "카메라를 열 수 없어요. 사진첩에서 가져올 수 있어요.",
+  "photoMore": "더 가져오기",
+  "photoConfirm": "{day}일차에 {count}장 넣기",
+  "@photoConfirm": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoSuccess": "{count}장을 {day}일차에 넣었어요",
+  "@photoSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "photoPartial": "{total}장 중 {count}장 넣었어요",
+  "@photoPartial": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoLabel": "{day}일차 사진 {index}/{total}",
+  "@photoLabel": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "photoRemove": "일차에서 제거",
+  "photoRemovePrompt": "일차에서 제거할까요? 사진첩 원본은 남아요",
+  "photoResume": "사진 {count}장 이어서 고르기",
+  "@photoResume": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoRetry": "사진첩 저장 실패 {count}장 · 다시 시도",
+  "@photoRetry": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDiscard": "초안 버리기",
+  "photoUsage": "앱에 저장된 사진 {count}장 · {mb}MB",
+  "@photoUsage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "mb": {
+        "type": "int"
+      }
+    }
+  },
+  "photoCount": "{count}장",
+  "@photoCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoError": "사진을 처리하지 못했어요. 다시 시도해 주세요.",
+  "photoStripLabel": "PHOTOS · {count}",
+  "@photoStripLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDiscardUnsavedPrompt": "사진첩에 없는 원본 {count}장이 영구히 삭제돼요",
+  "@photoDiscardUnsavedPrompt": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoDeleteUnsavedWarning": "사진첩에 저장되지 않은 사진 {count}장도 함께 삭제돼요",
+  "@photoDeleteUnsavedWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareItinerary": "일정 공유",
+  "photoSectionLabel": "PHOTOS",
+  "photoDraftPending": "사진 {count}장을 아직 고르지 않았어요",
+  "photoUnsavedPending": "사진첩에 저장하지 못한 사진 {count}장",
+  "photoResumeShort": "이어서 고르기",
+  "photoDiscardShort": "버리기",
+  "photoJump": "사진 {count} ›",
+  "photoJumpSemantics": "이 일차 사진 {count}장으로 이동",
+  "photoDoneCount": "완료 ({count}장)",
+  "photoViewerTitle": "{day}일차 · {index}/{total}",
+  "photoShare": "사진 공유",
+  "placeCategory": "분류",
+  "placeCategoryFood": "먹거리",
+  "placeCategoryDrink": "마실거리",
+  "placeCategorySight": "볼거리",
+  "placeCategoryStay": "잘 곳",
+  "placeCategoryShop": "살거리",
+  "placeCategoryMove": "이동",
+  "placeCategoryEtc": "기타",
+  "placeCategoryAuto": "자동 · {category}",
+  "placeCategoryKeepAuto": "자동으로 두기",
+  "placeCategoryPickerTitle": "분류 고르기",
+  "placeCategoryEditSemantics": "분류: {category}. 두 번 탭하면 바꿀 수 있어요",
+  "visitTimeSpoken": "{hour}시 {minute}분",
+  "visitTimeSpokenHour": "{hour}시",
+  "showPlaceDetail": "자세히 보기",
+  "previousDayLastPlace": "어제 · {day}일차 마지막 장소",
+  "previousDayBadge": "어제"
 }

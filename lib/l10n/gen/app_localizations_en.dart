@@ -27,7 +27,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noTrips => 'No trips planned yet';
 
   @override
-  String get recommendedCities => 'Popular destinations';
+  String get departuresCode => 'DEPARTURES';
+
+  @override
+  String get departuresTitle => 'Where to next?';
+
+  @override
+  String planTripTo(String city, String needsEuro) {
+    return 'Plan a trip to $city';
+  }
 
   @override
   String tripDayCount(int count) {
@@ -139,7 +147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noTravelInfo => 'No travel information';
 
   @override
-  String get searchPlaceHint => 'Search for a place';
+  String get searchPlaceHint => 'Place name, or paste a shared place';
 
   @override
   String get searchResultHere => 'Search results will appear here';
@@ -268,7 +276,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statusQuotaExceededHint =>
-      'Place lookups hit today\'s limit. Please try again later.';
+      'The place lookup limit was reached. Your saved names, order and memos are still here.';
 
   @override
   String get statusUnlinked => 'Not linked';
@@ -423,4 +431,306 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addDayShort => 'Day';
+
+  @override
+  String get homeTitle => 'Trips';
+
+  @override
+  String get createNewTrip => 'New Trip';
+
+  @override
+  String dayChip(String day) {
+    return 'DAY $day';
+  }
+
+  @override
+  String myTripsCode(int count) {
+    return 'MY TRIPS · $count';
+  }
+
+  @override
+  String get ticketDate => 'DATE';
+
+  @override
+  String get ticketDays => 'DAYS';
+
+  @override
+  String get ticketStops => 'STOPS';
+
+  @override
+  String ticketStopCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count stops',
+      one: '1 stop',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ticketDone => 'DONE';
+
+  @override
+  String ticketDDay(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'D-$days',
+      zero: 'D-DAY',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ticketDDaySemantics(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Departs in $days days',
+      one: 'Departs in 1 day',
+      zero: 'Departs today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ticketDoneSemantics => 'Past trip';
+
+  @override
+  String panelCode(String code, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count DAYS',
+      one: '1 DAY',
+    );
+    return '$code · $_temp0';
+  }
+
+  @override
+  String stopCode(String stop, String day) {
+    return 'STOP $stop · DAY $day';
+  }
+
+  @override
+  String get departureCity => 'Seoul';
+
+  @override
+  String get sharePreviewTitle => 'Preview before sending';
+
+  @override
+  String get shareIncludeMemo => 'Include memos';
+
+  @override
+  String get shareIncludeMemoHelper =>
+      'Memos may be private notes. They are left out unless you turn this on.';
+
+  @override
+  String get shareSend => 'Send';
+
+  @override
+  String get searchQuotaExceeded =>
+      'Place search is unavailable right now (usage limit reached). Your saved itinerary is still here.';
+
+  @override
+  String get pastedLinkOnly =>
+      'A link alone can\'t be searched. Please type the place name.';
+
+  @override
+  String get photoAdd => 'Add photos';
+
+  @override
+  String get photoCamera => 'Take photos';
+
+  @override
+  String get photoPick => 'Import photos';
+
+  @override
+  String get photoDone => 'Done';
+
+  @override
+  String get photoHint =>
+      'Every photo you take is saved to your library. Choose which ones to add to your itinerary on the next screen.';
+
+  @override
+  String get photoDenied =>
+      'Camera unavailable. You can import photos from your library.';
+
+  @override
+  String get photoMore => 'Import more';
+
+  @override
+  String photoConfirm(int day, int count) {
+    return 'Add $count to day $day';
+  }
+
+  @override
+  String photoSuccess(int count, int day) {
+    return 'Added $count to day $day';
+  }
+
+  @override
+  String photoPartial(int total, int count) {
+    return 'Added $count of $total';
+  }
+
+  @override
+  String photoLabel(int day, int index, int total) {
+    return 'Day $day photo $index of $total';
+  }
+
+  @override
+  String get photoRemove => 'Remove from day';
+
+  @override
+  String get photoRemovePrompt =>
+      'Remove from this day? The original stays in your library.';
+
+  @override
+  String photoResume(int count) {
+    return 'Continue choosing photos ($count)';
+  }
+
+  @override
+  String photoRetry(int count) {
+    return 'Retry saving $count to your library';
+  }
+
+  @override
+  String get photoDiscard => 'Discard drafts';
+
+  @override
+  String photoUsage(int count, int mb) {
+    return 'Photos stored in app: $count · $mb MB';
+  }
+
+  @override
+  String photoCount(int count) {
+    return '$count photos';
+  }
+
+  @override
+  String get photoError => 'Could not process the photo. Please try again.';
+
+  @override
+  String photoStripLabel(int count) {
+    return 'PHOTOS · $count';
+  }
+
+  @override
+  String photoDiscardUnsavedPrompt(int count) {
+    return '$count originals that are not in your library will be permanently deleted.';
+  }
+
+  @override
+  String photoDeleteUnsavedWarning(int count) {
+    return '$count photos not saved to your library will also be deleted.';
+  }
+
+  @override
+  String get shareItinerary => 'Share';
+
+  @override
+  String get photoSectionLabel => 'PHOTOS';
+
+  @override
+  String photoDraftPending(int count) {
+    return '$count photo(s) not chosen yet';
+  }
+
+  @override
+  String photoUnsavedPending(int count) {
+    return '$count photo(s) not saved to your library';
+  }
+
+  @override
+  String get photoResumeShort => 'Continue choosing';
+
+  @override
+  String get photoDiscardShort => 'Discard';
+
+  @override
+  String photoJump(int count) {
+    return 'Photos $count ›';
+  }
+
+  @override
+  String photoJumpSemantics(int count) {
+    return 'Go to $count photo(s) of this day';
+  }
+
+  @override
+  String photoDoneCount(int count) {
+    return 'Done ($count)';
+  }
+
+  @override
+  String photoViewerTitle(int day, int index, int total) {
+    return 'Day $day · $index/$total';
+  }
+
+  @override
+  String get photoShare => 'Share photo';
+
+  @override
+  String get placeCategory => 'Category';
+
+  @override
+  String get placeCategoryFood => 'Food';
+
+  @override
+  String get placeCategoryDrink => 'Cafe';
+
+  @override
+  String get placeCategorySight => 'Sights';
+
+  @override
+  String get placeCategoryStay => 'Stay';
+
+  @override
+  String get placeCategoryShop => 'Shopping';
+
+  @override
+  String get placeCategoryMove => 'Transit';
+
+  @override
+  String get placeCategoryEtc => 'Other';
+
+  @override
+  String placeCategoryAuto(String category) {
+    return 'Auto · $category';
+  }
+
+  @override
+  String get placeCategoryKeepAuto => 'Keep automatic';
+
+  @override
+  String get placeCategoryPickerTitle => 'Choose a category';
+
+  @override
+  String placeCategoryEditSemantics(String category) {
+    return 'Category: $category. Double tap to change';
+  }
+
+  @override
+  String visitTimeSpoken(String hour, String minute) {
+    return '$hour:$minute';
+  }
+
+  @override
+  String visitTimeSpokenHour(String hour) {
+    return '$hour o\'clock';
+  }
+
+  @override
+  String get showPlaceDetail => 'View details';
+
+  @override
+  String previousDayLastPlace(int day) {
+    return 'Yesterday · last stop of Day $day';
+  }
+
+  @override
+  String get previousDayBadge => 'Yday';
 }

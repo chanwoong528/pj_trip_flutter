@@ -27,7 +27,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get noTrips => '계획된 여행이 없습니다';
 
   @override
-  String get recommendedCities => '추천 여행지';
+  String get departuresCode => 'DEPARTURES';
+
+  @override
+  String get departuresTitle => '어디로 떠날까요?';
+
+  @override
+  String planTripTo(String city, String needsEuro) {
+    String _temp0 = intl.Intl.selectLogic(needsEuro, {
+      'true': '으로',
+      'other': '로',
+    });
+    return '$city$_temp0 새 여행 만들기';
+  }
 
   @override
   String tripDayCount(int count) {
@@ -125,7 +137,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get noTravelInfo => '여행 정보가 없습니다';
 
   @override
-  String get searchPlaceHint => '장소를 검색하세요';
+  String get searchPlaceHint => '장소 이름 또는 공유 글 붙여넣기';
 
   @override
   String get searchResultHere => '검색 결과가 여기에 표시됩니다';
@@ -250,7 +262,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get statusQuotaExceeded => '조회 한도 초과';
 
   @override
-  String get statusQuotaExceededHint => '오늘 장소 조회 한도를 넘었어요. 잠시 후 다시 열어 주세요.';
+  String get statusQuotaExceededHint =>
+      '장소 조회 한도를 넘었어요. 저장한 이름·순서·메모는 그대로 볼 수 있어요.';
 
   @override
   String get statusUnlinked => '연결 안 됨';
@@ -400,4 +413,294 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get addDayShort => '일차';
+
+  @override
+  String get homeTitle => '여행';
+
+  @override
+  String get createNewTrip => '새 여행 만들기';
+
+  @override
+  String dayChip(String day) {
+    return 'DAY $day';
+  }
+
+  @override
+  String myTripsCode(int count) {
+    return 'MY TRIPS · $count';
+  }
+
+  @override
+  String get ticketDate => 'DATE';
+
+  @override
+  String get ticketDays => 'DAYS';
+
+  @override
+  String get ticketStops => 'STOPS';
+
+  @override
+  String ticketStopCount(int count) {
+    return '$count곳';
+  }
+
+  @override
+  String get ticketDone => 'DONE';
+
+  @override
+  String ticketDDay(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'D-$days',
+      zero: 'D-DAY',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ticketDDaySemantics(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '출발 $days일 전',
+      zero: '오늘 출발',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ticketDoneSemantics => '지난 여행';
+
+  @override
+  String panelCode(String code, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count DAYS',
+      one: '1 DAY',
+    );
+    return '$code · $_temp0';
+  }
+
+  @override
+  String stopCode(String stop, String day) {
+    return 'STOP $stop · DAY $day';
+  }
+
+  @override
+  String get departureCity => '서울';
+
+  @override
+  String get sharePreviewTitle => '보내기 전에 확인';
+
+  @override
+  String get shareIncludeMemo => '메모 포함';
+
+  @override
+  String get shareIncludeMemoHelper => '메모는 나만 볼 내용일 수 있어 기본으로 빼고 보냅니다.';
+
+  @override
+  String get shareSend => '보내기';
+
+  @override
+  String get searchQuotaExceeded =>
+      '지금은 장소 검색을 쓸 수 없어요(이용 한도 초과). 저장한 일정은 그대로 볼 수 있어요.';
+
+  @override
+  String get pastedLinkOnly => '링크만으로는 장소를 찾을 수 없어요. 장소 이름을 입력해 주세요.';
+
+  @override
+  String get photoAdd => '사진 넣기';
+
+  @override
+  String get photoCamera => '찍기';
+
+  @override
+  String get photoPick => '가져오기';
+
+  @override
+  String get photoDone => '완료';
+
+  @override
+  String get photoHint => '찍은 사진은 모두 사진첩에 저장해요. 다음 화면에서 일정에 넣을 사진을 골라요.';
+
+  @override
+  String get photoDenied => '카메라를 열 수 없어요. 사진첩에서 가져올 수 있어요.';
+
+  @override
+  String get photoMore => '더 가져오기';
+
+  @override
+  String photoConfirm(int day, int count) {
+    return '$day일차에 $count장 넣기';
+  }
+
+  @override
+  String photoSuccess(int count, int day) {
+    return '$count장을 $day일차에 넣었어요';
+  }
+
+  @override
+  String photoPartial(int total, int count) {
+    return '$total장 중 $count장 넣었어요';
+  }
+
+  @override
+  String photoLabel(int day, int index, int total) {
+    return '$day일차 사진 $index/$total';
+  }
+
+  @override
+  String get photoRemove => '일차에서 제거';
+
+  @override
+  String get photoRemovePrompt => '일차에서 제거할까요? 사진첩 원본은 남아요';
+
+  @override
+  String photoResume(int count) {
+    return '사진 $count장 이어서 고르기';
+  }
+
+  @override
+  String photoRetry(int count) {
+    return '사진첩 저장 실패 $count장 · 다시 시도';
+  }
+
+  @override
+  String get photoDiscard => '초안 버리기';
+
+  @override
+  String photoUsage(int count, int mb) {
+    return '앱에 저장된 사진 $count장 · ${mb}MB';
+  }
+
+  @override
+  String photoCount(int count) {
+    return '$count장';
+  }
+
+  @override
+  String get photoError => '사진을 처리하지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String photoStripLabel(int count) {
+    return 'PHOTOS · $count';
+  }
+
+  @override
+  String photoDiscardUnsavedPrompt(int count) {
+    return '사진첩에 없는 원본 $count장이 영구히 삭제돼요';
+  }
+
+  @override
+  String photoDeleteUnsavedWarning(int count) {
+    return '사진첩에 저장되지 않은 사진 $count장도 함께 삭제돼요';
+  }
+
+  @override
+  String get shareItinerary => '일정 공유';
+
+  @override
+  String get photoSectionLabel => 'PHOTOS';
+
+  @override
+  String photoDraftPending(int count) {
+    return '사진 $count장을 아직 고르지 않았어요';
+  }
+
+  @override
+  String photoUnsavedPending(int count) {
+    return '사진첩에 저장하지 못한 사진 $count장';
+  }
+
+  @override
+  String get photoResumeShort => '이어서 고르기';
+
+  @override
+  String get photoDiscardShort => '버리기';
+
+  @override
+  String photoJump(int count) {
+    return '사진 $count ›';
+  }
+
+  @override
+  String photoJumpSemantics(int count) {
+    return '이 일차 사진 $count장으로 이동';
+  }
+
+  @override
+  String photoDoneCount(int count) {
+    return '완료 ($count장)';
+  }
+
+  @override
+  String photoViewerTitle(int day, int index, int total) {
+    return '$day일차 · $index/$total';
+  }
+
+  @override
+  String get photoShare => '사진 공유';
+
+  @override
+  String get placeCategory => '분류';
+
+  @override
+  String get placeCategoryFood => '먹거리';
+
+  @override
+  String get placeCategoryDrink => '마실거리';
+
+  @override
+  String get placeCategorySight => '볼거리';
+
+  @override
+  String get placeCategoryStay => '잘 곳';
+
+  @override
+  String get placeCategoryShop => '살거리';
+
+  @override
+  String get placeCategoryMove => '이동';
+
+  @override
+  String get placeCategoryEtc => '기타';
+
+  @override
+  String placeCategoryAuto(String category) {
+    return '자동 · $category';
+  }
+
+  @override
+  String get placeCategoryKeepAuto => '자동으로 두기';
+
+  @override
+  String get placeCategoryPickerTitle => '분류 고르기';
+
+  @override
+  String placeCategoryEditSemantics(String category) {
+    return '분류: $category. 두 번 탭하면 바꿀 수 있어요';
+  }
+
+  @override
+  String visitTimeSpoken(String hour, String minute) {
+    return '$hour시 $minute분';
+  }
+
+  @override
+  String visitTimeSpokenHour(String hour) {
+    return '$hour시';
+  }
+
+  @override
+  String get showPlaceDetail => '자세히 보기';
+
+  @override
+  String previousDayLastPlace(int day) {
+    return '어제 · $day일차 마지막 장소';
+  }
+
+  @override
+  String get previousDayBadge => '어제';
 }

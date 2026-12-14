@@ -1,7 +1,10 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
 import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/components/ui/google_attribution.dart';
@@ -12,9 +15,8 @@ import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
+import 'package:pj_trip/utils/pasted_place_query.dart';
 import 'package:pj_trip/utils/safe_log.dart';
-
-const double _targetDayBarHeight = 52;
 
 /// 검색 화면을 떠나며 지도에 넘기는 결과.
 sealed class SearchExit {
@@ -44,11 +46,15 @@ class SearchAddTarget {
     required this.onAdd,
     required this.onUndo,
     this.directionsOf,
+    this.tripChipLabelOf,
   });
 
   final List<ModelTrip> trips;
   final int initialTripId;
   final String Function(ModelTrip trip) tripLabelOf;
+
+  /// 일차 칩에 보이는 "DAY 01" 표기(지도와 같은 모노 칩). 없으면 [tripLabelOf]를 보여 준다.
+  final String Function(ModelTrip trip)? tripChipLabelOf;
 
   /// 후보를 [tripId] 일차에 사용자 이름 [userLabel](없으면 null)로 저장하고
   /// 새 장소 ID를 돌려준다. 실패하면 예외를 던진다.
@@ -93,7 +99,7 @@ class ScreenSearchHook extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final serviceSearch = ref.watch(serviceSearchProvider);
     final languageCode = Localizations.localeOf(context).languageCode;
     final target = addTarget;
@@ -103,6 +109,8 @@ class ScreenSearchHook extends HookConsumerWidget {
     final searchResults = useState<List<PlaceCandidate>?>(null);
     final isLoading = useState(false);
     final failedQuery = useState<String?>(null);
+    // 한도 초과는 다시 시도해도 소용없으므로 다시 시도 버튼 없이 안내만 한다.
+    final isQuotaBlocked = useState(false);
     // 마지막으로 보낸 검색의 번호. 이 번호의 응답만 화면에 반영한다.
     final latestRequestId = useRef(0);
     final targetTripId = useState(target?.initialTripId);
@@ -119,6 +127,7 @@ class ScreenSearchHook extends HookConsumerWidget {
 
       isLoading.value = true;
       failedQuery.value = null;
+      isQuotaBlocked.value = false;
       try {
         final results = travel.isInKorea
             ? await serviceSearch.searchKakao(query)
@@ -133,7 +142,11 @@ class ScreenSearchHook extends HookConsumerWidget {
         debugPrint('Place search failed: $error');
         if (!isLatest()) return;
         searchResults.value = null;
-        failedQuery.value = query;
+        if (error.failure == SearchFailure.quotaExceeded) {
+          isQuotaBlocked.value = true;
+        } else {
+          failedQuery.value = query;
+        }
       } finally {
         if (isLatest()) isLoading.value = false;
       }
@@ -156,16 +169,12 @@ class ScreenSearchHook extends HookConsumerWidget {
       bool isError = false,
       SnackBarAction? action,
     }) {
-      if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: action,
-          backgroundColor: isError ? AppColors.error : null,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppSnackBar(
+        context,
+        message,
+        isError: isError,
+        action: action,
+        replaceCurrent: true,
       );
     }
 
@@ -249,6 +258,7 @@ class ScreenSearchHook extends HookConsumerWidget {
           trips: target.trips,
           initialTripId: trip.id,
           tripLabelOf: target.tripLabelOf,
+          tripChipLabelOf: target.tripChipLabelOf,
           onSave: (userLabel, tripId) async {
             final didSave = await saveCandidate(
               candidate,
@@ -282,17 +292,20 @@ class ScreenSearchHook extends HookConsumerWidget {
         tripId: selectedTrip.id,
       ));
       if (isAdded) {
-        return TextButton(onPressed: null, child: Text(l10n.addedMark));
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+          child: Text(
+            l10n.addedMark,
+            style: AppTextStyles.subStrong.copyWith(color: colors.inkMuted),
+          ),
+        );
       }
       final isSaving = savingKeysView.value.contains(key);
-      return FilledButton.tonal(
-        onPressed: isSaving ? null : () => onAdd(candidate, selectedTrip),
-        child: isSaving
-            ? const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Text(l10n.addToDayShort(selectedTrip.tripOrder)),
+      return WeakButton(
+        isSmall: true,
+        isLoading: isSaving,
+        onPressed: () => onAdd(candidate, selectedTrip),
+        label: l10n.addToDayShort(selectedTrip.tripOrder),
       );
     }
 
@@ -309,115 +322,296 @@ class ScreenSearchHook extends HookConsumerWidget {
     final retryQuery = failedQuery.value;
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: TextField(
-          controller: searchController,
-          focusNode: focusNode,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: l10n.searchPlaceHint,
-            filled: false,
-          ),
-          onSubmitted: (_) => onSearch(),
-        ),
-        actions: [
-          IconButton(
-            onPressed: onSearch,
-            tooltip: l10n.searchPlaceHint,
-            icon: const Icon(Icons.search),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(
-            selectedTrip == null ? 1 : _targetDayBarHeight + 1,
-          ),
-          child: Column(
-            children: [
-              if (target != null && selectedTrip != null)
-                SizedBox(
-                  height: _targetDayBarHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        Text(l10n.targetDay, style: theme.textTheme.labelLarge),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: DayChoiceChips(
-                            trips: target.trips,
-                            selectedTripId: selectedTrip.id,
-                            tripLabelOf: target.tripLabelOf,
-                            onSelected: (tripId) => targetTripId.value = tripId,
-                          ),
-                        ),
-                      ],
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SearchHeader(
+              controller: searchController,
+              focusNode: focusNode,
+              onSubmitted: onSearch,
+              onLinkOnlyPasted: () =>
+                  showMessage(l10n.pastedLinkOnly, isError: true),
+            ),
+            if (target != null && selectedTrip != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.m),
+                child: Row(
+                  children: [
+                    const SizedBox(width: AppSpacing.screen),
+                    Text(
+                      l10n.targetDay,
+                      style: AppTextStyles.fieldLabel.copyWith(
+                        color: colors.inkSub,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: AppSpacing.m),
+                    Expanded(
+                      child: DayChoiceChips(
+                        trips: target.trips,
+                        selectedTripId: selectedTrip.id,
+                        tripLabelOf: target.tripLabelOf,
+                        chipLabelOf: target.tripChipLabelOf,
+                        onSelected: (tripId) => targetTripId.value = tripId,
+                        padding: const EdgeInsets.only(
+                          right: AppSpacing.screen - AppSpacing.s,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              Container(color: theme.dividerColor, height: 1),
-            ],
-          ),
+              ),
+            Divider(height: 1, thickness: 0.5, color: colors.line),
+            Expanded(
+              child: () {
+                if (isLoading.value) {
+                  return const Center(child: CupertinoActivityIndicator());
+                }
+                // 담기 흐름에서는 어떤 상태에서도 직접 핀 입구를 안내 아래에 둔다.
+                if (isQuotaBlocked.value) {
+                  return _SearchNotice(
+                    message: l10n.searchQuotaExceeded,
+                    footer: manualPinLink,
+                  );
+                }
+                if (retryQuery != null) {
+                  return _SearchFailure(
+                    message: l10n.searchFailedFor(retryQuery),
+                    manualPinLink: manualPinLink,
+                    onRetry: () {
+                      searchController.text = retryQuery;
+                      runSearch(retryQuery);
+                    },
+                  );
+                }
+                if (results == null) {
+                  return _SearchNotice(
+                    message: l10n.searchResultHere,
+                    footer: manualPinLink,
+                  );
+                }
+                if (results.isEmpty) {
+                  return _SearchNotice(
+                    message: l10n.noSearchResults,
+                    footer: manualPinLink,
+                  );
+                }
+
+                // 구글 결과를 지도 밖에 보여 주므로 목록 끝에 출처를 표기한다.
+                final showsGoogleAttribution = !travel.isInKorea;
+                final footers = [
+                  if (showsGoogleAttribution)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.m,
+                        AppSpacing.screen,
+                        0,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: GoogleAttribution(),
+                      ),
+                    ),
+                  if (manualPinLink != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.s),
+                      child: manualPinLink,
+                    ),
+                ];
+                return ListView.separated(
+                  padding: EdgeInsets.only(
+                    bottom:
+                        AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: results.length + footers.length,
+                  separatorBuilder: (context, index) =>
+                      index < results.length - 1
+                      ? const InsetDivider()
+                      : const SizedBox.shrink(),
+                  itemBuilder: (context, index) {
+                    if (index >= results.length) {
+                      return footers[index - results.length];
+                    }
+                    final candidate = results[index];
+                    return _ResultRow(
+                      candidate: candidate,
+                      trailing: buildAddButton(candidate),
+                      onTap: selectedTrip == null
+                          ? () =>
+                                Navigator.pop(context, SearchPicked(candidate))
+                          : () => onPreview(candidate, selectedTrip),
+                    );
+                  },
+                );
+              }(),
+            ),
+          ],
         ),
       ),
-      body: () {
-        if (isLoading.value) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (retryQuery != null) {
-          return _SearchFailure(
-            message: l10n.searchFailedFor(retryQuery),
-            onRetry: () {
-              searchController.text = retryQuery;
-              runSearch(retryQuery);
-            },
-          );
-        }
-        if (results == null) {
-          return _SearchNotice(message: l10n.searchResultHere);
-        }
-        if (results.isEmpty) {
-          return _SearchNotice(
-            message: l10n.noSearchResults,
-            footer: manualPinLink,
-          );
-        }
+    );
+  }
+}
 
-        // 구글 결과를 지도 밖에 보여 주므로 목록 끝에 출처를 표기한다.
-        final showsGoogleAttribution = !travel.isInKorea;
-        final footers = [
-          if (showsGoogleAttribution)
-            const Align(
-              alignment: Alignment.centerRight,
-              child: GoogleAttribution(),
-            ),
-          ?manualPinLink,
-        ];
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: results.length + footers.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            if (index >= results.length) return footers[index - results.length];
-            final candidate = results[index];
-            return Card(
-              child: ListTile(
-                title: Text(
-                  candidate.title,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+/// 뒤로(chevron) + 검색 입력칸 한 줄.
+class _SearchHeader extends HookWidget {
+  const _SearchHeader({
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+    required this.onLinkOnlyPasted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final VoidCallback onSubmitted;
+
+  /// 이름 없이 링크만 붙여넣었을 때.
+  final VoidCallback onLinkOnlyPasted;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final hasText = useListenableSelector(
+      controller,
+      () => controller.text.isNotEmpty,
+    );
+    final pasteFormatter = PastedPlaceFormatter(
+      onLinkOnly: onLinkOnlyPasted,
+      onSubmitted: onSubmitted,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.s,
+        AppSpacing.screen,
+        AppSpacing.m,
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.maybePop(context),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const Icon(CupertinoIcons.chevron_back),
+          ),
+          Expanded(
+            child: SizedBox(
+              height: AppSizes.searchFieldHeight,
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.search,
+                // 한 줄 입력은 붙여넣은 글의 줄바꿈을 먼저 지워 "이름주소링크"가 붙어 버린다.
+                // 줄바꿈을 받아 두고 pasteFormatter가 이름만 남겨 한 줄로 유지한다.
+                keyboardType: TextInputType.text,
+                minLines: 1,
+                maxLines: 2,
+                inputFormatters: [pasteFormatter],
+                onSubmitted: (_) => onSubmitted(),
+                style: AppTextStyles.body.copyWith(
+                  fontSize: 16,
+                  color: colors.ink,
                 ),
-                subtitle: candidate.address.isEmpty
-                    ? null
-                    : Text(candidate.address),
-                trailing: buildAddButton(candidate),
-                onTap: selectedTrip == null
-                    ? () => Navigator.pop(context, SearchPicked(candidate))
-                    : () => onPreview(candidate, selectedTrip),
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  hintText: l10n.searchPlaceHint,
+                  hintStyle: AppTextStyles.body.copyWith(
+                    fontSize: 16,
+                    color: colors.inkMuted,
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                  prefixIcon: Icon(
+                    CupertinoIcons.search,
+                    size: 18,
+                    color: colors.inkMuted,
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: AppSizes.searchFieldHeight,
+                  ),
+                  suffixIcon: hasText
+                      ? IconButton(
+                          onPressed: () {
+                            controller.clear();
+                            focusNode.requestFocus();
+                          },
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).deleteButtonTooltip,
+                          icon: Icon(
+                            CupertinoIcons.xmark_circle_fill,
+                            size: 18,
+                            color: colors.inkMuted,
+                          ),
+                        )
+                      : null,
+                ),
               ),
-            );
-          },
-        );
-      }(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 검색 결과 행(카드 아님): 제목 16/600, 주소 13 textMuted, 오른쪽 담기 버튼.
+class _ResultRow extends StatelessWidget {
+  const _ResultRow({
+    required this.candidate,
+    required this.trailing,
+    required this.onTap,
+  });
+
+  final PlaceCandidate candidate;
+  final Widget? trailing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
+    return Pressable(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screen,
+          vertical: 14,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    candidate.title,
+                    style: AppTextStyles.rowTitle.copyWith(color: colors.ink),
+                  ),
+                  if (candidate.address.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      candidate.address,
+                      style: AppTextStyles.caption.copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.m),
+              trailing!,
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -437,10 +631,9 @@ class _ManualPinLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: TextButton.icon(
+      child: TextButton(
         onPressed: onPressed,
-        icon: const Icon(Icons.push_pin_outlined, size: 18),
-        label: Text(AppLocalizations.of(context).manualPinFromSearch),
+        child: Text(AppLocalizations.of(context).manualPinFromSearch),
       ),
     );
   }
@@ -454,22 +647,23 @@ class _SearchNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               message,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.hintColor,
-              ),
+              style: AppTextStyles.body.copyWith(color: colors.inkSub),
             ),
-            if (footer != null) ...[const SizedBox(height: 12), footer!],
+            if (footer != null) ...[
+              const SizedBox(height: AppSpacing.m),
+              footer!,
+            ],
           ],
         ),
       ),
@@ -477,12 +671,17 @@ class _SearchNotice extends StatelessWidget {
   }
 }
 
-/// 검색 실패: 어떤 검색어가 실패했는지와 다시 시도 버튼.
+/// 검색 실패: 어떤 검색어가 실패했는지와 다시 시도 버튼, 담기 흐름이면 직접 핀 입구.
 class _SearchFailure extends StatelessWidget {
-  const _SearchFailure({required this.message, required this.onRetry});
+  const _SearchFailure({
+    required this.message,
+    required this.onRetry,
+    this.manualPinLink,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final Widget? manualPinLink;
 
   @override
   Widget build(BuildContext context) {
@@ -490,10 +689,20 @@ class _SearchFailure extends StatelessWidget {
 
     return _SearchNotice(
       message: message,
-      footer: OutlinedButton.icon(
-        onPressed: onRetry,
-        icon: const Icon(Icons.refresh),
-        label: Text(l10n.retry),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          WeakButton(
+            isSmall: true,
+            onPressed: onRetry,
+            icon: CupertinoIcons.arrow_clockwise,
+            label: l10n.retry,
+          ),
+          if (manualPinLink != null) ...[
+            const SizedBox(height: AppSpacing.s),
+            manualPinLink!,
+          ],
+        ],
       ),
     );
   }

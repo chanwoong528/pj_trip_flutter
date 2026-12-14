@@ -348,4 +348,65 @@ void main() {
     expect(find.text('타워 15'), findsOneWidget, reason: '결과가 그대로 남는다');
     expect(_resultScrollOffset(tester), scrollOffset, reason: '스크롤 위치도 그대로다');
   });
+
+  group('UI v4 C: 담기 흐름의 직접 핀 입구와 DAY 칩', () {
+    const manualPinText = '찾는 곳이 없나요? 지도에서 직접 찍기';
+
+    SearchAddTarget addTarget() => SearchAddTarget(
+      trips: _trips,
+      initialTripId: 10,
+      tripLabelOf: (trip) => '${trip.tripOrder}일차',
+      tripChipLabelOf: (trip) => 'DAY 0${trip.tripOrder}',
+      onAdd: (_, _, _) async => 1,
+      onUndo: (_) async {},
+    );
+
+    testWidgets('검색 전에도 직접 핀 링크가 있고, 일차 칩은 DAY 모노 표기다', (tester) async {
+      await _pumpSearch(
+        tester,
+        search: _ControlledSearch(),
+        addTarget: addTarget(),
+      );
+      await tester.pump();
+      expect(find.text(manualPinText), findsOneWidget);
+      expect(find.text('DAY 01'), findsOneWidget);
+      expect(find.text('DAY 02'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('1일차'),
+        findsOneWidget,
+        reason: '보이는 글자는 DAY 01, 읽어 주는 글자는 1일차',
+      );
+    });
+
+    for (final (name, failure) in [
+      ('검색 실패', SearchFailure.network),
+      ('검색 제한(429)', SearchFailure.quotaExceeded),
+    ]) {
+      testWidgets('$name 상태에도 직접 핀 링크가 있다', (tester) async {
+        final search = _ControlledSearch();
+        await _pumpSearch(tester, search: search, addTarget: addTarget());
+        await _submit(tester, '타워');
+        search.pending['타워']!.completeError(
+          SearchException('down', failure: failure),
+        );
+        await tester.pump();
+        expect(find.text(manualPinText), findsOneWidget);
+      });
+    }
+
+    testWidgets('결과가 없을 때와 있을 때도 직접 핀 링크가 있다', (tester) async {
+      final search = _ControlledSearch();
+      await _pumpSearch(tester, search: search, addTarget: addTarget());
+      await _submit(tester, '없는 곳');
+      search.pending['없는 곳']!.complete([]);
+      await tester.pump();
+      expect(find.text(manualPinText), findsOneWidget);
+
+      await _submit(tester, '타워');
+      search.pending['타워']!.complete([_candidate('도쿄 타워')]);
+      await tester.pump();
+      expect(find.text('도쿄 타워'), findsOneWidget);
+      expect(find.text(manualPinText), findsOneWidget);
+    });
+  });
 }

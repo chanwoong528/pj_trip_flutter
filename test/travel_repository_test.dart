@@ -438,7 +438,22 @@ void main() {
       NewPlace.manualPin(lat: 35.66, lng: 139.70, userLabel: '숙소'),
     );
 
+    for (final table in ['photo', 'photo_draft']) {
+      await database.insert(table, {
+        'id': 'private-photo-id',
+        'file_path': 'photos/private-photo.jpg',
+        'trip_id': tripId,
+        'created_at': '2027-03-14',
+        'sort_order': 0,
+        if (table == 'photo_draft') ...{
+          'source': 'camera',
+          'gallery_state': 'pending',
+        },
+      });
+    }
     final backup = await repository.exportBackup();
+    expect(jsonEncode(backup), isNot(contains('private-photo')));
+    expect(jsonEncode(backup), isNot(contains('"photo')));
     expect(backup['version'], 2);
     expect(backup['attribution'], contains(contains('OpenStreetMap')));
     final importedCount = await repository.importBackup(
@@ -729,7 +744,7 @@ void main() {
       await databaseFactoryFfi.deleteDatabase(path);
     });
 
-    expect(await migrated.getVersion(), 3);
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
     final freePages = await migrated.rawQuery('PRAGMA freelist_count');
     expect(
       freePages.single.values.single,
@@ -956,5 +971,57 @@ void main() {
         throwsFormatException,
       );
     });
+  });
+
+  test('v4 DB를 v5로 올리면 사진의 장소 연결이 비고, 장소를 옮겨도 사진은 일차에 남는다', () async {
+    final path = 'v4_${DateTime.now().microsecondsSinceEpoch}.db';
+    await databaseFactoryFfi.deleteDatabase(path);
+    final legacy = await AppDatabase.openWith(databaseFactoryFfi, path);
+    final legacyRepository = TravelRepository(legacy);
+    final travelId = await legacyRepository.createTravel(
+      travelName: 't',
+      destination: _tokyo,
+      dayCount: 2,
+    );
+    final trips = (await legacyRepository.getTravel(travelId))!.trips;
+    final firstTripId = trips.first.id;
+    final secondTripId = trips.last.id;
+    final placeId = await legacyRepository.addPlaceReturningId(
+      firstTripId,
+      _place('A'),
+    );
+    await legacy.insert('photo', {
+      'id': 'legacy',
+      'trip_id': firstTripId,
+      'place_id': placeId,
+      'file_path': 'photos/legacy.jpg',
+      'sort_order': 0,
+      'created_at': '2026-12-14T00:00:00Z',
+    });
+    // v4 상태를 흉내 낸다: 장소를 따라 사진을 옮기는 트리거와 버전 4.
+    await legacy.execute(
+      '''CREATE TRIGGER move_day_photos AFTER UPDATE OF tripId ON place
+      BEGIN UPDATE photo SET trip_id=NEW.tripId WHERE place_id=NEW.id; END''',
+    );
+    await legacy.setVersion(4);
+    await legacy.close();
+
+    final migrated = await AppDatabase.openWith(databaseFactoryFfi, path);
+    addTearDown(() async {
+      await migrated.close();
+      await databaseFactoryFfi.deleteDatabase(path);
+    });
+
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+    final triggers = await migrated.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger'",
+    );
+    expect(triggers, isEmpty);
+    final photo = (await migrated.query('photo')).single;
+    expect(photo['place_id'], isNull);
+
+    await TravelRepository(migrated).movePlace(placeId, secondTripId);
+    final movedPhoto = (await migrated.query('photo')).single;
+    expect(movedPhoto['trip_id'], firstTripId);
   });
 }

@@ -102,6 +102,7 @@ class KakaoPlaceResolver implements PlaceResolver {
           title: candidate.title,
           address: candidate.address,
           point: GeoPoint(candidate.lat, candidate.lng),
+          category: candidate.category,
           fetchedAt: fetchedAt,
         ),
         languageCode: languageCode,

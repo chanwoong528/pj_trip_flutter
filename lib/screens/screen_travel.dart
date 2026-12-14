@@ -1,8 +1,12 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'package:pj_trip/components/map/trip_map.dart';
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/custom_text_field.dart';
 import 'package:pj_trip/components/ui/start_date_field.dart';
 import 'package:pj_trip/constant/app_theme.dart';
@@ -10,6 +14,7 @@ import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/screens/screen_map.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
@@ -17,18 +22,16 @@ import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/camera_math.dart';
 import 'package:pj_trip/utils/geo.dart';
 import 'package:pj_trip/utils/safe_log.dart';
+import 'package:pj_trip/utils/search_error_message.dart';
 
 // 여행지를 고르기 전에 지도가 보여줄 기본 위치(서울).
 const double _defaultLat = 37.5665;
 const double _defaultLng = 126.9780;
 
-const double _searchResultsMaxHeight = 250;
-const double _searchSidePadding = 20;
-const double _sectionGap = 8;
-const double _sheetRadius = 32;
-const double _sheetPadding = 24;
-const double _createButtonHeight = 54;
-const double _stepperValueMinWidth = 64;
+const double _searchResultsMaxHeight = 280;
+const double _searchSidePadding = AppSpacing.l;
+const double _sectionGap = AppSpacing.s;
+const double _stepperValueMinWidth = 56;
 
 /// 기간을 건드리지 않아도 만들 수 있도록 1일로 시작한다. 지도에서 일차를 쉽게 늘릴 수 있다.
 const int defaultTripDays = 1;
@@ -44,7 +47,7 @@ class ScreenTravelHook extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final serviceSearch = useMemoized(ServiceSearch.new);
 
     final destination = useState<PlaceCandidate?>(presetDestination);
@@ -61,14 +64,7 @@ class ScreenTravelHook extends HookConsumerWidget {
     final isSaving = useState(false);
 
     void showMessage(String message, {bool isError = false}) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: isError ? AppColors.error : null,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showAppSnackBar(context, message, isError: isError);
     }
 
     // Nominatim 정책상 타이핑마다가 아니라 검색을 제출했을 때만 호출한다.
@@ -88,7 +84,7 @@ class ScreenTravelHook extends HookConsumerWidget {
         if (results.isEmpty) showMessage(l10n.noSearchResults);
       } on SearchException catch (error) {
         debugPrint('City search failed: $error');
-        showMessage(l10n.searchFailed, isError: true);
+        showMessage(searchErrorMessage(l10n, error), isError: true);
       } finally {
         if (context.mounted) isSearching.value = false;
       }
@@ -157,155 +153,154 @@ class ScreenTravelHook extends HookConsumerWidget {
       [selectedDestination],
     );
 
-    final cardShadow = [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.1),
-        blurRadius: 20,
-        offset: const Offset(0, 4),
-      ),
-    ];
-
-    final searchField = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: cardShadow,
-      ),
-      child: CustomTextField(
-        controller: searchController,
-        hintText: l10n.whereTo,
-        prefixIcon: Icons.search_rounded,
-        textInputAction: TextInputAction.search,
-        onSubmitted: (_) => onSearchCity(),
-        suffixIcon: isSearching.value
-            ? const Padding(
-                padding: EdgeInsets.all(14),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            : IconButton(
-                onPressed: onSearchCity,
-                tooltip: l10n.whereTo,
-                icon: const Icon(Icons.arrow_forward_rounded),
-              ),
+    // 지도 상단 바와 같은 떠 있는 검색 바: [뒤로][검색 입력][검색 실행].
+    final searchBar = FloatingSurface(
+      height: AppSizes.floatingBarHeight,
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.maybePop(context),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const Icon(CupertinoIcons.chevron_back),
+          ),
+          Expanded(
+            child: CustomTextField(
+              controller: searchController,
+              hintText: l10n.whereTo,
+              isFilled: false,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => onSearchCity(),
+            ),
+          ),
+          if (isSearching.value)
+            const SizedBox.square(
+              dimension: AppSizes.touchTarget,
+              child: CupertinoActivityIndicator(),
+            )
+          else
+            IconButton(
+              onPressed: onSearchCity,
+              tooltip: l10n.whereTo,
+              icon: Icon(CupertinoIcons.search, color: colors.inkSub),
+            ),
+          const SizedBox(width: AppSpacing.xs),
+        ],
       ),
     );
 
-    final searchResultList = Container(
+    final searchResultList = ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _searchResultsMaxHeight),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: cardShadow,
-      ),
-      child: Material(
-        type: MaterialType.transparency,
+      child: FloatingSurface(
         child: ListView.separated(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           shrinkWrap: true,
           itemCount: searchResults.value.length,
-          separatorBuilder: (context, index) => const Divider(height: 1),
+          separatorBuilder: (context, index) =>
+              const InsetDivider(indent: AppSpacing.l),
           itemBuilder: (context, index) {
             final city = searchResults.value[index];
-            return ListTile(
-              leading: Icon(
-                Icons.location_on_outlined,
-                color: theme.primaryColor,
-              ),
-              title: Text(city.title),
-              subtitle: city.address.isEmpty
-                  ? null
-                  : Text(
-                      city.address,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            return Pressable(
               onTap: () => onSelectCity(city),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.l,
+                  vertical: AppSpacing.m,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      city.title,
+                      style: AppTextStyles.rowTitle.copyWith(color: colors.ink),
+                    ),
+                    if (city.address.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        city.address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: colors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             );
           },
         ),
       ),
     );
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      // 키보드가 올라오면 본문이 줄어들고, 입력 시트는 그 안에서 스크롤된다.
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
-          child: CircleAvatar(
-            backgroundColor: theme.cardColor,
-            child: BackButton(color: theme.iconTheme.color),
-          ),
-        ),
-      ),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: TripMap(
-              isKorea: isInKorea(mapLat, mapLng),
-              camera: camera,
-              searchedMarker: searchedMarker,
+    // 지도는 밝은 색이라 다크 모드에서도 상태 표시줄 글자를 어둡게 둔다.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        // 키보드가 올라오면 본문이 줄어들고, 입력 시트는 그 안에서 스크롤된다.
+        resizeToAvoidBottomInset: true,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: TripMap(
+                isKorea: isInKorea(mapLat, mapLng),
+                camera: camera,
+                searchedMarker: searchedMarker,
+              ),
             ),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: kToolbarHeight + _sectionGap),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _searchSidePadding,
+            SafeArea(
+              bottom: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: _sectionGap),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _searchSidePadding,
+                    ),
+                    child: searchBar,
                   ),
-                  child: searchField,
-                ),
-                const SizedBox(height: _sectionGap),
-                // 검색창 아래 남은 공간. 입력 시트는 이 안에서만 커지므로
-                // 키보드가 올라와도 뒤로 버튼·검색창을 덮지 않는다.
-                Expanded(
-                  child: Stack(
-                    children: [
-                      if (selectedDestination != null)
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: _FormSheet(
-                            shadow: cardShadow,
-                            child: TravelCreateForm(
-                              destination: selectedDestination,
-                              nameController: travelNameController,
-                              onNameChanged: onTravelNameChanged,
-                              dayCount: dayCount.value,
-                              onDayCountChanged: (count) =>
-                                  dayCount.value = count,
-                              startDate: startDate.value,
-                              onStartDateChanged: (date) =>
-                                  startDate.value = date,
-                              isSaving: isSaving.value,
-                              onSubmit: onCreateTravel,
+                  const SizedBox(height: _sectionGap),
+                  // 검색창 아래 남은 공간. 입력 시트는 이 안에서만 커지므로
+                  // 키보드가 올라와도 뒤로 버튼·검색창을 덮지 않는다.
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        if (selectedDestination != null)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: _FormSheet(
+                              child: TravelCreateForm(
+                                destination: selectedDestination,
+                                nameController: travelNameController,
+                                onNameChanged: onTravelNameChanged,
+                                dayCount: dayCount.value,
+                                onDayCountChanged: (count) =>
+                                    dayCount.value = count,
+                                startDate: startDate.value,
+                                onStartDateChanged: (date) =>
+                                    startDate.value = date,
+                                isSaving: isSaving.value,
+                                onSubmit: onCreateTravel,
+                              ),
                             ),
                           ),
-                        ),
-                      // 검색 결과는 입력 시트 위에 뜬다.
-                      if (searchResults.value.isNotEmpty)
-                        Positioned(
-                          top: 0,
-                          left: _searchSidePadding,
-                          right: _searchSidePadding,
-                          child: searchResultList,
-                        ),
-                    ],
+                        // 검색 결과는 입력 시트 위에 뜬다.
+                        if (searchResults.value.isNotEmpty)
+                          Positioned(
+                            top: 0,
+                            left: _searchSidePadding,
+                            right: _searchSidePadding,
+                            child: searchResultList,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -313,30 +308,29 @@ class ScreenTravelHook extends HookConsumerWidget {
 
 /// 지도 위 아래쪽 입력 시트. 내용이 남은 공간보다 길면 스크롤된다.
 class _FormSheet extends StatelessWidget {
-  const _FormSheet({required this.shadow, required this.child});
+  const _FormSheet({required this.child});
 
-  final List<BoxShadow> shadow;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.cardColor,
+        color: colors.bg,
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(_sheetRadius),
+          top: Radius.circular(AppRadius.sheet),
         ),
-        boxShadow: shadow,
+        boxShadow: AppShadows.panel,
       ),
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
-          _sheetPadding,
-          _sheetPadding,
-          _sheetPadding,
-          _sheetPadding + MediaQuery.paddingOf(context).bottom,
+          AppSpacing.screen,
+          AppSpacing.xxl,
+          AppSpacing.screen,
+          AppSpacing.m + MediaQuery.paddingOf(context).bottom,
         ),
         child: child,
       ),
@@ -375,30 +369,45 @@ class TravelCreateForm extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final isStartDateExpanded = useState(startDate != null);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(destination.title, style: theme.textTheme.titleLarge),
-        if (destination.address.isNotEmpty)
-          Text(destination.address, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 16),
-        TextField(
-          controller: nameController,
-          onChanged: onNameChanged,
-          textInputAction: TextInputAction.done,
-          style: theme.textTheme.bodyMedium,
-          decoration: InputDecoration(
-            labelText: l10n.tripNameLabel,
-            prefixIcon: Icon(Icons.edit_outlined, color: theme.hintColor),
+        ExcludeSemantics(
+          child: TicketCodeLabel(
+            '$kDepartureCityCode → ${cityCodeOf(destination.title)}',
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          destination.title,
+          style: AppTextStyles.cityTitle.copyWith(color: colors.ink),
+        ),
+        if (destination.address.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            destination.address,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.xl),
+        FieldLabel(
+          label: l10n.tripNameLabel,
+          child: TextField(
+            controller: nameController,
+            onChanged: onNameChanged,
+            textInputAction: TextInputAction.done,
+            style: AppTextStyles.body.copyWith(color: colors.ink),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.l),
         TripDaysStepper(dayCount: dayCount, onChanged: onDayCountChanged),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.s),
         if (isStartDateExpanded.value)
           StartDateField(
             date: startDate,
@@ -408,25 +417,17 @@ class TravelCreateForm extends HookWidget {
         else
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
+            child: TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
               onPressed: () => isStartDateExpanded.value = true,
-              icon: const Icon(Icons.event_rounded),
-              label: Text(l10n.setStartDate),
+              child: Text(l10n.setStartDate),
             ),
           ),
-        const SizedBox(height: 20),
-        SizedBox(
-          height: _createButtonHeight,
-          child: ElevatedButton(
-            onPressed: isSaving ? null : onSubmit,
-            child: isSaving
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n.createTrip),
-          ),
+        const SizedBox(height: AppSpacing.l),
+        PrimaryButton(
+          onPressed: onSubmit,
+          isLoading: isSaving,
+          label: l10n.createTrip,
         ),
       ],
     );
@@ -447,22 +448,23 @@ class TripDaysStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final canDecrease = dayCount > minTripDays;
     final canIncrease = dayCount < maxTripDays;
     final dayCountText = l10n.tripDayCount(dayCount);
 
     return Row(
       children: [
-        Icon(Icons.calendar_today_rounded, color: theme.hintColor),
-        const SizedBox(width: 12),
         Expanded(
-          child: Text(l10n.howManyDays, style: theme.textTheme.bodyMedium),
+          child: Text(
+            l10n.howManyDays,
+            style: AppTextStyles.body.copyWith(color: colors.ink),
+          ),
         ),
-        IconButton.outlined(
+        CircleIconButton(
           onPressed: canDecrease ? () => onChanged(dayCount - 1) : null,
           tooltip: l10n.decreaseDay,
-          icon: const Icon(Icons.remove_rounded),
+          icon: Icons.remove_rounded,
         ),
         Semantics(
           liveRegion: true,
@@ -473,14 +475,14 @@ class TripDaysStepper extends StatelessWidget {
             child: Text(
               dayCountText,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium,
+              style: AppTextStyles.headline.copyWith(color: colors.ink),
             ),
           ),
         ),
-        IconButton.outlined(
+        CircleIconButton(
           onPressed: canIncrease ? () => onChanged(dayCount + 1) : null,
           tooltip: l10n.increaseDay,
-          icon: const Icon(Icons.add_rounded),
+          icon: Icons.add_rounded,
         ),
       ],
     );

@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import 'package:pj_trip/constant/app_theme.dart';
 
 import 'package:pj_trip/domain/place_view.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
@@ -12,20 +15,23 @@ class PlaceStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     final (label, icon) = switch (status) {
-      PlaceStatus.offline => (l10n.statusOffline, Icons.cloud_off_outlined),
+      PlaceStatus.offline => (l10n.statusOffline, CupertinoIcons.wifi_slash),
       PlaceStatus.notFound => (
         l10n.statusNotFound,
-        Icons.location_off_outlined,
+        CupertinoIcons.location_slash,
       ),
       PlaceStatus.quotaExceeded => (
         l10n.statusQuotaExceeded,
-        Icons.hourglass_empty_rounded,
+        CupertinoIcons.hourglass,
       ),
       PlaceStatus.unlinked => (l10n.statusUnlinked, Icons.link_off_rounded),
-      PlaceStatus.failed => (l10n.statusFailed, Icons.error_outline_rounded),
+      PlaceStatus.failed => (
+        l10n.statusFailed,
+        CupertinoIcons.exclamationmark_circle,
+      ),
       PlaceStatus.loading || PlaceStatus.ready => (null, null),
     };
     if (label == null || icon == null) return const SizedBox.shrink();
@@ -33,21 +39,19 @@ class PlaceStatusChip extends StatelessWidget {
     return Semantics(
       label: label,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: theme.hintColor.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(6),
+          color: colors.bgDeep,
+          borderRadius: BorderRadius.circular(AppRadius.chip),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 12, color: theme.hintColor),
-            const SizedBox(width: 4),
+            Icon(icon, size: 12, color: colors.inkMuted),
+            const SizedBox(width: AppSpacing.xs),
             Text(
               label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.hintColor,
-              ),
+              style: AppTextStyles.micro.copyWith(color: colors.inkMuted),
             ),
           ],
         ),

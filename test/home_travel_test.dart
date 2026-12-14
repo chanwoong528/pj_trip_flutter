@@ -1,8 +1,6 @@
-import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:pj_trip/components/ui/home_carousel.dart';
 import 'package:pj_trip/components/ui/travel_card.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -222,7 +220,9 @@ void main() {
       );
 
       expect(find.text('부산광역시'), findsOneWidget);
-      expect(find.text('3일 · 장소 2곳'), findsOneWidget);
+      // 티켓 아래 DAYS / STOPS 칸.
+      expect(find.text('3일'), findsOneWidget);
+      expect(find.text('2곳'), findsOneWidget);
     });
 
     testWidgets('시작일이 있으면 날짜 범위를 보여 준다', (tester) async {
@@ -247,7 +247,7 @@ void main() {
         find.textContaining('2030년 3월 14일 – 2030년 3월 16일'),
         findsOneWidget,
       );
-      expect(find.textContaining('장소 2곳'), findsOneWidget);
+      expect(find.text('2곳'), findsOneWidget);
     });
 
     testWidgets('⋯ 메뉴에서 열기·수정·공유·삭제를 고를 수 있고, 카드는 버튼으로 읽힌다', (tester) async {
@@ -292,12 +292,47 @@ void main() {
       }
       expect(calls, ['open', 'edit', 'share', 'delete']);
     });
-  });
 
-  testWidgets('HomeCarousel (B4): 자동으로 넘어가지 않는다', (tester) async {
-    await tester.pumpWidget(_app(HomeCarousel(onTapCity: (_) {})));
+    testWidgets('공유 쪽으로 밀면 아래 조각이 절취선에서 꺾여 벌어지고, 삭제 쪽으로 밀면 그대로다', (
+      tester,
+    ) async {
+      // 아래 조각의 기울기(0이면 붙어 있음). 오른쪽 위를 축으로 돈다.
+      double stubTilt() {
+        final transform = tester.widget<Transform>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Transform && widget.alignment == Alignment.topRight,
+          ),
+        );
+        return transform.transform.entry(1, 0);
+      }
 
-    final carousel = tester.widget<CarouselSlider>(find.byType(CarouselSlider));
-    expect(carousel.options.autoPlay, isFalse);
+      await tester.pumpWidget(
+        _app(
+          TravelCard(
+            travel: _travel(travelName: '부산광역시'),
+            onTap: () {},
+            onEdit: () {},
+            onDelete: (_) {},
+            onShare: (_) {},
+          ),
+        ),
+      );
+      expect(stubTilt(), 0);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(TravelCard)),
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await gesture.moveBy(const Offset(80, 0));
+      await tester.pump();
+      // 반시계 회전이라 sin 성분이 음수다(왼쪽이 내려감).
+      expect(stubTilt(), lessThan(0));
+      await gesture.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      expect(stubTilt(), 0);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
   });
 }

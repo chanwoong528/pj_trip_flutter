@@ -1,0 +1,841 @@
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/day_pill_row.dart';
+import 'package:pj_trip/components/ui/list/list_places.dart';
+import 'package:pj_trip/components/ui/photo/photo_jump.dart';
+import 'package:pj_trip/components/ui/photo/photo_day.dart';
+import 'package:pj_trip/components/ui/photo/photo_day_footer.dart';
+import 'package:pj_trip/components/ui/photo/photo_thumbnails.dart';
+import 'package:pj_trip/constant/app_theme.dart';
+import 'package:pj_trip/db/app_database.dart';
+import 'package:pj_trip/db/model/model_photo.dart';
+import 'package:pj_trip/db/model/model_place.dart';
+import 'package:pj_trip/db/model/model_trip.dart';
+import 'package:pj_trip/db/photo_repository.dart';
+import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/domain/place_view.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_photo_review.dart';
+import 'package:pj_trip/screens/screen_photo_viewer.dart';
+import 'package:pj_trip/services/photo_platform.dart';
+import 'package:pj_trip/store/pods_photo.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:pj_trip/utils/serial_task_queue.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FakePlatform extends PhotoPlatform {
+  bool failsGallery = false;
+  final galleryPaths = <String>[];
+
+  @override
+  Future<void> compress(File input, File output) async {
+    await input.copy(output.path);
+  }
+
+  @override
+  Future<void> saveOriginal(File file) async {
+    if (failsGallery) throw StateError('denied');
+    galleryPaths.add(file.path);
+  }
+
+  @override
+  Future<List<XFile>> pick() async => [];
+}
+
+ModelPhoto _photo(String id) => ModelPhoto(
+  id: id,
+  tripId: 1,
+  filePath: 'photos/$id.jpg',
+  sortOrder: 0,
+  createdAt: '',
+);
+
+ModelPhotoDraft _draft(
+  String id, {
+  PhotoGalleryState galleryState = PhotoGalleryState.saved,
+}) => ModelPhotoDraft(
+  id: id,
+  tripId: 1,
+  source: PhotoSource.camera,
+  filePath: 'photos/pending/$id.jpg',
+  selection: PhotoDraftSelection.selected,
+  galleryState: galleryState,
+  sortOrder: 0,
+  createdAt: '',
+);
+
+/// DB 없이 메모리로 동작하는 저장소(위젯 테스트는 실제 DB 비동기를 기다리지 못한다).
+class _MemoryPhotoRepository extends PhotoRepository {
+  _MemoryPhotoRepository(super.database);
+
+  final photoList = <ModelPhoto>[];
+  final draftList = <ModelPhotoDraft>[];
+  final confirmed = <String>[];
+  final removedDrafts = <String>[];
+
+  @override
+  Future<List<ModelPhoto>> photos(int tripId) async => [...photoList];
+
+  @override
+  Future<List<ModelPhotoDraft>> drafts(int tripId) async => draftList
+      .where((draft) => draft.selection != PhotoDraftSelection.settled)
+      .toList();
+
+  @override
+  Future<List<ModelPhotoDraft>> unsaved(int tripId) async =>
+      draftList.where((draft) => draft.galleryState.isUnsaved).toList();
+
+  @override
+  Future<void> setDraftSelected(String draftId, {required bool isSelected}) {
+    final index = draftList.indexWhere((draft) => draft.id == draftId);
+    final draft = draftList[index];
+    draftList[index] = ModelPhotoDraft.fromMap({
+      ...draft.toMap(),
+      'is_selected': isSelected ? 1 : 0,
+    });
+    return Future.value();
+  }
+
+  @override
+  Future<void> confirm(ModelPhotoDraft draft) async {
+    confirmed.add(draft.id);
+  }
+
+  @override
+  Future<void> markSettled(String draftId) async {}
+
+  @override
+  Future<void> discard(ModelPhotoDraft draft) async {
+    if (draft.galleryState.isUnsaved) throw StateError('unsaved');
+    _removeDraft(draft.id);
+  }
+
+  @override
+  Future<void> deleteUnsavedOriginal(ModelPhotoDraft draft) async =>
+      _removeDraft(draft.id);
+
+  void _removeDraft(String draftId) {
+    removedDrafts.add(draftId);
+    draftList.removeWhere((draft) => draft.id == draftId);
+  }
+}
+
+/// DB에 없는 일차 ID(외래 키 위반을 일으킨다).
+const _missingTripId = 99;
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+  late Directory dir;
+  late Database db;
+  late _FakePlatform platform;
+  late PhotoRepository repo;
+  late TravelRepository travel;
+  late File input;
+  const place = ModelPlace(
+    id: 1,
+    tripId: 1,
+    placeOrder: 0,
+    provider: PlaceProvider.unlinked,
+  );
+  const day = PhotoDay(
+    trip: ModelTrip(
+      id: 1,
+      travelId: 1,
+      tripName: '',
+      tripOrder: 1,
+      places: [place],
+    ),
+  );
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('trip_photo_test');
+    db = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: AppDatabase.openOptions,
+    );
+    platform = _FakePlatform();
+    repo = PhotoRepository(db, directory: () async => dir, platform: platform);
+    travel = TravelRepository(db, photos: repo);
+    input = await File('${dir.path}/input.jpg').writeAsBytes([1, 2, 3]);
+    await db.insert('travel', {'id': 1});
+    for (final id in [1, 2]) {
+      await db.insert('trip', {'id': id, 'travelId': 1, 'tripOrder': id});
+      await db.insert('place', {
+        'id': id,
+        'tripId': id,
+        'placeOrder': 0,
+        'provider': 'unlinked',
+      });
+    }
+  });
+  tearDown(() async {
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+
+  Future<ModelPhotoDraft> add() async {
+    final draft = await repo.stage(1, input.path, source: PhotoSource.picker);
+    await repo.confirm(draft);
+    return draft;
+  }
+
+  Future<File> cameraShot() async =>
+      File('${dir.path}/shot.jpg').writeAsBytes([4, 5, 6]);
+
+  test('v3 data survives schema upgrade', () async {
+    final path = '${dir.path}/v3.db';
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE trip(id INTEGER PRIMARY KEY, tripName TEXT)',
+          );
+          await db.execute(
+            'CREATE TABLE place(id INTEGER PRIMARY KEY, tripId INTEGER)',
+          );
+          await db.insert('trip', {'id': 1, 'tripName': 'first'});
+        },
+      ),
+    );
+    await legacy.close();
+    final migrated = await AppDatabase.openWith(databaseFactoryFfi, path);
+    try {
+      expect((await migrated.query('trip')).single['tripName'], 'first');
+      expect(await migrated.query('photo'), isEmpty);
+      expect(await migrated.query('photo_draft'), isEmpty);
+    } finally {
+      await migrated.close();
+    }
+  });
+
+  test('photos belong to the day only and survive place changes', () async {
+    final first = await add();
+    final second = await add();
+    final pending = await repo.stage(1, input.path, source: PhotoSource.picker);
+    expect((await repo.photos(1)).map((photo) => photo.id), [
+      first.id,
+      second.id,
+    ]);
+    // 새 사진·초안은 장소를 저장하지 않는다.
+    for (final table in ['photo', 'photo_draft']) {
+      final rows = await db.query(table, columns: ['place_id']);
+      expect(rows.map((row) => row['place_id']), everyElement(isNull));
+    }
+
+    await travel.movePlace(1, 2);
+    expect(await repo.photos(1), hasLength(2));
+    expect((await repo.drafts(1)).single.id, pending.id);
+    await travel.deletePlace(1);
+    expect(await repo.photos(1), hasLength(2));
+
+    await travel.deleteTrip(1);
+    expect(await repo.photos(1), isEmpty);
+    expect(await repo.drafts(1), isEmpty);
+    expect(await (await repo.file('photos/${first.id}.jpg')).exists(), isFalse);
+    expect(await (await repo.file(pending.filePath)).exists(), isFalse);
+    await travel.deleteTravel(1);
+    expect(await repo.usage(), (count: 0, bytes: 0));
+  });
+
+  test('day photos include legacy photos that still have a place', () async {
+    final fresh = await add();
+    await db.insert('photo', {
+      'id': 'legacy',
+      'trip_id': 1,
+      'place_id': 1,
+      'file_path': 'photos/legacy.jpg',
+      'sort_order': 0,
+      'created_at': '',
+    });
+    expect((await repo.photos(1)).map((photo) => photo.id), [
+      'legacy',
+      fresh.id,
+    ]);
+  });
+
+  group('A1 discard keeps originals missing from the gallery', () {
+    test('discard refuses an unsaved original', () async {
+      platform.failsGallery = true;
+      final draft = await repo.stage(
+        1,
+        (await cameraShot()).path,
+        source: PhotoSource.camera,
+      );
+      final unsaved = (await repo.unsaved(1)).single;
+      expect(unsaved.galleryState, PhotoGalleryState.failed);
+      await expectLater(repo.discard(unsaved), throwsStateError);
+      expect(await (await repo.file(draft.filePath)).exists(), isTrue);
+
+      await repo.deleteUnsavedOriginal(unsaved);
+      expect(await repo.unsaved(1), isEmpty);
+      expect(await (await repo.file(draft.filePath)).exists(), isFalse);
+    });
+
+    testWidgets(
+      'banner discards saved drafts and asks before deleting unsaved ones',
+      (tester) async {
+        final memory = _MemoryPhotoRepository(db)
+          ..draftList.addAll([
+            _draft('saved'),
+            _draft('failed', galleryState: PhotoGalleryState.failed),
+          ]);
+        await tester.pumpWidget(_app(memory, const PhotoDayFooter(day: day)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(memory.removedDrafts, ['saved']);
+        expect(find.textContaining('permanently deleted'), findsOneWidget);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(memory.draftList.map((draft) => draft.id), ['failed']);
+
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(memory.draftList, isEmpty);
+      },
+    );
+  });
+
+  test('A2 counts unsaved originals for day and travel deletion', () async {
+    platform.failsGallery = true;
+    await repo.stage(1, (await cameraShot()).path, source: PhotoSource.camera);
+    await repo.stage(2, (await cameraShot()).path, source: PhotoSource.camera);
+    platform.failsGallery = false;
+    await repo.stage(1, (await cameraShot()).path, source: PhotoSource.camera);
+    await add();
+
+    expect(await repo.countUnsavedOfTrip(1), 1);
+    expect(await repo.countUnsavedOfTrip(2), 1);
+    expect(await repo.countUnsavedOfTravel(1), 2);
+  });
+
+  group('A3·A9 compression plan', () {
+    test('sample size keeps the long edge at or above the target', () {
+      expect(PhotoCompressionPlan.sampleSizeFor(1000), 1);
+      expect(PhotoCompressionPlan.sampleSizeFor(3199), 1);
+      expect(PhotoCompressionPlan.sampleSizeFor(3200), 2);
+      expect(PhotoCompressionPlan.sampleSizeFor(12000), 4);
+    });
+
+    test('known size targets a 1600 long edge without upscaling', () {
+      final large = PhotoCompressionPlan.forSize(4000, 3000);
+      expect(large.minWidth, 1200);
+      expect(large.minHeight, 1200);
+      expect(large.inSampleSize, 2);
+
+      final small = PhotoCompressionPlan.forSize(800, 600);
+      expect(small.minWidth, 600);
+      expect(small.inSampleSize, 1);
+    });
+
+    test('unknown size falls back to min width and height', () {
+      expect(PhotoCompressionPlan.fallback.minWidth, photoMaxEdge);
+      expect(PhotoCompressionPlan.fallback.minHeight, photoMaxEdge);
+      expect(PhotoCompressionPlan.fallback.inSampleSize, 1);
+    });
+  });
+
+  group('A5 camera shots are never lost', () {
+    test('a staged camera shot is saved to the gallery', () async {
+      await repo.stage(
+        1,
+        (await cameraShot()).path,
+        source: PhotoSource.camera,
+      );
+      expect(platform.galleryPaths, hasLength(1));
+      expect(
+        (await repo.drafts(1)).single.galleryState,
+        PhotoGalleryState.saved,
+      );
+    });
+
+    test(
+      'a failed stage still saves the camera cache to the gallery',
+      () async {
+        final shot = await cameraShot();
+        // 없는 일차라 외래 키가 초안 기록을 거부한다.
+        await expectLater(
+          repo.stage(_missingTripId, shot.path, source: PhotoSource.camera),
+          throwsA(isA<DatabaseException>()),
+        );
+        expect(platform.galleryPaths, [shot.path]);
+        expect(await repo.drafts(_missingTripId), isEmpty);
+      },
+    );
+  });
+
+  group('A6 picker bookkeeping', () {
+    test('a stale picker row does not block importing', () async {
+      await db.insert('photo_picker', {'id': 1, 'trip_id': 2, 'review': 0});
+      final result = await repo.pick(1);
+      expect(result, (succeeded: 0, total: 0));
+      expect(await db.query('photo_picker'), isEmpty);
+    });
+
+    test('recover always clears the picker row', () async {
+      await db.insert('photo_picker', {'id': 1, 'trip_id': 1, 'review': 0});
+      await repo.recover();
+      expect(await db.query('photo_picker'), isEmpty);
+    });
+  });
+
+  test('A7 a failed camera task does not block later tasks', () async {
+    final queue = SerialTaskQueue(logLabel: 'test');
+    final ran = <String>[];
+    queue.add(() async => throw StateError('dispose failed'));
+    queue.add(() async => ran.add('open'));
+    await queue.idle;
+    expect(ran, ['open']);
+  });
+
+  testWidgets('review starts selected and commits only checked photos', (
+    tester,
+  ) async {
+    final memory = _MemoryPhotoRepository(db)
+      ..draftList.addAll([_draft('first'), _draft('second')]);
+    await tester.pumpWidget(_app(memory, const ScreenPhotoReview(day: day)));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    await tester.tap(find.byIcon(Icons.check).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add 1 to day 1'));
+    await tester.pumpAndSettle();
+    expect(memory.confirmed, ['first']);
+  });
+
+  testWidgets('empty day strip has no thumbnails or horizontal list', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        _MemoryPhotoRepository(db),
+        const DayPhotoStrip(day: day, photos: []),
+      ),
+    );
+    expect(find.byType(ListView), findsNothing);
+    expect(find.byType(Image), findsNothing);
+  });
+
+  group('B10·B11 day photo strip in the day panel', () {
+    Widget dayPanel(_MemoryPhotoRepository memory, {required bool hasPlace}) {
+      return DefaultTabController(
+        length: 1,
+        child: TabBarView(
+          children: [
+            ListPlaces(
+              footer: const PhotoDayFooter(day: day),
+              places: hasPlace
+                  ? const [PlaceView(place: place, order: 1)]
+                  : const [],
+              onTapPlace: (_) => fail('The place row must not open'),
+              onReorder: (_, _) {},
+              onSearchPlace: () {},
+              onManualPin: () {},
+            ),
+          ],
+        ),
+      );
+    }
+
+    for (final hasPlace in [false, true]) {
+      testWidgets(
+        'tapping a day thumbnail opens the viewer (place: $hasPlace)',
+        (tester) async {
+          final memory = _MemoryPhotoRepository(db)
+            ..photoList.addAll([_photo('a'), _photo('b')]);
+          await tester.pumpWidget(
+            _app(memory, dayPanel(memory, hasPlace: hasPlace)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.bySemanticsLabel('Day 1 photo 2 of 2'));
+          await tester.pumpAndSettle();
+          expect(find.byType(ScreenPhotoViewer), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('place rows show no photo thumbnails', (tester) async {
+      final memory = _MemoryPhotoRepository(db)..photoList.add(_photo('a'));
+      await tester.pumpWidget(_app(memory, dayPanel(memory, hasPlace: true)));
+      await tester.pumpAndSettle();
+      // 사진은 일차 사진 줄에만 한 번 보인다.
+      final thumbnail = find.bySemanticsLabel('Day 1 photo 1 of 1');
+      expect(thumbnail, findsOneWidget);
+      expect(
+        find.ancestor(of: thumbnail, matching: find.byType(PhotoDayFooter)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('strip has a label, screen margin and 72pt rounded tiles', (
+      tester,
+    ) async {
+      final memory = _MemoryPhotoRepository(db)
+        ..photoList.addAll([_photo('a'), _photo('b')]);
+      await tester.pumpWidget(_app(memory, dayPanel(memory, hasPlace: false)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PHOTOS · 2'), findsOneWidget);
+      final firstTile = find.bySemanticsLabel('Day 1 photo 1 of 2');
+      expect(tester.getTopLeft(firstTile).dx, AppSpacing.screen);
+      expect(
+        tester.getSize(firstTile),
+        const Size.square(dayPhotoThumbnailSize),
+      );
+      final clip = tester.widget<ClipRRect>(
+        find.descendant(of: firstTile, matching: find.byType(ClipRRect)).first,
+      );
+      expect(clip.borderRadius, BorderRadius.circular(AppRadius.chip));
+    });
+  });
+
+  group('UI v4 day panel', () {
+    const smallScreen = Size(375, 667);
+    const largeTextScale = 1.5;
+    const expandedPanelFraction = 0.60;
+    const emptyTrip = ModelTrip(id: 1, travelId: 1, tripName: '', tripOrder: 1);
+    const emptyDay = PhotoDay(trip: emptyTrip);
+
+    void useScreen(WidgetTester tester, Size size) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    List<PlaceView> manyPlaceViews(int count) => [
+      for (var order = 1; order <= count; order++)
+        PlaceView(
+          place: ModelPlace(
+            id: order,
+            tripId: 1,
+            placeOrder: order - 1,
+            provider: PlaceProvider.unlinked,
+            userLabel: 'Stop $order',
+          ),
+          order: order,
+        ),
+    ];
+
+    /// 지도 화면의 펼친 패널과 같은 구성: 머리, 일차 칩 줄, "사진 N ›", 경계선, 목록.
+    Widget expandedPanel({
+      required PhotoDay day,
+      required List<PlaceView> places,
+      required int photoCount,
+      required ScrollController controller,
+      VoidCallback? onSearchPlace,
+      VoidCallback? onManualPin,
+    }) {
+      return Builder(
+        builder: (context) {
+          final screenHeight = MediaQuery.sizeOf(context).height;
+          return Column(
+            children: [
+              const Expanded(child: SizedBox.expand()),
+              SizedBox(
+                height: screenHeight * expandedPanelFraction,
+                child: Column(
+                  children: [
+                    const SizedBox(height: AppSpacing.l),
+                    Row(
+                      children: [
+                        const SizedBox(width: AppSpacing.screen),
+                        Expanded(
+                          child: Text(
+                            'London',
+                            style: AppTextStyles.panelTitle,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {},
+                          icon: const Icon(Icons.expand_more),
+                        ),
+                      ],
+                    ),
+                    DayPillRow(
+                      trips: [day.trip],
+                      selectedIndex: 0,
+                      tripLabelOf: (trip) => 'Day ${trip.tripOrder}',
+                      tripChipLabelOf: (trip) => 'DAY 0${trip.tripOrder}',
+                      onSelected: (_) {},
+                      onReselected: () {},
+                      onAddDay: () {},
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: PhotoJumpButton(
+                        photoCount: photoCount,
+                        onPressed: () => scrollToListEnd(controller),
+                      ),
+                    ),
+                    const Divider(height: 1, thickness: 1),
+                    Expanded(
+                      child: ListPlaces(
+                        footer: PhotoDayFooter(day: day),
+                        places: places,
+                        scrollController: controller,
+                        onTapPlace: (_) {},
+                        onReorder: (_, _) {},
+                        onSearchPlace: onSearchPlace ?? () {},
+                        onManualPin: onManualPin ?? () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    Widget withTextScale(double scale, Widget child) {
+      return Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child,
+        ),
+      );
+    }
+
+    Finder placeListScrollable() => find
+        .descendant(
+          of: find.byType(ListPlaces),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    testWidgets(
+      'criterion 3: one tap on "Photos N ›" shows the photo section on a 20-place day',
+      (tester) async {
+        useScreen(tester, smallScreen);
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        final memory = _MemoryPhotoRepository(db)
+          ..photoList.addAll([for (var i = 0; i < 6; i++) _photo('p$i')]);
+        await tester.pumpWidget(
+          _app(
+            memory,
+            expandedPanel(
+              day: day,
+              places: manyPlaceViews(20),
+              photoCount: 6,
+              controller: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('PHOTOS · 6').hitTestable(), findsNothing);
+
+        await tester.tap(find.text('Photos 6 ›'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('PHOTOS · 6').hitTestable(), findsOneWidget);
+        expect(find.text('Add photos').hitTestable(), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Day 1 photo 1 of 6').hitTestable(),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'criterion 2: empty day with 6 photos and a draft at 1.5x text on a 667pt screen',
+      (tester) async {
+        useScreen(tester, smallScreen);
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        var searchCount = 0;
+        var manualPinCount = 0;
+        final memory = _MemoryPhotoRepository(db)
+          ..photoList.addAll([for (var i = 0; i < 6; i++) _photo('p$i')])
+          ..draftList.add(_draft('pending'));
+        await tester.pumpWidget(
+          _app(
+            memory,
+            withTextScale(
+              largeTextScale,
+              expandedPanel(
+                day: emptyDay,
+                places: const [],
+                photoCount: 6,
+                controller: controller,
+                onSearchPlace: () => searchCount++,
+                onManualPin: () => manualPinCount++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+
+        for (final label in [
+          'Search places',
+          'Drop a pin on the map',
+          'Add photos',
+          'Continue choosing',
+          'Discard',
+        ]) {
+          final target = find.text(label);
+          await tester.scrollUntilVisible(
+            target,
+            40,
+            scrollable: placeListScrollable(),
+          );
+          await tester.pumpAndSettle();
+          expect(target.hitTestable(), findsOneWidget, reason: label);
+        }
+        expect(find.text('1 photo(s) not chosen yet'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Search places'),
+          -40,
+          scrollable: placeListScrollable(),
+        );
+        await tester.tap(find.text('Search places'));
+        await tester.scrollUntilVisible(
+          find.text('Drop a pin on the map'),
+          40,
+          scrollable: placeListScrollable(),
+        );
+        await tester.tap(find.text('Drop a pin on the map'));
+        expect(searchCount, 1);
+        expect(manualPinCount, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('empty photo section shows only the header and Add photos', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(_MemoryPhotoRepository(db), const PhotoDayFooter(day: emptyDay)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('PHOTOS'), findsOneWidget);
+      expect(find.text('Add photos'), findsOneWidget);
+      expect(find.byType(ListView), findsNothing, reason: 'no empty strip');
+    });
+
+    testWidgets('recovery state has a sentence and labelled buttons, no ✕', (
+      tester,
+    ) async {
+      final memory = _MemoryPhotoRepository(db)
+        ..draftList.addAll([
+          _draft('a'),
+          _draft('b', galleryState: PhotoGalleryState.failed),
+        ]);
+      await tester.pumpWidget(_app(memory, const PhotoDayFooter(day: day)));
+      await tester.pumpAndSettle();
+      expect(find.text('2 photo(s) not chosen yet'), findsOneWidget);
+      expect(find.text('1 photo(s) not saved to your library'), findsOneWidget);
+      expect(find.text('Continue choosing'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Discard'), findsOneWidget);
+      expect(find.byType(IconButton), findsNothing);
+    });
+
+    testWidgets('discarding an unsaved original asks with the shared dialog', (
+      tester,
+    ) async {
+      final memory = _MemoryPhotoRepository(db)
+        ..draftList.add(_draft('lost', galleryState: PhotoGalleryState.failed));
+      await tester.pumpWidget(_app(memory, const PhotoDayFooter(day: day)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DialogButtonRow), findsOneWidget);
+    });
+
+    testWidgets('review dims unselected photos', (tester) async {
+      final memory = _MemoryPhotoRepository(db)
+        ..draftList.addAll([_draft('first'), _draft('second')]);
+      await tester.pumpWidget(_app(memory, const ScreenPhotoReview(day: day)));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActionChip), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.check).last);
+      await tester.pumpAndSettle();
+      final opacities = tester
+          .widgetList<Opacity>(find.byType(Opacity))
+          .map((widget) => widget.opacity)
+          .toList();
+      expect(opacities, contains(0.45));
+    });
+
+    testWidgets('review has no place button even when the day has places', (
+      tester,
+    ) async {
+      expect(day.trip.places, isNotEmpty);
+      final memory = _MemoryPhotoRepository(db)..draftList.add(_draft('only'));
+      await tester.pumpWidget(_app(memory, const ScreenPhotoReview(day: day)));
+      await tester.pumpAndSettle();
+      expect(find.text('Link place'), findsNothing);
+      expect(find.byIcon(CupertinoIcons.placemark), findsNothing);
+    });
+
+    testWidgets('viewer: day · index title, remove button, no place row', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          _MemoryPhotoRepository(db),
+          ScreenPhotoViewer(
+            day: day,
+            photos: [_photo('a'), _photo('b')],
+            initialIndex: 0,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Day 1 · 1/2'), findsOneWidget);
+      expect(find.byTooltip('Share photo'), findsOneWidget);
+      expect(find.byTooltip('More'), findsNothing);
+      expect(find.text('No place'), findsNothing);
+      expect(find.text('Place 1'), findsNothing);
+      expect(find.byIcon(CupertinoIcons.placemark_fill), findsNothing);
+
+      await tester.tap(find.byTooltip('Remove from day'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DialogButtonRow), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(PageView), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Day 1 · 2/2'), findsOneWidget);
+      expect(find.text('Place 1'), findsNothing);
+    });
+  });
+}
+
+Widget _app(PhotoRepository repository, Widget home) {
+  return ProviderScope(
+    overrides: [
+      photoRepositoryProvider.overrideWithValue(repository),
+      photoDirectoryProvider.overrideWith(
+        (ref) => Future.value(Directory.systemTemp),
+      ),
+    ],
+    child: MaterialApp(
+      theme: AppTheme.lightTheme,
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: home),
+    ),
+  );
+}

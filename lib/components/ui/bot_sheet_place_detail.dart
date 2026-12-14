@@ -1,14 +1,21 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/google_attribution.dart';
+import 'package:pj_trip/components/ui/place_category_badge.dart';
 import 'package:pj_trip/components/ui/place_status_chip.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/domain/place_view.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/utils/trip_label.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 
 const int _memoMaxLines = 3;
@@ -37,6 +44,9 @@ class PlaceDetailEdit {
 
 const double _dismissDragVelocity = 300;
 
+/// 내용이 길어 스크롤될 때, 맨 위에서 이만큼 더 끌어내리면 닫기로 본다.
+const double _pullDownDismissDistance = 60;
+
 enum _DetailMenuAction { delete }
 
 /// 저장된 장소의 이름·메모·방문 시간·일차를 고치고, 길찾기·지도 보기·삭제·다시 연결을 하는 시트.
@@ -47,6 +57,7 @@ enum _DetailMenuAction { delete }
 ///   실패하면 입력과 고른 일차를 그대로 두고 오류를 알린다.
 /// - 바뀐 것이 있는데 닫으려 하면(뒤로, 바깥 탭, 아래로 밀기) '계속 편집 / 변경 버리기'를 묻는다.
 ///   밀어서 닫기도 묻게 하려면 이 시트를 `enableDrag: false`로 열어야 한다(시트가 직접 처리한다).
+/// - 분류는 고르는 즉시 [onSaveCategory]로 저장한다('저장' 버튼과 따로).
 /// - 삭제는 ⋯ 메뉴에서만, 확인을 받은 뒤 한다.
 /// - 저장·삭제 중에는 닫기·편집·다른 동작을 모두 잠그고, 끝난 뒤에만 닫는다
 ///   (이미 시작한 쓰기를 '변경 버리기'로 되돌릴 수는 없기 때문이다).
@@ -58,6 +69,7 @@ class BotSheetPlaceDetail extends HookWidget {
     required this.tripLabelOf,
     required this.onSubmit,
     required this.onDelete,
+    required this.onSaveCategory,
     this.onDirections,
     this.onOpenInMap,
     this.onRelink,
@@ -73,6 +85,9 @@ class BotSheetPlaceDetail extends HookWidget {
   /// 장소를 지운다. 실패하면 예외를 던진다.
   final Future<void> Function() onDelete;
 
+  /// 사용자가 고른 분류를 바로 저장한다. null이면 자동으로 되돌린다. 실패하면 예외를 던진다.
+  final Future<void> Function(PlaceCategory? userCategory) onSaveCategory;
+
   /// 링크를 만들 수 없으면(연결 안 된 장소) null.
   final VoidCallback? onDirections;
   final VoidCallback? onOpenInMap;
@@ -83,17 +98,22 @@ class BotSheetPlaceDetail extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final place = view.place;
     final originalLabel = place.userLabel ?? '';
     final labelController = useTextEditingController(text: originalLabel);
     final memoController = useTextEditingController(text: place.memo);
     final visitTime = useState<String?>(place.visitTime);
     final selectedTripId = useState(place.tripId);
+    // 분류는 고르는 즉시 저장하므로, 저장에 성공한 값을 여기 둔다.
+    final userCategory = useState<PlaceCategory?>(place.userCategory);
     final isBusy = useState(false);
     final hasFailed = useState(false);
     useListenable(labelController);
     useListenable(memoController);
+    // 맨 위에서 끌어내린 거리. 한 번의 끌기에 닫기 요청을 한 번만 보낸다.
+    final pullDownDistance = useRef(0.0);
+    final hasRequestedPullDismiss = useRef(false);
 
     final isDirty =
         labelController.text.trim() != originalLabel ||
@@ -104,12 +124,7 @@ class BotSheetPlaceDetail extends HookWidget {
 
     void showError() {
       hasFailed.value = true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.errorOccurred),
-          backgroundColor: theme.colorScheme.error,
-        ),
-      );
+      showAppSnackBar(context, l10n.errorOccurred, isError: true);
     }
 
     /// 바뀐 것이 없거나 사용자가 버리기로 하면 true.
@@ -126,6 +141,31 @@ class BotSheetPlaceDetail extends HookWidget {
       );
       if (pickedTime == null) return;
       visitTime.value = _formatTime(pickedTime);
+    }
+
+    Future<void> onPickCategory() async {
+      if (isBusy.value) return;
+      final choice = await showPlaceCategoryPicker(
+        context,
+        selected: userCategory.value,
+      );
+      if (choice == null || !context.mounted) return;
+      if (choice.category == userCategory.value) return;
+
+      isBusy.value = true;
+      hasFailed.value = false;
+      try {
+        await onSaveCategory(choice.category);
+      } catch (error) {
+        logErrorSafely('Failed to save place category', error);
+        if (!context.mounted) return;
+        isBusy.value = false;
+        showError();
+        return;
+      }
+      if (!context.mounted) return;
+      userCategory.value = choice.category;
+      isBusy.value = false;
     }
 
     Future<void> onSavePressed() async {
@@ -193,6 +233,35 @@ class BotSheetPlaceDetail extends HookWidget {
       Navigator.pop(context);
     }
 
+    // 내용이 길면 안쪽 스크롤이 세로 끌기를 가져가므로, 맨 위에서 더 끌어내리면 닫기로 처리한다.
+    // Android(끝에서 멈춤)는 overscroll, iOS(튕김)는 음수 위치로 알 수 있다.
+    bool onScrollNotification(ScrollNotification notification) {
+      if (notification is ScrollStartNotification) {
+        pullDownDistance.value = 0;
+        hasRequestedPullDismiss.value = false;
+        return false;
+      }
+      final pulledDistance = switch (notification) {
+        OverscrollNotification(:final overscroll, :final dragDetails)
+            when dragDetails != null && overscroll < 0 =>
+          pullDownDistance.value - overscroll,
+        ScrollUpdateNotification(:final metrics, :final dragDetails)
+            when dragDetails != null && metrics.pixels < 0 =>
+          -metrics.pixels,
+        _ => null,
+      };
+      if (pulledDistance == null) return false;
+      pullDownDistance.value = pulledDistance;
+      final shouldDismiss =
+          pulledDistance > _pullDownDismissDistance &&
+          !hasRequestedPullDismiss.value;
+      if (shouldDismiss) {
+        hasRequestedPullDismiss.value = true;
+        Navigator.maybePop(context);
+      }
+      return false;
+    }
+
     void onDragEnd(DragEndDetails details) {
       final isDismissGesture =
           (details.primaryVelocity ?? 0) > _dismissDragVelocity;
@@ -201,17 +270,17 @@ class BotSheetPlaceDetail extends HookWidget {
 
     final primaryAction = (() {
       if (onDirections != null) {
-        return ElevatedButton.icon(
+        return PrimaryButton(
           onPressed: onDirections,
-          icon: const Icon(Icons.directions),
-          label: Text(l10n.directions),
+          icon: CupertinoIcons.arrow_turn_up_right,
+          label: l10n.directions,
         );
       }
       if (onRelink != null) {
-        return ElevatedButton.icon(
+        return PrimaryButton(
           onPressed: isBusy.value ? null : onRelinkPressed,
-          icon: const Icon(Icons.manage_search_rounded),
-          label: Text(l10n.relinkPlace),
+          icon: CupertinoIcons.search,
+          label: l10n.relinkPlace,
         );
       }
       return null;
@@ -225,129 +294,189 @@ class BotSheetPlaceDetail extends HookWidget {
       child: GestureDetector(
         onVerticalDragEnd: onDragEnd,
         child: BotSheetFrame(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _PlaceHeader(view: view)),
-                    PopupMenuButton<_DetailMenuAction>(
-                      tooltip: l10n.more,
-                      enabled: !isBusy.value,
-                      onSelected: (action) => switch (action) {
-                        _DetailMenuAction.delete => onDeletePressed(),
-                      },
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: _DetailMenuAction.delete,
-                          child: Text(
-                            l10n.delete,
-                            style: TextStyle(color: theme.colorScheme.error),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: onScrollNotification,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.l,
+                AppSpacing.screen,
+                AppSpacing.screen,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _PlaceHeader(
+                          view: view,
+                          dayOrder: trips
+                              .where((trip) => trip.id == view.place.tripId)
+                              .firstOrNull
+                              ?.tripOrder,
+                        ),
+                      ),
+                      PopupMenuButton<_DetailMenuAction>(
+                        tooltip: l10n.more,
+                        enabled: !isBusy.value,
+                        icon: Icon(
+                          CupertinoIcons.ellipsis,
+                          color: colors.inkMuted,
+                        ),
+                        onSelected: (action) => switch (action) {
+                          _DetailMenuAction.delete => onDeletePressed(),
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: _DetailMenuAction.delete,
+                            child: Text(
+                              l10n.delete,
+                              style: TextStyle(color: colors.danger),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  ?primaryAction,
+                  if (onOpenInMap != null)
+                    Center(
+                      child: TextButton(
+                        onPressed: onOpenInMap,
+                        child: Text(_openInMapLabel(place.provider, l10n)),
+                      ),
+                    ),
+                  if (onDirections != null && onRelink != null)
+                    Center(
+                      child: TextButton(
+                        onPressed: isBusy.value ? null : onRelinkPressed,
+                        child: Text(l10n.relinkPlace),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.l),
+                  FieldLabel(
+                    label: l10n.myLabel,
+                    child: TextField(
+                      controller: labelController,
+                      enabled: isEditable,
+                      maxLength: _labelMaxLength,
+                      style: AppTextStyles.body.copyWith(color: colors.ink),
+                      decoration: InputDecoration(
+                        // 실시간 상호는 placeholder로만 보여 준다.
+                        hintText: view.liveTitle ?? l10n.placeLabel(view.order),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.l),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: FieldLabel(
+                          label: l10n.visitTime,
+                          child: _VisitTimeField(
+                            visitTime: visitTime.value,
+                            isEnabled: isEditable,
+                            onPick: onPickTime,
+                            onClear: () => visitTime.value = null,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ?primaryAction,
-                if (onOpenInMap != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: onOpenInMap,
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: Text(_openInMapLabel(place.provider, l10n)),
-                    ),
-                  ),
-                if (onDirections != null && onRelink != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: isBusy.value ? null : onRelinkPressed,
-                      icon: const Icon(Icons.manage_search_rounded, size: 18),
-                      label: Text(l10n.relinkPlace),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: labelController,
-                  enabled: isEditable,
-                  maxLength: _labelMaxLength,
-                  decoration: InputDecoration(
-                    labelText: l10n.myLabel,
-                    // 실시간 상호는 placeholder로만 보여 준다.
-                    hintText: view.liveTitle ?? l10n.placeLabel(view.order),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _VisitTimeField(
-                        visitTime: visitTime.value,
-                        isEnabled: isEditable,
-                        onPick: onPickTime,
-                        onClear: () => visitTime.value = null,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selectedTripId.value,
-                        decoration: InputDecoration(labelText: l10n.moveToDay),
-                        isExpanded: true,
-                        items: [
-                          for (final trip in trips)
-                            DropdownMenuItem(
-                              value: trip.id,
-                              child: Text(
-                                tripLabelOf(trip),
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                      const SizedBox(width: AppSpacing.m),
+                      Expanded(
+                        child: FieldLabel(
+                          label: l10n.moveToDay,
+                          child: DropdownButtonFormField<int>(
+                            initialValue: selectedTripId.value,
+                            isExpanded: true,
+                            icon: Icon(
+                              CupertinoIcons.chevron_down,
+                              size: 16,
+                              color: colors.inkMuted,
                             ),
-                        ],
-                        onChanged: !isEditable
-                            ? null
-                            : (tripId) {
-                                if (tripId == null) return;
-                                selectedTripId.value = tripId;
-                              },
+                            dropdownColor: colors.ticket,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
+                            style: AppTextStyles.body.copyWith(
+                              color: colors.ink,
+                            ),
+                            items: [
+                              for (final trip in trips)
+                                DropdownMenuItem(
+                                  value: trip.id,
+                                  child: Text(
+                                    tripLabelOf(trip),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: !isEditable
+                                ? null
+                                : (tripId) {
+                                    if (tripId == null) return;
+                                    selectedTripId.value = tripId;
+                                  },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.l),
+                  FieldLabel(
+                    label: l10n.placeCategory,
+                    child: _CategoryField(
+                      userCategory: userCategory.value,
+                      liveCategory: view.liveCategory,
+                      showsPinIcon:
+                          userCategory.value == null &&
+                          place.provider == PlaceProvider.pin,
+                      isEnabled: isEditable,
+                      onPick: onPickCategory,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.l),
+                  FieldLabel(
+                    label: l10n.memo,
+                    child: TextField(
+                      controller: memoController,
+                      enabled: isEditable,
+                      maxLines: _memoMaxLines,
+                      maxLength: _memoMaxLength,
+                      style: AppTextStyles.body.copyWith(color: colors.ink),
+                      decoration: InputDecoration(
+                        hintText: l10n.memoHint,
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  if (hasFailed.value) ...[
+                    const SizedBox(height: AppSpacing.s),
+                    Text(
+                      l10n.errorOccurred,
+                      style: AppTextStyles.caption.copyWith(
+                        color: colors.danger,
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: memoController,
-                  enabled: isEditable,
-                  maxLines: _memoMaxLines,
-                  maxLength: _memoMaxLength,
-                  decoration: InputDecoration(
-                    labelText: l10n.memo,
-                    hintText: l10n.memoHint,
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                if (hasFailed.value) ...[
-                  Text(
-                    l10n.errorOccurred,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                  const SizedBox(height: AppSpacing.xxl),
+                  // 테스트가 이 버튼을 OutlinedButton으로 찾으므로 종류는 두고 모양만 Primary로 맞춘다.
+                  // 바뀐 것이 없으면 비활성(bgGrouped + textMuted)으로 보인다.
+                  SizedBox(
+                    height: AppSizes.primaryButtonHeight,
+                    child: OutlinedButton(
+                      style: AppButtonStyles.primary(colors),
+                      onPressed: canSave ? onSavePressed : null,
+                      child: Text(l10n.save),
                     ),
                   ),
-                  const SizedBox(height: 8),
                 ],
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: canSave ? onSavePressed : null,
-                  child: Text(l10n.save),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -362,18 +491,19 @@ Future<bool> _confirmDiscard(BuildContext context) async {
   final isDiscarded = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      content: Text(l10n.discardChangesTitle),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l10n.keepEditing),
+      content: Text(
+        l10n.discardChangesTitle,
+        style: AppTextStyles.headline.copyWith(
+          color: AppColors.of(context).ink,
         ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
-          child: Text(l10n.discardChanges),
+      ),
+      actions: [
+        DialogButtonRow(
+          cancelLabel: l10n.keepEditing,
+          onCancel: () => Navigator.pop(context, false),
+          confirmLabel: l10n.discardChanges,
+          onConfirm: () => Navigator.pop(context, true),
+          isDanger: true,
         ),
       ],
     ),
@@ -397,30 +527,122 @@ class _VisitTimeField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
-    return InputDecorator(
-      decoration: InputDecoration(labelText: l10n.visitTime),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: isEnabled ? onPick : null,
-              child: Text(
-                visitTime ?? l10n.visitTimeNotSet,
-                style: theme.textTheme.bodyLarge,
-              ),
-            ),
+    return Semantics(
+      button: true,
+      child: Pressable(
+        onTap: isEnabled ? onPick : null,
+        color: colors.ticket,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.line),
+            borderRadius: BorderRadius.circular(AppRadius.control),
           ),
-          if (visitTime != null)
-            InkWell(
-              onTap: isEnabled ? onClear : null,
-              child: Tooltip(
-                message: l10n.clearTime,
-                child: const Icon(Icons.close, size: 18),
+          height: AppSizes.inputHeight,
+          child: Row(
+            children: [
+              const SizedBox(width: AppSpacing.l),
+              Expanded(
+                child: Text(
+                  visitTime ?? l10n.visitTimeNotSet,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body.copyWith(
+                    color: visitTime == null ? colors.inkMuted : colors.ink,
+                  ),
+                ),
               ),
-            ),
-        ],
+              if (visitTime != null)
+                IconButton(
+                  onPressed: isEnabled ? onClear : null,
+                  tooltip: l10n.clearTime,
+                  icon: Icon(
+                    CupertinoIcons.xmark_circle_fill,
+                    size: 18,
+                    color: colors.inkMuted,
+                  ),
+                )
+              else
+                const SizedBox(width: AppSpacing.l),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 지금 보이는 분류(자동이면 "자동 · 볼거리"). 누르면 분류 고르기 시트를 연다.
+class _CategoryField extends StatelessWidget {
+  const _CategoryField({
+    required this.userCategory,
+    required this.liveCategory,
+    required this.showsPinIcon,
+    required this.isEnabled,
+    required this.onPick,
+  });
+
+  /// 사용자가 고른 분류. 자동이면 null.
+  final PlaceCategory? userCategory;
+
+  /// 카카오에서 방금 받은 분류(표시 전용).
+  final PlaceCategory? liveCategory;
+
+  /// 사용자 분류가 없는 직접 핀이면 핀 아이콘을 쓴다.
+  final bool showsPinIcon;
+  final bool isEnabled;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final category = userCategory ?? liveCategory ?? PlaceCategory.etc;
+    final categoryLabel = placeCategoryLabel(category, l10n);
+    final shownLabel = userCategory == null
+        ? l10n.placeCategoryAuto(categoryLabel)
+        : categoryLabel;
+
+    return Semantics(
+      button: true,
+      enabled: isEnabled,
+      label: l10n.placeCategoryEditSemantics(shownLabel),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: isEnabled ? onPick : null,
+        color: colors.ticket,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.line),
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          height: AppSizes.inputHeight,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
+          child: Row(
+            children: [
+              PlaceCategoryBadge(
+                look: categoryLookFor(category, showsPinIcon: showsPinIcon),
+              ),
+              const SizedBox(width: AppSpacing.s),
+              Expanded(
+                child: Text(
+                  shownLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body.copyWith(color: colors.ink),
+                ),
+              ),
+              Icon(
+                CupertinoIcons.chevron_down,
+                size: 16,
+                color: colors.inkMuted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -436,14 +658,17 @@ String _openInMapLabel(PlaceProvider provider, AppLocalizations l10n) {
 
 /// 제목(사용자 이름 → 실시간 상호 → "장소 N"), 실시간 상호·주소, 상태.
 class _PlaceHeader extends StatelessWidget {
-  const _PlaceHeader({required this.view});
+  const _PlaceHeader({required this.view, required this.dayOrder});
 
   final PlaceView view;
+
+  /// 장소가 담긴 일차 번호. 모르면 STOP 라벨에서 DAY를 뺀다.
+  final int? dayOrder;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final liveTitle = view.liveTitle;
     final liveAddress = view.liveAddress;
     final hasLabelAndLiveTitle =
@@ -453,33 +678,43 @@ class _PlaceHeader extends StatelessWidget {
         view.place.provider == PlaceProvider.google &&
         (liveTitle != null || liveAddress != null);
 
+    final stopNumber = padDayNumber(view.order);
+    final stopCode = dayOrder == null
+        ? 'STOP $stopNumber'
+        : l10n.stopCode(stopNumber, padDayNumber(dayOrder!));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        ExcludeSemantics(child: TicketCodeLabel(stopCode)),
+        const SizedBox(height: 4),
         Row(
           children: [
             Flexible(
               child: Text(
                 view.displayTitle(l10n.placeLabel),
-                style: theme.textTheme.titleLarge,
+                style: AppTextStyles.cityTitle.copyWith(color: colors.ink),
               ),
             ),
             if (view.status == PlaceStatus.loading) ...[
               const SizedBox(width: 8),
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const CupertinoActivityIndicator(radius: 7),
             ],
           ],
         ),
         if (hasLabelAndLiveTitle) ...[
           const SizedBox(height: 4),
-          Text(liveTitle, style: theme.textTheme.bodyMedium),
+          Text(
+            liveTitle,
+            style: AppTextStyles.sub.copyWith(color: colors.inkSub),
+          ),
         ],
         if (liveAddress != null) ...[
           const SizedBox(height: 4),
-          Text(liveAddress, style: theme.textTheme.bodySmall),
+          Text(
+            liveAddress,
+            style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+          ),
         ],
         if (showsGoogleAttribution) ...[
           const SizedBox(height: 4),
@@ -494,9 +729,7 @@ class _PlaceHeader extends StatelessWidget {
               Expanded(
                 child: Text(
                   statusHint,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.hintColor,
-                  ),
+                  style: AppTextStyles.caption.copyWith(color: colors.inkMuted),
                 ),
               ),
             ],

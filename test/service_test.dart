@@ -289,67 +289,80 @@ void main() {
     });
   });
 
-  test('buildItineraryText: 이름(없으면 "장소 N")·시간·메모·공식 링크만 들어간다', () async {
-    await initializeDateFormatting('ko');
-    final travel = ModelTravel(
-      id: 1,
-      travelName: '도쿄 여행',
-      placeName: '도쿄',
-      lat: 35.6895,
-      lng: 139.6917,
-      startDate: DateTime(2027, 3, 14),
-      trips: [
-        const ModelTrip(
-          id: 1,
-          travelId: 1,
-          tripName: 'Day 1',
-          tripOrder: 1,
-          places: [
-            ModelPlace(
-              id: 1,
-              tripId: 1,
-              placeOrder: 0,
-              provider: PlaceProvider.google,
-              providerPlaceId: 'ChIJ_tower',
-              userLabel: '타워',
-              memo: '전망대 예약',
-              visitTime: '10:00',
-            ),
-            ModelPlace(
-              id: 2,
-              tripId: 1,
-              placeOrder: 1,
-              provider: PlaceProvider.unlinked,
-            ),
-          ],
-        ),
-        const ModelTrip(id: 2, travelId: 1, tripName: 'Day 2', tripOrder: 2),
-      ],
-    );
+  test(
+    'buildItineraryText: 이름(없으면 "장소 N")·시간·공식 링크만 들어가고 메모는 기본으로 빠진다',
+    () async {
+      await initializeDateFormatting('ko');
+      final travel = ModelTravel(
+        id: 1,
+        travelName: '도쿄 여행',
+        placeName: '도쿄',
+        lat: 35.6895,
+        lng: 139.6917,
+        startDate: DateTime(2027, 3, 14),
+        trips: [
+          const ModelTrip(
+            id: 1,
+            travelId: 1,
+            tripName: 'Day 1',
+            tripOrder: 1,
+            places: [
+              ModelPlace(
+                id: 1,
+                tripId: 1,
+                placeOrder: 0,
+                provider: PlaceProvider.google,
+                providerPlaceId: 'ChIJ_tower',
+                userLabel: '타워',
+                memo: '전망대 예약',
+                visitTime: '10:00',
+              ),
+              ModelPlace(
+                id: 2,
+                tripId: 1,
+                placeOrder: 1,
+                provider: PlaceProvider.unlinked,
+              ),
+            ],
+          ),
+          const ModelTrip(id: 2, travelId: 1, tripName: 'Day 2', tripOrder: 2),
+        ],
+      );
 
-    final text = buildItineraryText(
-      travel: travel,
-      dayLabel: (day) => '$day일차',
-      placeLabel: (order) => '장소 $order',
-      localeName: 'ko',
-      emptyDayText: '장소 없음',
-    );
+      final text = buildItineraryText(
+        travel: travel,
+        dayLabel: (day) => '$day일차',
+        placeLabel: (order) => '장소 $order',
+        localeName: 'ko',
+        emptyDayText: '장소 없음',
+      );
 
-    expect(
-      text,
-      [
-        '도쿄 여행 (도쿄)',
-        '',
-        '[1일차 (3. 14.)]',
-        '1. 10:00 타워 https://www.google.com/maps/search/?api=1&query=%ED%83%80%EC%9B%8C&query_place_id=ChIJ_tower',
-        '   전망대 예약',
-        '2. 장소 2',
-        '',
-        '[2일차 (3. 15.)]',
-        '장소 없음',
-      ].join('\n'),
-    );
-  });
+      expect(
+        text,
+        [
+          '도쿄 여행 (도쿄)',
+          '',
+          '[1일차 (3. 14.)]',
+          '1. 10:00 타워 https://www.google.com/maps/search/?api=1&query=%ED%83%80%EC%9B%8C&query_place_id=ChIJ_tower',
+          '2. 장소 2',
+          '',
+          '[2일차 (3. 15.)]',
+          '장소 없음',
+        ].join('\n'),
+      );
+
+      final textWithMemo = buildItineraryText(
+        travel: travel,
+        dayLabel: (day) => '$day일차',
+        placeLabel: (order) => '장소 $order',
+        localeName: 'ko',
+        emptyDayText: '장소 없음',
+        includeMemo: true,
+      );
+      expect(textWithMemo, contains('\n   전망대 예약\n'));
+      expect(hasShareableMemo(travel), isTrue);
+    },
+  );
 
   group('saveThen (직접 핀 저장 뒤 처리)', () {
     test('저장에 성공하고 화면이 살아 있으면 onSaved만 부른다', () async {

@@ -14,10 +14,13 @@ import 'package:pj_trip/utils/safe_log.dart';
 /// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
 abstract final class AppDatabase {
   static const String _fileName = 'pj_trip_v3.db';
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 6;
 
   static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
     version: schemaVersion,
+    onConfigure: (db) async {
+      await db.execute("PRAGMA foreign_keys = ON");
+    },
     onCreate: _onCreate,
     onUpgrade: _onUpgrade,
   );
@@ -65,6 +68,9 @@ abstract final class AppDatabase {
   ) async {
     if (oldVersion < 2) await _migrateToV2(database);
     if (oldVersion < 3) await _migrateToV3(database);
+    if (oldVersion < 4) await _migrateToV4(database);
+    if (oldVersion < 5) await _migrateToV5(database);
+    if (oldVersion < 6) await _migrateToV6(database);
   }
 
   static Future<void> _createV1(Database database) async {
@@ -176,5 +182,73 @@ abstract final class AppDatabase {
     await database.execute(
       'CREATE INDEX IF NOT EXISTS idx_place_trip ON place(tripId, placeOrder)',
     );
+  }
+
+  static Future<void> _migrateToV4(Database db) async {
+    for (final table in ['photo', 'photo_draft']) {
+      const draftFields =
+          'source TEXT NOT NULL, is_selected INTEGER NOT NULL DEFAULT 1, gallery_state TEXT NOT NULL,';
+      await db.execute('''
+        CREATE TABLE $table(
+          id TEXT PRIMARY KEY,
+          trip_id INTEGER NOT NULL REFERENCES trip(id) ON DELETE CASCADE,
+          place_id INTEGER REFERENCES place(id) ON DELETE SET NULL,
+          file_path TEXT NOT NULL,
+          ${table == 'photo_draft' ? draftFields : ''}
+          sort_order INTEGER NOT NULL, created_at TEXT NOT NULL)
+      ''');
+      await db.execute(
+        'CREATE INDEX idx_${table}_trip ON $table(trip_id, sort_order)',
+      );
+      for (final event in ['INSERT', 'UPDATE']) {
+        await db.execute('''
+          CREATE TRIGGER validate_${table}_$event BEFORE $event ON $table
+          WHEN NEW.place_id IS NOT NULL AND NOT EXISTS
+            (SELECT 1 FROM place WHERE id=NEW.place_id AND tripId=NEW.trip_id)
+          BEGIN SELECT RAISE(ABORT,'Place belongs to another day'); END
+        ''');
+      }
+    }
+    await db.execute(
+      '''CREATE TABLE photo_picker(
+      id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL REFERENCES trip(id) ON DELETE CASCADE,
+      place_id INTEGER REFERENCES place(id) ON DELETE SET NULL, review INTEGER NOT NULL)''',
+    );
+    await db.execute('CREATE TABLE photo_setting(key TEXT PRIMARY KEY)');
+    await db.execute(
+      '''CREATE TRIGGER move_day_photos AFTER UPDATE OF tripId ON place
+      BEGIN
+        UPDATE photo SET trip_id=NEW.tripId WHERE place_id=NEW.id;
+        UPDATE photo_draft SET trip_id=NEW.tripId WHERE place_id=NEW.id;
+        UPDATE photo_picker SET trip_id=NEW.tripId WHERE place_id=NEW.id;
+      END''',
+    );
+  }
+
+  /// 사진은 일차에만 속한다(장소 연결 없음).
+  /// 예전에 장소가 붙은 사진이 장소를 따라 다른 일차로 옮겨 가지 않도록
+  /// 장소 연결을 비우고, 장소 이동·검증 트리거를 없앤다. place_id 칸은 남긴다.
+  static Future<void> _migrateToV5(Database db) async {
+    await db.execute('DROP TRIGGER IF EXISTS move_day_photos');
+    for (final table in ['photo', 'photo_draft']) {
+      for (final event in ['INSERT', 'UPDATE']) {
+        await db.execute('DROP TRIGGER IF EXISTS validate_${table}_$event');
+      }
+    }
+    for (final table in ['photo', 'photo_draft', 'photo_picker']) {
+      await db.execute('UPDATE $table SET place_id = NULL');
+    }
+  }
+
+  /// V6: 사용자가 고른 장소 분류. 카카오가 준 분류는 저장하지 않는다(화면 표시 전용).
+  ///
+  /// 열이 이미 있으면 건너뛴다(최신 스키마로 만든 뒤 버전만 낮춘 DB도 안전하게 올라가도록).
+  static Future<void> _migrateToV6(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(place)');
+    final hasUserCategory = columns.any(
+      (column) => column['name'] == 'userCategory',
+    );
+    if (hasUserCategory) return;
+    await db.execute('ALTER TABLE place ADD COLUMN userCategory TEXT');
   }
 }

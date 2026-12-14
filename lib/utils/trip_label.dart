@@ -11,6 +11,15 @@ String formatTripLabel({
   return '$dayLabel (${DateFormat.Md(localeName).format(date)})';
 }
 
+/// 일차 번호 두 자리("01").
+String padDayNumber(int day) => day.toString().padLeft(2, '0');
+
+/// 일차 칩 "DAY 01" 또는 시작일이 있으면 "DAY 01 · 3.14".
+String formatTripChipLabel({required String dayChip, required DateTime? date}) {
+  if (date == null) return dayChip;
+  return '$dayChip · ${date.month}.${date.day}';
+}
+
 String formatFullDate(DateTime date, String localeName) {
   return DateFormat.yMMMd(localeName).format(date);
 }

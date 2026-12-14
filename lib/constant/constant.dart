@@ -1,20 +1,22 @@
 import 'package:pj_trip/domain/place_candidate.dart';
 
-/// 홈 화면 캐러셀에 보여주는 대표 여행지.
+/// 홈 출발 안내 미니 티켓에 보여 주는 대표 여행지.
 class RepresentativeCity {
   const RepresentativeCity({
     required this.name,
     required this.englishName,
     required this.lat,
     required this.lng,
-    required this.image,
+    this.image,
   });
 
   final String name;
   final String englishName;
   final double lat;
   final double lng;
-  final String image;
+
+  /// 미니 티켓 배경에 옅게 까는 사진(assets/images). 없으면 종이색만.
+  final String? image;
 
   PlaceCandidate toPlaceCandidate() {
     return PlaceCandidate(
@@ -26,6 +28,7 @@ class RepresentativeCity {
   }
 }
 
+/// 홈 "어디로 떠날까요?" 미니 티켓에 보여 주는 대표 여행지. 해외 6곳(사진 있음) 다음 국내 6곳.
 const List<RepresentativeCity> representativeCities = [
   RepresentativeCity(
     name: '서울',
@@ -68,6 +71,43 @@ const List<RepresentativeCity> representativeCities = [
     lat: 16.0678,
     lng: 108.2205,
     image: 'assets/images/danang.jpg',
+  ),
+  // 국내: 좌표는 각 시청(제주시청 등) 근처.
+  RepresentativeCity(
+    name: '제주',
+    englishName: 'Jeju',
+    lat: 33.4996,
+    lng: 126.5312,
+  ),
+  RepresentativeCity(
+    name: '부산',
+    englishName: 'Busan',
+    lat: 35.1798,
+    lng: 129.0750,
+  ),
+  RepresentativeCity(
+    name: '강릉',
+    englishName: 'Gangneung',
+    lat: 37.7519,
+    lng: 128.8761,
+  ),
+  RepresentativeCity(
+    name: '경주',
+    englishName: 'Gyeongju',
+    lat: 35.8562,
+    lng: 129.2247,
+  ),
+  RepresentativeCity(
+    name: '여수',
+    englishName: 'Yeosu',
+    lat: 34.7604,
+    lng: 127.6622,
+  ),
+  RepresentativeCity(
+    name: '전주',
+    englishName: 'Jeonju',
+    lat: 35.8242,
+    lng: 127.1480,
   ),
 ];
 

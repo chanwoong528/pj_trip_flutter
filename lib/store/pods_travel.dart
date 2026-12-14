@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/store/pods_photo.dart';
 
 part 'pods_travel.g.dart';
 
@@ -15,7 +16,10 @@ Database database(Ref ref) {
 
 @Riverpod(keepAlive: true)
 TravelRepository travelRepository(Ref ref) {
-  return TravelRepository(ref.watch(databaseProvider));
+  return TravelRepository(
+    ref.watch(databaseProvider),
+    photos: ref.watch(photoRepositoryProvider),
+  );
 }
 
 /// 홈 화면의 여행 목록. 데이터가 바뀌면 invalidate 한다.

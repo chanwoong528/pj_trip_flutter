@@ -16,6 +16,8 @@ class TripMap extends StatelessWidget {
     this.searchedMarker,
     this.onLongPressMap,
     this.onTapMap,
+    this.previousDayPin,
+    this.onTapPin,
   });
 
   final bool isKorea;
@@ -33,6 +35,12 @@ class TripMap extends StatelessWidget {
   /// 지도의 빈 곳을 탭했을 때 (위도, 경도).
   final void Function(double lat, double lng)? onTapMap;
 
+  /// 바로 앞 일차의 마지막 장소. 점선 테두리 "어제" 마커로 그리고 오늘 첫 핀과 옅은 선으로 잇는다.
+  final MapPin? previousDayPin;
+
+  /// 장소 마커(어제 핀 포함)를 눌렀을 때.
+  final ValueChanged<MapPin>? onTapPin;
+
   @override
   Widget build(BuildContext context) {
     if (isKorea) {
@@ -42,6 +50,8 @@ class TripMap extends StatelessWidget {
         searchedMarker: searchedMarker,
         onLongPressMap: onLongPressMap,
         onTapMap: onTapMap,
+        previousDayPin: previousDayPin,
+        onTapPin: onTapPin,
       );
     }
 
@@ -51,6 +61,8 @@ class TripMap extends StatelessWidget {
       searchedMarker: searchedMarker,
       onLongPressMap: onLongPressMap,
       onTapMap: onTapMap,
+      previousDayPin: previousDayPin,
+      onTapPin: onTapPin,
     );
   }
 }

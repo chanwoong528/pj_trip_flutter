@@ -1,9 +1,13 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
 import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/components/ui/google_attribution.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
@@ -28,12 +32,16 @@ class BotSheetSavePlace extends HookWidget {
     required this.onSave,
     required this.onDirections,
     this.onManualPin,
+    this.tripChipLabelOf,
   });
 
   final PlaceCandidate candidate;
   final List<ModelTrip> trips;
   final int initialTripId;
   final String Function(ModelTrip trip) tripLabelOf;
+
+  /// 일차 칩에 보이는 "DAY 01" 표기. 없으면 [tripLabelOf]를 그대로 보여 준다.
+  final String Function(ModelTrip trip)? tripChipLabelOf;
 
   /// 사용자가 쓴 이름(비어 있으면 null)과 고른 일차를 받아 저장한다.
   final Future<void> Function(String? userLabel, int tripId) onSave;
@@ -45,7 +53,7 @@ class BotSheetSavePlace extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final isSaving = useState(false);
     final labelController = useTextEditingController();
     final selectedTripId = useState(initialTripId);
@@ -63,76 +71,81 @@ class BotSheetSavePlace extends HookWidget {
         logErrorSafely('Failed to save place', error);
         if (!context.mounted) return;
         isSaving.value = false;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.errorOccurred)));
+        showAppSnackBar(context, l10n.errorOccurred, isError: true);
       }
     }
 
+    final saveButton = candidate.isSavable
+        ? PrimaryButton(
+            onPressed: onSavePressed,
+            isLoading: isSaving.value,
+            label: l10n.addToDay(selectedTrip.tripOrder),
+          )
+        : PrimaryButton(
+            onPressed: onManualPin == null
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    onManualPin!();
+                  },
+            icon: CupertinoIcons.pin,
+            label: l10n.manualPin,
+          );
+
     return BotSheetFrame(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          AppSpacing.l,
+          AppSpacing.screen,
+          AppSpacing.screen,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(candidate.title, style: theme.textTheme.titleLarge),
+            Text(
+              candidate.title,
+              style: AppTextStyles.cityTitle.copyWith(color: colors.ink),
+            ),
             if (candidate.address.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(candidate.address, style: theme.textTheme.bodySmall),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                candidate.address,
+                style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+              ),
             ],
             if (candidate.provider == PlaceProvider.google) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               const GoogleAttribution(),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.xl),
             if (candidate.isSavable) ...[
               DayChoiceChips(
                 trips: trips,
                 selectedTripId: selectedTrip.id,
                 tripLabelOf: tripLabelOf,
+                chipLabelOf: tripChipLabelOf,
                 onSelected: (tripId) => selectedTripId.value = tripId,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.l),
               _SavableFields(
                 hintTitle: candidate.title,
                 labelController: labelController,
               ),
             ] else
               _NoticeText(text: l10n.longPressKoreaNotice),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                if (onDirections != null) ...[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onDirections,
-                      icon: const Icon(Icons.directions),
-                      label: Text(l10n.directions),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: candidate.isSavable
-                      ? ElevatedButton.icon(
-                          onPressed: isSaving.value ? null : onSavePressed,
-                          icon: const Icon(Icons.bookmark_border),
-                          label: Text(l10n.addToDay(selectedTrip.tripOrder)),
-                        )
-                      : ElevatedButton.icon(
-                          onPressed: onManualPin == null
-                              ? null
-                              : () {
-                                  Navigator.pop(context);
-                                  onManualPin!();
-                                },
-                          icon: const Icon(Icons.push_pin_outlined),
-                          label: Text(l10n.manualPin),
-                        ),
+            const SizedBox(height: AppSpacing.xxl),
+            // 화면을 끝내는 행동(담기)은 주 버튼, 길찾기는 부가 행동이라 글자 버튼이다.
+            saveButton,
+            if (onDirections != null)
+              Center(
+                child: TextButton.icon(
+                  onPressed: onDirections,
+                  icon: const Icon(CupertinoIcons.arrow_turn_up_right),
+                  label: Text(l10n.directions),
                 ),
-              ],
-            ),
+              ),
           ],
         ),
       ),
@@ -153,21 +166,27 @@ class _SavableFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
+    final colors = AppColors.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextField(
-          controller: labelController,
-          maxLength: _labelMaxLength,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: l10n.myLabel,
-            // API 상호는 placeholder로만 보여 준다. 입력값으로 채우지 않는다.
-            hintText: hintTitle,
-            helperText: l10n.myLabelHelper,
+        FieldLabel(
+          label: l10n.myLabel,
+          child: TextField(
+            controller: labelController,
+            maxLength: _labelMaxLength,
+            textInputAction: TextInputAction.done,
+            style: AppTextStyles.body.copyWith(color: colors.ink),
+            decoration: InputDecoration(
+              // API 상호는 placeholder로만 보여 준다. 입력값으로 채우지 않는다.
+              hintText: hintTitle,
+              helperText: l10n.myLabelHelper,
+              counterText: '',
+            ),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpacing.m),
         _NoticeText(text: l10n.saveOnlineNotice),
       ],
     );
@@ -181,17 +200,24 @@ class _NoticeText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.info_outline, size: 16, color: theme.hintColor),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(
+            CupertinoIcons.info_circle,
+            size: 15,
+            color: colors.inkMuted,
+          ),
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
             text,
-            style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+            style: AppTextStyles.caption.copyWith(color: colors.inkMuted),
           ),
         ),
       ],

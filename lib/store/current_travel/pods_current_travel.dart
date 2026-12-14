@@ -3,6 +3,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/new_place.dart';
+import 'package:pj_trip/domain/place_category.dart';
+import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 
@@ -113,6 +115,13 @@ class CurrentTravel extends _$CurrentTravel {
     );
   }
 
+  /// 사용자가 고른 분류를 저장한다. null이면 자동 분류로 되돌린다.
+  Future<void> updatePlaceCategory(int placeId, PlaceCategory? userCategory) {
+    return _mutate(
+      (_) => _repository.updatePlaceCategory(placeId, userCategory),
+    );
+  }
+
   Future<void> deletePlace(int placeId) {
     return _mutate((_) => _repository.deletePlace(placeId));
   }
@@ -158,6 +167,8 @@ class CurrentTravel extends _$CurrentTravel {
     try {
       await write(travel);
     } finally {
+      // 장소 이동·삭제, 일차 삭제는 사진의 일차·장소도 바꾼다.
+      invalidatePhotoProviders(ref.invalidate);
       // 쓰기가 실패해도 화면이 DB와 어긋나지 않도록 항상 다시 읽는다.
       await selectById(travel.id);
     }

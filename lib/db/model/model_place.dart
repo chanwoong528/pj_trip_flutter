@@ -1,10 +1,11 @@
 import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 
 /// 일정에 저장한 방문 한 건.
 ///
 /// 약관상 저장할 수 있는 값만 가진다: 공급자 장소 ID, 사용자가 친 검색어,
-/// 사용자가 쓴 이름·메모·시각, 사용자가 직접 찍은 핀. API가 돌려준 상호·주소·좌표는 없다.
+/// 사용자가 쓴 이름·메모·시각·분류, 사용자가 직접 찍은 핀. API가 돌려준 상호·주소·좌표는 없다.
 class ModelPlace {
   const ModelPlace({
     required this.id,
@@ -18,6 +19,7 @@ class ModelPlace {
     this.pinSource,
     this.memo = '',
     this.visitTime,
+    this.userCategory,
   });
 
   final int id;
@@ -42,6 +44,9 @@ class ModelPlace {
   /// 방문 예정 시각. "HH:mm" 형식, 미정이면 null.
   final String? visitTime;
 
+  /// 사용자가 직접 고른 분류. 자동(카카오 실시간 분류)으로 두면 null.
+  final PlaceCategory? userCategory;
+
   factory ModelPlace.fromMap(Map<String, dynamic> map) {
     final pinLat = map['pinLat'] as num?;
     final pinLng = map['pinLng'] as num?;
@@ -60,6 +65,7 @@ class ModelPlace {
       pinSource: PinSource.tryParse(map['pinSource']),
       memo: map['memo'] as String? ?? '',
       visitTime: map['visitTime'] as String?,
+      userCategory: PlaceCategory.tryParse(map['userCategory']),
     );
   }
 
@@ -74,6 +80,7 @@ class ModelPlace {
     'pinSource': pinSource?.dbValue,
     'memo': memo,
     'visitTime': visitTime,
+    'userCategory': userCategory?.dbValue,
   };
 }
 

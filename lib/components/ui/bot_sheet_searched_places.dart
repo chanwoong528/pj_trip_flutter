@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
@@ -15,6 +18,7 @@ class BotSheetSearchedPlaces extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
     final maxHeight = MediaQuery.sizeOf(context).height * _maxHeightFraction;
 
     return BotSheetFrame(
@@ -24,25 +28,55 @@ class BotSheetSearchedPlaces extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                l10n.searchResults,
-                style: Theme.of(context).textTheme.titleLarge,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.l,
+                AppSpacing.screen,
+                AppSpacing.s,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  l10n.searchResults,
+                  style: AppTextStyles.cityTitle.copyWith(color: colors.ink),
+                ),
               ),
             ),
             Flexible(
-              child: ListView.builder(
+              child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: candidates.length,
+                separatorBuilder: (context, index) => const InsetDivider(),
                 itemBuilder: (context, index) {
                   final candidate = candidates[index];
-                  return ListTile(
-                    leading: const Icon(Icons.location_on_outlined),
-                    title: Text(candidate.title),
-                    subtitle: candidate.address.isEmpty
-                        ? null
-                        : Text(candidate.address),
+                  return Pressable(
                     onTap: () => Navigator.pop(context, candidate),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.screen,
+                        vertical: 14,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            candidate.title,
+                            style: AppTextStyles.rowTitle.copyWith(
+                              color: colors.ink,
+                            ),
+                          ),
+                          if (candidate.address.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              candidate.address,
+                              style: AppTextStyles.caption.copyWith(
+                                color: colors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),

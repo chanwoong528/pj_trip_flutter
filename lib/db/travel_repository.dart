@@ -1,5 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
+import 'package:pj_trip/db/photo_repository.dart';
+
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
@@ -7,6 +9,7 @@ import 'package:pj_trip/domain/geo_bounds.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/utils/date_key.dart';
 import 'package:pj_trip/utils/geo.dart';
@@ -28,7 +31,10 @@ final RegExp _visitTimePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 
 /// 여행·일차·장소에 대한 모든 DB 접근을 담당한다. 화면은 DB를 직접 만지지 않는다.
 class TravelRepository {
-  TravelRepository(this._database);
+  TravelRepository(this._database, {PhotoRepository? photos})
+    : photos = photos ?? PhotoRepository(_database);
+
+  final PhotoRepository photos;
 
   final Database _database;
 
@@ -117,8 +123,40 @@ class TravelRepository {
     );
   }
 
-  Future<void> deleteTravel(int travelId) {
-    return _database.transaction((txn) async {
+  Future<List<String>> _filesBeforeDayDeletion(
+    Transaction txn,
+    String condition,
+    int id,
+  ) async {
+    final paths = <String>[];
+    final enforce =
+        Sqflite.firstIntValue(await txn.rawQuery('PRAGMA foreign_keys')) == 1;
+    for (final table in ['photo', 'photo_draft']) {
+      final rows = await txn.query(
+        table,
+        columns: ['file_path'],
+        where: condition,
+        whereArgs: [id],
+      );
+      paths.addAll(rows.map((row) => row['file_path'] as String));
+      if (!enforce) await txn.delete(table, where: condition, whereArgs: [id]);
+    }
+    if (!enforce) {
+      await txn.delete('photo_picker', where: condition, whereArgs: [id]);
+    }
+    return paths;
+  }
+
+  Future<void> deleteTravel(int travelId) async {
+    final paths = <String>[];
+    await _database.transaction((txn) async {
+      paths.addAll(
+        await _filesBeforeDayDeletion(
+          txn,
+          'trip_id IN (SELECT id FROM trip WHERE travelId=?)',
+          travelId,
+        ),
+      );
       await txn.rawDelete(
         'DELETE FROM place WHERE tripId IN (SELECT id FROM trip WHERE travelId = ?)',
         [travelId],
@@ -126,6 +164,7 @@ class TravelRepository {
       await txn.delete('trip', where: 'travelId = ?', whereArgs: [travelId]);
       await txn.delete('travel', where: 'id = ?', whereArgs: [travelId]);
     });
+    await photos.removeFiles(paths);
   }
 
   // ---------------------------------------------------------------- 일차
@@ -142,8 +181,10 @@ class TravelRepository {
   }
 
   /// 일차와 그 안의 장소를 지우고, 남은 일차 번호를 1부터 다시 매긴다.
-  Future<void> deleteTrip(int tripId) {
-    return _database.transaction((txn) async {
+  Future<void> deleteTrip(int tripId) async {
+    final paths = <String>[];
+    await _database.transaction((txn) async {
+      paths.addAll(await _filesBeforeDayDeletion(txn, 'trip_id=?', tripId));
       final tripRows = await txn.query(
         'trip',
         where: 'id = ?',
@@ -177,6 +218,7 @@ class TravelRepository {
         );
       }
     });
+    await photos.removeFiles(paths);
   }
 
   // ---------------------------------------------------------------- 장소
@@ -226,8 +268,34 @@ class TravelRepository {
     );
   }
 
+  /// 사용자가 고른 분류만 저장한다. null이면 자동(카카오 실시간 분류)으로 되돌린다.
+  Future<void> updatePlaceCategory(
+    int placeId,
+    PlaceCategory? userCategory,
+  ) async {
+    await _database.update(
+      'place',
+      {'userCategory': userCategory?.dbValue},
+      where: 'id = ?',
+      whereArgs: [placeId],
+    );
+  }
+
   Future<void> deletePlace(int placeId) async {
-    await _database.delete('place', where: 'id = ?', whereArgs: [placeId]);
+    await _database.transaction((txn) async {
+      if (Sqflite.firstIntValue(await txn.rawQuery('PRAGMA foreign_keys')) !=
+          1) {
+        for (final table in ['photo', 'photo_draft', 'photo_picker']) {
+          await txn.update(
+            table,
+            {'place_id': null},
+            where: 'place_id=?',
+            whereArgs: [placeId],
+          );
+        }
+      }
+      await txn.delete('place', where: 'id = ?', whereArgs: [placeId]);
+    });
   }
 
   /// [placeIdsInOrder] 순서대로 placeOrder를 0부터 다시 매긴다.
@@ -431,6 +499,10 @@ class TravelRepository {
               : _backupPlaceLinkValues(place, isKoreaTravel: isKoreaTravel)),
           'memo': place['memo'] as String? ?? '',
           'visitTime': _parseVisitTime(place['visitTime']),
+          // 이 필드가 없던 백업과 모르는 값은 자동 분류(null)로 가져온다.
+          'userCategory': PlaceCategory.tryParse(
+            place['userCategory'],
+          )?.dbValue,
         });
       }
     }

@@ -16,6 +16,13 @@ const int _httpOk = 200;
 const int _httpNotFound = 404;
 const int _httpTooManyRequests = 429;
 
+/// 한도 초과(429)를 받은 뒤 같은 공급자를 다시 부르지 않는 시간.
+/// 사용자가 다시 검색을 눌러도 이 시간 동안은 네트워크 호출 없이 바로 실패시킨다.
+const Duration kQuotaCooldown = Duration(minutes: 10);
+
+/// 한도를 따로 세는 API 공급자.
+enum _Api { kakao, google, nominatim }
+
 /// Nominatim 이용 정책상 앱을 식별할 수 있는 User-Agent가 필요하다.
 const String _nominatimUserAgent = 'TripScheduler/1.0 (com.moonspace.pj_trip)';
 
@@ -88,13 +95,19 @@ class ServiceSearch {
     http.Client? client,
     String kakaoRestApiKey = AppConfig.kakaoRestApiKey,
     String googlePlacesApiKey = AppConfig.googlePlacesApiKey,
+    DateTime Function() now = DateTime.now,
   }) : _client = client ?? http.Client(),
        _kakaoRestApiKey = kakaoRestApiKey,
-       _googlePlacesApiKey = googlePlacesApiKey;
+       _googlePlacesApiKey = googlePlacesApiKey,
+       _now = now;
 
   final http.Client _client;
   final String _kakaoRestApiKey;
   final String _googlePlacesApiKey;
+  final DateTime Function() _now;
+
+  /// 공급자별로 한도 초과 뒤 다시 호출해도 되는 시각.
+  final Map<_Api, DateTime> _quotaBlockedUntil = {};
 
   /// 카카오 키워드 검색(한국). 결과마다 사용자가 친 [query]를 붙여 돌려준다.
   Future<List<PlaceCandidate>> searchKakao(String query) async {
@@ -196,6 +209,7 @@ class ServiceSearch {
       {'languageCode': languageCode},
     );
     final body = await _send(
+      _Api.google,
       () => _client.get(
         uri,
         headers: {
@@ -225,6 +239,7 @@ class ServiceSearch {
     });
 
     final body = await _send(
+      _Api.nominatim,
       () => _client.get(uri, headers: {'User-Agent': _nominatimUserAgent}),
     );
     return _parseAll(body as List?, PlaceCandidate.fromNominatim);
@@ -237,6 +252,7 @@ class ServiceSearch {
     _assertKey(_kakaoRestApiKey, 'KAKAO_REST_API_KEY');
 
     final body = await _send(
+      _Api.kakao,
       () => _client.get(
         Uri.https('dapi.kakao.com', path, queryParameters),
         headers: {'Authorization': 'KakaoAK $_kakaoRestApiKey'},
@@ -252,6 +268,7 @@ class ServiceSearch {
     _assertKey(_googlePlacesApiKey, 'GOOGLE_PLACE_API_KEY');
 
     final body = await _send(
+      _Api.google,
       () => _client.post(
         Uri.https('places.googleapis.com', '/v1/$method'),
         headers: {
@@ -266,7 +283,20 @@ class ServiceSearch {
   }
 
   /// 요청을 보내고 JSON 본문을 반환한다. 실패는 모두 [SearchException]으로 바꾼다.
-  Future<dynamic> _send(Future<http.Response> Function() request) async {
+  ///
+  /// [api]가 한도 초과로 막혀 있으면 요청을 보내지 않고 바로 실패시킨다.
+  Future<dynamic> _send(
+    _Api api,
+    Future<http.Response> Function() request,
+  ) async {
+    final blockedUntil = _quotaBlockedUntil[api];
+    if (blockedUntil != null && _now().isBefore(blockedUntil)) {
+      throw SearchException(
+        'Quota cooldown: ${api.name}',
+        failure: SearchFailure.quotaExceeded,
+      );
+    }
+
     final http.Response response;
     try {
       response = await request().timeout(_requestTimeout);
@@ -284,6 +314,9 @@ class ServiceSearch {
         _httpNotFound => SearchFailure.notFound,
         _ => SearchFailure.other,
       };
+      if (failure == SearchFailure.quotaExceeded) {
+        _quotaBlockedUntil[api] = _now().add(kQuotaCooldown);
+      }
       throw SearchException('HTTP ${response.statusCode}', failure: failure);
     }
 

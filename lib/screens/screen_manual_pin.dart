@@ -1,7 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import 'package:pj_trip/components/map/trip_map.dart';
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
@@ -24,7 +28,7 @@ class ScreenManualPinHook extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final camera = useMemoized(
       () => MapCamera(lat: travel.lat, lng: travel.lng, zoom: cityZoom),
     );
@@ -39,9 +43,7 @@ class ScreenManualPinHook extends HookWidget {
     void onSave() {
       final point = pickedPoint.value;
       if (point == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.manualPinNeedPoint)));
+        showAppSnackBar(context, l10n.manualPinNeedPoint);
         return;
       }
       Navigator.pop(
@@ -70,41 +72,55 @@ class ScreenManualPinHook extends HookWidget {
               onTapMap: onTapMap,
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                12 + MediaQuery.viewInsetsOf(context).bottom,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.ticket,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppRadius.sheet),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.manualPinGuide,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.hintColor,
+              boxShadow: AppShadows.panel,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.xl,
+                  AppSpacing.screen,
+                  AppSpacing.m + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      l10n.manualPinGuide,
+                      style: AppTextStyles.subRegular.copyWith(
+                        color: colors.inkSub,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: nameController,
-                    maxLength: _nameMaxLength,
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      labelText: l10n.myLabel,
-                      hintText: l10n.manualPinNameHint,
+                    const SizedBox(height: AppSpacing.l),
+                    FieldLabel(
+                      label: l10n.myLabel,
+                      child: TextField(
+                        controller: nameController,
+                        maxLength: _nameMaxLength,
+                        textInputAction: TextInputAction.done,
+                        style: AppTextStyles.body.copyWith(color: colors.ink),
+                        decoration: InputDecoration(
+                          hintText: l10n.manualPinNameHint,
+                          counterText: '',
+                        ),
+                      ),
                     ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: onSave,
-                    icon: const Icon(Icons.push_pin_outlined),
-                    label: Text(l10n.save),
-                  ),
-                ],
+                    const SizedBox(height: AppSpacing.l),
+                    PrimaryButton(
+                      onPressed: onSave,
+                      icon: CupertinoIcons.pin_fill,
+                      label: l10n.save,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

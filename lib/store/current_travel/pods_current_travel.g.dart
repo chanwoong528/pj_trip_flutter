@@ -6,7 +6,7 @@ part of 'pods_current_travel.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$currentTravelHash() => r'c9e70dead36432a410179cac68c193ef02ffd59b';
+String _$currentTravelHash() => r'1fcdd87a2b7fd5f591a5567b405bd6754ec0f254';
 
 /// 지도 화면에서 보고 있는 여행(일차·장소 포함).
 ///

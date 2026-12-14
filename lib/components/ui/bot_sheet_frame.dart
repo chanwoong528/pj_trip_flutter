@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// 모든 바텀시트가 공유하는 틀: 테마 배경색, 둥근 모서리, 드래그 핸들, 키보드 여백.
+import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/constant/app_theme.dart';
+
+/// 모든 바텀시트가 공유하는 틀: bg(종이), 상단 반경 26, 손잡이, 키보드 여백.
 class BotSheetFrame extends StatelessWidget {
   const BotSheetFrame({super.key, required this.child});
 
@@ -8,31 +11,25 @@ class BotSheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      // 안쪽 ListTile·버튼의 잉크 효과가 보이도록 배경은 Material로 칠한다.
       child: Material(
-        color: theme.colorScheme.surface,
+        color: colors.bg,
         clipBehavior: Clip.antiAlias,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
         ),
         child: SafeArea(
           top: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.dividerColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              const SizedBox(height: AppSpacing.m),
+              const SheetHandle(),
               Flexible(child: child),
             ],
           ),

@@ -25,7 +25,7 @@ final databaseProvider = Provider<Database>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef DatabaseRef = ProviderRef<Database>;
-String _$travelRepositoryHash() => r'69e3e861d76d0d5573735f5f0d370a790b64c8be';
+String _$travelRepositoryHash() => r'd6af951ca4b878b603bebfbad511a5b7bc13c53b';
 
 /// See also [travelRepository].
 @ProviderFor(travelRepository)

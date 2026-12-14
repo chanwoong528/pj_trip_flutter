@@ -1,13 +1,23 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'package:pj_trip/components/map/trip_map.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_place_detail.dart';
+import 'package:pj_trip/components/ui/bot_sheet_place_quick.dart';
 import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
 import 'package:pj_trip/components/ui/bot_sheet_searched_places.dart';
+import 'package:pj_trip/components/ui/bot_sheet_share_preview.dart';
+import 'package:pj_trip/components/ui/day_pill_row.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/list/list_places.dart';
+import 'package:pj_trip/components/ui/map_top_bar.dart';
+import 'package:pj_trip/components/ui/photo/photo_day.dart';
+import 'package:pj_trip/components/ui/photo/photo_day_footer.dart';
+import 'package:pj_trip/components/ui/photo/photo_jump.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -28,25 +38,29 @@ import 'package:pj_trip/services/service_navigation.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/utils/camera_math.dart';
+import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/utils/guarded_save.dart';
+import 'package:pj_trip/utils/search_error_message.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 
-const double _panelCollapsedHeightFraction = 0.25;
-const double _panelExpandedHeightFraction = 0.45;
+/// 펼친 패널 높이(화면 비율). 작은 화면(667pt)·글자 1.5배에서도 첫 장소 행이 보이는 값.
+/// 접힌 패널은 머리와 일차 칩 줄 높이만큼만 차지한다.
+const double _panelExpandedHeightFraction = 0.60;
 const Duration _panelResizeDuration = Duration(milliseconds: 150);
 
-// 일차가 이보다 많으면 탭을 가로 스크롤로 바꾼다.
-const int _maxFixedTabCount = 4;
+/// 패널 머리를 이보다 빠르게 위·아래로 밀면 펼치거나 접는다.
+const double _panelDragVelocity = 200;
 
-enum _MapMenuAction { editTravel, manualPin, addDay, deleteDay }
+/// 칩 줄과 장소 목록 사이 경계선 두께.
+const double _panelDividerThickness = 1;
 
-/// 지도 위 검색 바 높이와 그 아래 안내(배지)의 간격.
-const double _searchBarHeight = 50;
-const double _searchBarTopGap = 10;
-const double _badgeGap = 8;
+/// 지도 위 검색 바 위 간격과 그 아래 안내(배지)의 간격.
+const double _searchBarTopGap = AppSpacing.s;
+const double _badgeGap = AppSpacing.s;
 
 class ScreenMapHook extends ConsumerWidget {
   const ScreenMapHook({super.key});
@@ -67,7 +81,14 @@ class _NoTravelView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(),
-      body: Center(child: Text(AppLocalizations.of(context).noTravelInfo)),
+      body: Center(
+        child: Text(
+          AppLocalizations.of(context).noTravelInfo,
+          style: AppTextStyles.body.copyWith(
+            color: AppColors.of(context).inkSub,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -117,6 +138,25 @@ List<PlaceView> _watchPlaceViews(
   ];
 }
 
+/// 앞 일차 장소를 **뒤에서부터** 하나씩 다시 찾는 지연 목록.
+/// [previousDayLastPinOf]가 그릴 장소를 찾는 즉시 멈추므로, 앞쪽 장소는 조회하지 않는다.
+/// 목록과 같은 요청([_ResolveScope.requestFor])을 써서 이미 찾은 결과·진행 중 요청을 그대로 쓴다.
+Iterable<PlaceView> _watchPlaceViewsFromLast(
+  WidgetRef ref,
+  List<ModelPlace> places,
+  _ResolveScope scope,
+) {
+  return places.indexed.toList().reversed.map(
+    (entry) => PlaceView(
+      place: entry.$2,
+      order: entry.$1 + 1,
+      resolution: _resolutionOf(
+        ref.watch(placeResolutionProvider(scope.requestFor(entry.$2))),
+      ),
+    ),
+  );
+}
+
 class _TravelMapView extends HookConsumerWidget {
   const _TravelMapView({required this.travel});
 
@@ -125,7 +165,7 @@ class _TravelMapView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final localeName = localeNameOf(context);
     final currentTravel = ref.read(currentTravelProvider.notifier);
     final serviceSearch = ref.watch(serviceSearchProvider);
@@ -156,13 +196,44 @@ class _TravelMapView extends HookConsumerWidget {
       (view) => view.status != PlaceStatus.loading,
     );
 
+    // 2일차 이상이면 바로 앞 일차의 마지막 장소를 "어제" 마커로 그려 동선을 잇는다.
+    final previousTrip = safeTabIndex > 0
+        ? travel.trips[safeTabIndex - 1]
+        : null;
+    final previousDay = previousTrip == null
+        ? null
+        : previousDayLastPinOf(
+            _watchPlaceViewsFromLast(ref, previousTrip.places, scope),
+            l10n.placeLabel,
+            isKakaoMap: isKakaoMap,
+            dayOrder: previousTrip.tripOrder,
+          );
+    final previousDayPin = previousDay?.pin;
+    final travelCenter = GeoPoint(travel.lat, travel.lng);
+
     // 일차의 기본 카메라: 좌표가 있는 장소들이 모두 보이게, 없으면 여행지를 본다.
     // 일차가 바뀌거나 다시 찾기가 끝났을 때만 다시 계산해서 지도가 튀지 않게 한다.
+    // 핀 유무와 여행 좌표도 키에 넣어, 마지막 핀이 사라지거나 여행지를 바꾸면 여행 좌표로 돌아간다.
+    // 어제 핀도 담는다(오늘 핀이 없으면 어제 핀 + 여행지).
+    final hasPins = selectedPins.isNotEmpty;
     final tripCamera = useMemoized(
       () =>
-          fitCameraToPoints([for (final pin in selectedPins) pin.point]) ??
+          fitCameraToPoints(
+            tripCameraPointsOf(
+              selectedPins,
+              previousDayPin: previousDayPin,
+              travelCenter: travelCenter,
+            ),
+          ) ??
           MapCamera(lat: travel.lat, lng: travel.lng, zoom: cityZoom),
-      [selectedTrip.id, isResolutionSettled],
+      [
+        selectedTrip.id,
+        isResolutionSettled,
+        hasPins,
+        previousDayPin?.id,
+        travel.lat,
+        travel.lng,
+      ],
     );
     // 사용자가 특정 장소로 이동시킨 카메라. 그 일차를 보는 동안만 유효하다.
     final focusedCamera = useState<({int tripId, MapCamera camera})?>(null);
@@ -171,8 +242,29 @@ class _TravelMapView extends HookConsumerWidget {
         focused != null && focused.tripId == selectedTrip.id;
     final camera = isFocusedOnSelectedTrip ? focused.camera : tripCamera;
 
+    // 같은 일차에서 마지막 핀이 사라지면(장소 삭제·다른 일차로 이동) 그 장소에 맞춘 초점을 버린다.
+    // 빌드 중에는 상태를 바꿀 수 없어 다음 프레임에 바꾼다.
+    final previousHasPins = usePrevious(hasPins);
+    final previousTripId = usePrevious(selectedTrip.id);
+    final didLoseLastPin =
+        previousHasPins == true &&
+        !hasPins &&
+        isResolutionSettled &&
+        previousTripId == selectedTrip.id;
+    useEffect(() {
+      if (!didLoseLastPin) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focusedCamera.value = null;
+      });
+      return null;
+    }, [didLoseLastPin]);
+
     final searchedMarker = useState<SearchedMarker?>(null);
     final isPanelExpanded = useState(false);
+    // 선택된 일차 목록에만 붙여 "사진 N ›"로 목록 끝(사진 섹션)까지 옮긴다.
+    final placeListController = useScrollController();
+    final selectedDayPhotoCount =
+        ref.watch(dayPhotosProvider(selectedTrip.id)).valueOrNull?.length ?? 0;
 
     useEffect(() {
       void onTabChanged() {
@@ -193,15 +285,16 @@ class _TravelMapView extends HookConsumerWidget {
       );
     }
 
-    void showMessage(String message, {bool isError = false}) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: isError ? AppColors.error : null,
-          behavior: SnackBarBehavior.floating,
-        ),
+    /// 칩에 보이는 "DAY 01 · 3.14". 읽어 줄 때는 [tripLabelOf]를 쓴다.
+    String tripChipLabelOf(ModelTrip trip) {
+      return formatTripChipLabel(
+        dayChip: l10n.dayChip(padDayNumber(trip.tripOrder)),
+        date: travel.dateOfTrip(trip.tripOrder),
       );
+    }
+
+    void showMessage(String message, {bool isError = false}) {
+      showAppSnackBar(context, message, isError: isError);
     }
 
     /// DB 변경을 실행하고, 실패하면 사용자에게 알린다.
@@ -212,6 +305,31 @@ class _TravelMapView extends HookConsumerWidget {
         logErrorSafely('Travel mutation failed', error);
         showMessage(l10n.errorOccurred, isError: true);
       }
+    }
+
+    /// 이미 선택된 일차 칩을 다시 누르면 지도를 그 일차 위치로 되돌린다.
+    /// 지도를 손으로 옮긴 뒤에도 다시 움직이도록 새 카메라 값을 준다.
+    void onRecenterTrip() {
+      focusedCamera.value = (
+        tripId: selectedTrip.id,
+        camera: MapCamera(
+          lat: tripCamera.lat,
+          lng: tripCamera.lng,
+          zoom: tripCamera.zoom,
+        ),
+      );
+    }
+
+    Future<void> onJumpToPhotos() async {
+      final shouldWaitForPanel = !isPanelExpanded.value;
+      isPanelExpanded.value = true;
+      // 접혀 있었으면 목록이 만들어지고 패널이 다 펼쳐진 뒤에 옮긴다.
+      if (shouldWaitForPanel) await Future<void>.delayed(_panelResizeDuration);
+      if (!context.mounted) return;
+      await scrollToListEnd(
+        placeListController,
+        animate: !MediaQuery.disableAnimationsOf(context),
+      );
     }
 
     void moveCameraTo(double lat, double lng) {
@@ -250,6 +368,7 @@ class _TravelMapView extends HookConsumerWidget {
               title: candidate.title,
               address: candidate.address,
               point: point,
+              category: candidate.category,
               fetchedAt: DateTime.now(),
             ),
             languageCode: scope.languageCode,
@@ -307,6 +426,7 @@ class _TravelMapView extends HookConsumerWidget {
           trips: travel.trips,
           initialTripId: tripId ?? selectedTrip.id,
           tripLabelOf: tripLabelOf,
+          tripChipLabelOf: tripChipLabelOf,
           onSave: (userLabel, targetTripId) async {
             final newPlace = NewPlace.fromCandidate(
               candidate,
@@ -373,6 +493,7 @@ class _TravelMapView extends HookConsumerWidget {
               trips: travel.trips,
               initialTripId: selectedTrip.id,
               tripLabelOf: tripLabelOf,
+              tripChipLabelOf: tripChipLabelOf,
               onAdd: (candidate, tripId, userLabel) async {
                 final placeId = await addSearchedPlace(
                   candidate,
@@ -430,7 +551,7 @@ class _TravelMapView extends HookConsumerWidget {
         await showCandidatesSheet(candidates);
       } on SearchException catch (error) {
         debugPrint('Map long-press search failed: $error');
-        showMessage(l10n.searchFailed, isError: true);
+        showMessage(searchErrorMessage(l10n, error), isError: true);
       }
     }
 
@@ -512,6 +633,8 @@ class _TravelMapView extends HookConsumerWidget {
               tripLabelOf: tripLabelOf,
               onSubmit: (edit) => onSubmitPlaceDetail(place, edit),
               onDelete: () => currentTravel.deletePlace(place.id),
+              onSaveCategory: (userCategory) =>
+                  currentTravel.updatePlaceCategory(place.id, userCategory),
               onDirections: directionsUri == null
                   ? null
                   : () => onOpenMapUri(directionsUri),
@@ -521,6 +644,37 @@ class _TravelMapView extends HookConsumerWidget {
           },
         ),
       );
+    }
+
+    /// 마커를 누르면 그 장소로 옮기고 빠른 동작 시트를 띄운다.
+    /// [자세히 보기]를 누르면 시트를 닫고 상세 시트를 연다(앞 일차 장소는 그 일차 기준).
+    Future<void> onTapPin(MapPin pin) async {
+      final view = pin.isPreviousDay
+          ? previousDay?.view
+          : selectedViews.where((view) => view.place.id == pin.id).firstOrNull;
+      if (view == null) return;
+      moveCameraTo(pin.point.lat, pin.point.lng);
+
+      // 외부 URL에는 사용자 이름이나 "장소"만 넣는다(API 상호 금지).
+      final directionsUri = PlaceLinkTarget.ofPlace(
+        view.place,
+        fallbackLabel: l10n.placeFallback,
+      ).directionsUri;
+      final shouldShowDetail = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) => BotSheetPlaceQuick(
+          view: view,
+          previousDayOrder: pin.previousDayOrder,
+          onDirections: directionsUri == null
+              ? null
+              : () => onOpenMapUri(directionsUri),
+          onShowDetail: () => Navigator.pop(sheetContext, true),
+        ),
+      );
+      if (shouldShowDetail != true || !context.mounted) return;
+      onTapPlace(view);
     }
 
     // ------------------------------------------------------ 여행·일차 수정
@@ -548,9 +702,17 @@ class _TravelMapView extends HookConsumerWidget {
     }
 
     Future<void> onDeleteDay() async {
+      final unsavedPhotoCount = await ref
+          .read(photoRepositoryProvider)
+          .countUnsavedOfTrip(selectedTrip.id);
+      if (!context.mounted) return;
       final isConfirmed = await showDeleteConfirmDialog(
         context,
-        message: l10n.deleteDayConfirm(selectedTrip.tripOrder),
+        message: [
+          l10n.deleteDayConfirm(selectedTrip.tripOrder),
+          if (unsavedPhotoCount > 0)
+            l10n.photoDeleteUnsavedWarning(unsavedPhotoCount),
+        ].join('\n'),
       );
       if (!isConfirmed) return;
       await runMutation(() => currentTravel.deleteTrip(selectedTrip.id));
@@ -558,15 +720,22 @@ class _TravelMapView extends HookConsumerWidget {
 
     Future<void> onShare() async {
       final shareOrigin = globalRectOf(context);
+      final text = await showSharePreview(
+        context,
+        hasMemo: hasShareableMemo(travel),
+        buildText: ({required includeMemo}) => buildItineraryText(
+          travel: travel,
+          dayLabel: l10n.dayLabel,
+          placeLabel: l10n.placeLabel,
+          localeName: localeName,
+          emptyDayText: l10n.noPlacesYet,
+          includeMemo: includeMemo,
+        ),
+      );
+      if (text == null) return;
       try {
         await shareText(
-          buildItineraryText(
-            travel: travel,
-            dayLabel: l10n.dayLabel,
-            placeLabel: l10n.placeLabel,
-            localeName: localeName,
-            emptyDayText: l10n.noPlacesYet,
-          ),
+          text,
           subject: travel.travelName,
           sharePositionOrigin: shareOrigin,
         );
@@ -576,248 +745,235 @@ class _TravelMapView extends HookConsumerWidget {
       }
     }
 
-    void onSelectMenu(_MapMenuAction action) {
-      switch (action) {
-        case _MapMenuAction.editTravel:
-          onEditTravel();
-        case _MapMenuAction.manualPin:
-          onManualPin();
-        case _MapMenuAction.addDay:
-          onAddDay();
-        case _MapMenuAction.deleteDay:
-          onDeleteDay();
-      }
+    // 접힌 패널은 내용(머리·칩 줄) 높이만큼만 차지한다.
+    final panelHeight = isPanelExpanded.value
+        ? MediaQuery.sizeOf(context).height * _panelExpandedHeightFraction
+        : null;
+    final placeCount = travel.trips.fold<int>(
+      0,
+      (count, trip) => count + trip.places.length,
+    );
+    final panelCode = l10n.panelCode(
+      cityCodeOf(
+        travel.placeName.trim().isEmpty ? travel.travelName : travel.placeName,
+      ),
+      tripCount,
+    );
+    final panelSemantics =
+        '${l10n.tripDayCount(tripCount)} · ${l10n.tripPlaceCount(placeCount)}';
+
+    void onPanelDragEnd(DragEndDetails details) {
+      final velocity = details.primaryVelocity ?? 0;
+      if (velocity < -_panelDragVelocity) isPanelExpanded.value = true;
+      if (velocity > _panelDragVelocity) isPanelExpanded.value = false;
     }
 
-    final panelHeightFraction = isPanelExpanded.value
-        ? _panelExpandedHeightFraction
-        : _panelCollapsedHeightFraction;
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: TripMap(
-                        isKorea: travel.isInKorea,
-                        camera: camera,
-                        pins: selectedPins,
-                        searchedMarker: searchedMarker.value,
-                        onLongPressMap: onLongPressMap,
-                      ),
-                    ),
-                    // 지도 아래쪽 모서리에는 카카오·구글 로고가 있어 아무것도 올리지 않는다.
-                    if (isResolutionSettled &&
-                        selectedPins.length < selectedViews.length)
-                      Positioned(
-                        left: 16,
-                        top:
-                            MediaQuery.paddingOf(context).top +
-                            _searchBarTopGap +
-                            _searchBarHeight +
-                            _badgeGap,
-                        child: _MapPinsReadyBadge(
-                          ready: selectedPins.length,
-                          total: selectedViews.length,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              AnimatedContainer(
-                duration: _panelResizeDuration,
-                height: MediaQuery.sizeOf(context).height * panelHeightFraction,
-                decoration: BoxDecoration(
-                  color: theme.cardColor,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(20),
-                  ),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
+    // 지도는 밝은 색이라 다크 모드에서도 상태 표시줄 글자를 어둡게 둔다.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                Expanded(
+                  child: Stack(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 20, right: 4),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  travel.travelName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => isPanelExpanded.value =
-                                  !isPanelExpanded.value,
-                              tooltip: MaterialLocalizations.of(
-                                context,
-                              ).expandedIconTapHint,
-                              icon: Icon(
-                                isPanelExpanded.value
-                                    ? Icons.expand_more
-                                    : Icons.expand_less,
-                                color: theme.hintColor,
-                              ),
-                            ),
-                          ],
+                      Positioned.fill(
+                        child: TripMap(
+                          isKorea: travel.isInKorea,
+                          camera: camera,
+                          pins: selectedPins,
+                          previousDayPin: previousDayPin,
+                          searchedMarker: searchedMarker.value,
+                          onLongPressMap: onLongPressMap,
+                          onTapPin: onTapPin,
                         ),
                       ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TabBar(
-                              controller: tabController,
-                              isScrollable: tripCount > _maxFixedTabCount,
-                              tabAlignment: tripCount > _maxFixedTabCount
-                                  ? TabAlignment.start
-                                  : null,
-                              tabs: [
-                                for (final trip in travel.trips)
-                                  Tab(text: tripLabelOf(trip)),
-                              ],
-                            ),
+                      // 지도 아래쪽 모서리에는 카카오·구글 로고가 있어 아무것도 올리지 않는다.
+                      if (isResolutionSettled &&
+                          selectedPins.length < selectedViews.length)
+                        Positioned(
+                          left: AppSpacing.l,
+                          top:
+                              MediaQuery.paddingOf(context).top +
+                              _searchBarTopGap +
+                              AppSizes.floatingBarHeight +
+                              _badgeGap,
+                          child: _MapPinsReadyBadge(
+                            ready: selectedPins.length,
+                            total: selectedViews.length,
                           ),
-                          Tooltip(
-                            message: l10n.addDay,
-                            child: TextButton.icon(
-                              onPressed: tripCount >= maxTripDays
-                                  ? null
-                                  : onAddDay,
-                              icon: const Icon(Icons.add, size: 18),
-                              label: Text(l10n.addDayShort),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: TabBarView(
-                          controller: tabController,
-                          children: [
-                            for (final trip in travel.trips)
-                              _TripPlaceList(
-                                places: trip.places,
-                                scope: scope,
-                                onTapPlace: onTapPlace,
-                                onSearchPlace: onSearchPlace,
-                                onManualPin: () => onManualPin(tripId: trip.id),
-                                onReorder: (oldIndex, newIndex) => runMutation(
-                                  () => currentTravel.reorderPlaces(
-                                    trip.id,
-                                    oldIndex,
-                                    newIndex,
-                                  ),
-                                ),
-                              ),
-                          ],
                         ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
-
-          // 상단 검색 바
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + _searchBarTopGap,
-            left: 16,
-            right: 16,
-            child: Material(
-              color: theme.cardColor,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(25),
-              clipBehavior: Clip.antiAlias,
-              child: SizedBox(
-                height: _searchBarHeight,
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () =>
-                          Navigator.popUntil(context, ModalRoute.withName('/')),
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      icon: const Icon(Icons.arrow_back),
+                AnimatedSize(
+                  duration: _panelResizeDuration,
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    height: panelHeight,
+                    decoration: BoxDecoration(
+                      color: colors.bg,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(AppRadius.sheet),
+                      ),
+                      boxShadow: AppShadows.panel,
                     ),
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: l10n.searchPlace,
-                        // 안쪽 InkWell의 탭 동작이 제외되므로 여기서 직접 연결한다.
-                        onTap: onSearchPlace,
-                        excludeSemantics: true,
-                        child: InkWell(
-                          onTap: onSearchPlace,
-                          child: Container(
-                            height: double.infinity,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Row(
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onVerticalDragEnd: onPanelDragEnd,
+                            child: Column(
                               children: [
-                                Icon(Icons.search, color: theme.hintColor),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    l10n.searchPlace,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: theme.hintColor,
-                                    ),
+                                const SizedBox(height: AppSpacing.m),
+                                const SheetHandle(),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.screen,
+                                    AppSpacing.s,
+                                    AppSpacing.s,
+                                    AppSpacing.m,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Semantics(
+                                          header: true,
+                                          child: Text(
+                                            travel.travelName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.panelTitle
+                                                .copyWith(color: colors.ink),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.s),
+                                      Text(
+                                        panelCode,
+                                        semanticsLabel: panelSemantics,
+                                        style: AppTextStyles.monoLabelLarge
+                                            .copyWith(
+                                              letterSpacing: 1,
+                                              color: colors.inkMuted,
+                                            ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () => isPanelExpanded.value =
+                                            !isPanelExpanded.value,
+                                        tooltip: MaterialLocalizations.of(
+                                          context,
+                                        ).expandedIconTapHint,
+                                        icon: Icon(
+                                          isPanelExpanded.value
+                                              ? CupertinoIcons.chevron_down
+                                              : CupertinoIcons.chevron_up,
+                                          color: colors.inkMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
+                          DayPillRow(
+                            trips: travel.trips,
+                            selectedIndex: safeTabIndex,
+                            tripLabelOf: tripLabelOf,
+                            tripChipLabelOf: tripChipLabelOf,
+                            onSelected: (index) =>
+                                tabController.animateTo(index),
+                            onReselected: onRecenterTrip,
+                            onAddDay: tripCount >= maxTripDays
+                                ? null
+                                : onAddDay,
+                          ),
+                          if (selectedDayPhotoCount > 0)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  right: AppSpacing.screen - AppSpacing.m,
+                                ),
+                                child: PhotoJumpButton(
+                                  photoCount: selectedDayPhotoCount,
+                                  onPressed: onJumpToPhotos,
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox(height: AppSpacing.s),
+                          if (isPanelExpanded.value) ...[
+                            Divider(
+                              height: _panelDividerThickness,
+                              thickness: _panelDividerThickness,
+                              color: colors.line,
+                            ),
+                            Expanded(
+                              child: TabBarView(
+                                controller: tabController,
+                                children: [
+                                  for (final (index, trip)
+                                      in travel.trips.indexed)
+                                    _TripPlaceList(
+                                      day: PhotoDay(
+                                        trip: trip,
+                                        date: travel.dateOfTrip(trip.tripOrder),
+                                      ),
+                                      places: trip.places,
+                                      scope: scope,
+                                      scrollController: index == safeTabIndex
+                                          ? placeListController
+                                          : null,
+                                      onTapPlace: onTapPlace,
+                                      onSearchPlace: onSearchPlace,
+                                      onManualPin: () =>
+                                          onManualPin(tripId: trip.id),
+                                      onReorder: (oldIndex, newIndex) =>
+                                          runMutation(
+                                            () => currentTravel.reorderPlaces(
+                                              trip.id,
+                                              oldIndex,
+                                              newIndex,
+                                            ),
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: onShare,
-                      tooltip: l10n.share,
-                      icon: const Icon(Icons.ios_share),
-                    ),
-                    PopupMenuButton<_MapMenuAction>(
-                      tooltip: l10n.more,
-                      onSelected: onSelectMenu,
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: _MapMenuAction.editTravel,
-                          child: Text(l10n.editTravel),
-                        ),
-                        PopupMenuItem(
-                          value: _MapMenuAction.manualPin,
-                          child: Text(l10n.manualPin),
-                        ),
-                        PopupMenuItem(
-                          value: _MapMenuAction.addDay,
-                          child: Text(l10n.addDay),
-                        ),
-                        PopupMenuItem(
-                          value: _MapMenuAction.deleteDay,
-                          enabled: tripCount > minTripDays,
-                          child: Text(l10n.deleteDay),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
+              ],
+            ),
+
+            // 상단 떠 있는 바
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + _searchBarTopGap,
+              left: AppSpacing.l,
+              right: AppSpacing.l,
+              child: MapTopBar(
+                onBack: () =>
+                    Navigator.popUntil(context, ModalRoute.withName('/')),
+                onSearch: onSearchPlace,
+                onShare: onShare,
+                onEditTravel: onEditTravel,
+                onDeleteDay: tripCount > minTripDays ? onDeleteDay : null,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -826,16 +982,22 @@ class _TravelMapView extends HookConsumerWidget {
 /// 한 일차의 목록. 보이는 일차의 장소만 다시 찾는다.
 class _TripPlaceList extends ConsumerWidget {
   const _TripPlaceList({
+    required this.day,
     required this.places,
     required this.scope,
+    required this.scrollController,
     required this.onTapPlace,
     required this.onSearchPlace,
     required this.onManualPin,
     required this.onReorder,
   });
 
+  final PhotoDay day;
   final List<ModelPlace> places;
   final _ResolveScope scope;
+
+  /// 선택된 일차에만 붙는다(사진 섹션으로 스크롤할 때 쓴다).
+  final ScrollController? scrollController;
   final ValueChanged<PlaceView> onTapPlace;
   final VoidCallback onSearchPlace;
   final VoidCallback onManualPin;
@@ -843,8 +1005,11 @@ class _TripPlaceList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final views = _watchPlaceViews(ref, places, scope);
     return ListPlaces(
-      places: _watchPlaceViews(ref, places, scope),
+      footer: PhotoDayFooter(day: day),
+      places: views,
+      scrollController: scrollController,
       onTapPlace: onTapPlace,
       onReorder: onReorder,
       onSearchPlace: onSearchPlace,
@@ -862,17 +1027,21 @@ class _MapPinsReadyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
-    return Material(
-      color: theme.cardColor.withValues(alpha: 0.9),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Text(
-          AppLocalizations.of(context).mapPinsReady(ready, total),
-          style: theme.textTheme.labelSmall,
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.m,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: colors.ticket,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        boxShadow: AppShadows.floating,
+      ),
+      child: Text(
+        AppLocalizations.of(context).mapPinsReady(ready, total),
+        style: AppTextStyles.caption.copyWith(color: colors.inkSub),
       ),
     );
   }

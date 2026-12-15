@@ -14,7 +14,7 @@ import 'package:pj_trip/utils/safe_log.dart';
 /// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
 abstract final class AppDatabase {
   static const String _fileName = 'pj_trip_v3.db';
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
     version: schemaVersion,
@@ -72,6 +72,7 @@ abstract final class AppDatabase {
     if (oldVersion < 5) await _migrateToV5(database);
     if (oldVersion < 6) await _migrateToV6(database);
     if (oldVersion < 7) await _migrateToV7(database);
+    if (oldVersion < 8) await _migrateToV8(database);
   }
 
   static Future<void> _createV1(Database database) async {
@@ -312,6 +313,42 @@ abstract final class AppDatabase {
       WHEN $changed
       BEGIN
         $touch WHERE id IN (SELECT travelId FROM trip WHERE id IN (OLD.tripId, NEW.tripId));
+      END
+    ''');
+  }
+
+  /// 개인 기록은 공유 일정의 수정 시각을 갱신하는 V7 트리거에 포함하지 않는다.
+  static Future<void> _migrateToV8(Database db) async {
+    final tripColumns = await db.rawQuery('PRAGMA table_info(trip)');
+    final names = tripColumns.map((column) => column['name']).toSet();
+    if (!names.contains('journal')) {
+      await db.execute(
+        "ALTER TABLE trip ADD COLUMN journal TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    if (!names.contains('mood')) {
+      await db.execute('ALTER TABLE trip ADD COLUMN mood TEXT');
+    }
+    if (!names.contains('coverPhotoId')) {
+      await db.execute('ALTER TABLE trip ADD COLUMN coverPhotoId TEXT');
+    }
+    final placeColumns = await db.rawQuery('PRAGMA table_info(place)');
+    if (!placeColumns.any((column) => column['name'] == 'routeLocked')) {
+      await db.execute(
+        'ALTER TABLE place ADD COLUMN routeLocked INTEGER CHECK (routeLocked IN (0, 1))',
+      );
+    }
+    if (!placeColumns.any((column) => column['name'] == 'visited')) {
+      await db.execute(
+        'ALTER TABLE place ADD COLUMN visited INTEGER NOT NULL DEFAULT 0 CHECK (visited IN (0, 1))',
+      );
+    }
+    // 외래 키 설정과 관계없이 선택한 사진을 지우면 해당 일차의 표지도 해제한다.
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS clear_day_cover AFTER DELETE ON photo
+      BEGIN
+        UPDATE trip SET coverPhotoId = NULL
+        WHERE id = OLD.trip_id AND coverPhotoId = OLD.id;
       END
     ''');
   }

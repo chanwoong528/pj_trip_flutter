@@ -20,6 +20,8 @@ class ModelPlace {
     this.memo = '',
     this.visitTime,
     this.userCategory,
+    this.visited = false,
+    this.routeLocked,
   });
 
   final int id;
@@ -52,6 +54,33 @@ class ModelPlace {
   /// 사용자가 직접 고른 분류. 자동(카카오 실시간 분류)으로 두면 null.
   final PlaceCategory? userCategory;
 
+  /// 실제로 다녀왔다고 표시한 장소. 예정 시각과는 별개다.
+  final bool visited;
+
+  /// null이면 출발지와 시간 지정 장소를 자동으로 고정한다.
+  final bool? routeLocked;
+
+  ModelPlace withVisitTime(String? time) => _copy(time, routeLocked);
+
+  ModelPlace withRouteLock(bool? locked) => _copy(visitTime, locked);
+
+  ModelPlace _copy(String? time, bool? locked) => ModelPlace(
+    id: id,
+    tripId: tripId,
+    placeOrder: placeOrder,
+    provider: provider,
+    providerPlaceId: providerPlaceId,
+    userQuery: userQuery,
+    userLabel: userLabel,
+    pin: pin,
+    pinSource: pinSource,
+    memo: memo,
+    visitTime: time,
+    userCategory: userCategory,
+    visited: visited,
+    routeLocked: locked,
+  );
+
   factory ModelPlace.fromMap(Map<String, dynamic> map) {
     final pinLat = map['pinLat'] as num?;
     final pinLng = map['pinLng'] as num?;
@@ -71,6 +100,8 @@ class ModelPlace {
       memo: map['memo'] as String? ?? '',
       visitTime: map['visitTime'] as String?,
       userCategory: PlaceCategory.tryParse(map['userCategory']),
+      visited: map['visited'] == 1,
+      routeLocked: map['routeLocked'] == null ? null : map['routeLocked'] == 1,
     );
   }
 
@@ -86,6 +117,8 @@ class ModelPlace {
     'memo': memo,
     'visitTime': visitTime,
     'userCategory': userCategory?.dbValue,
+    if (visited) 'visited': true,
+    if (routeLocked != null) 'routeLocked': routeLocked,
   };
 }
 

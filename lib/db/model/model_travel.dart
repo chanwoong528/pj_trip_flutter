@@ -110,6 +110,15 @@ class ModelTravel {
     );
   }
 
+  /// 저장을 마쳐도 열려 있는 공유창의 사본에 새 시각을 반영한다.
+  ModelTravel withDayTimes(int tripId, Map<int, String?> changes) => copyWith(
+    modifiedAt: DateTime.now(),
+    trips: [
+      for (final trip in trips)
+        if (trip.id == tripId) trip.withVisitTimes(changes) else trip,
+    ],
+  );
+
   Map<String, dynamic> toBackupJson() => {
     'travelName': travelName,
     'placeName': placeName,

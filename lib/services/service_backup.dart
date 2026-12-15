@@ -8,58 +8,92 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/services/photo_backup.dart';
 import 'package:pj_trip/utils/date_key.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
-const String _backupFileExtension = 'json';
+/// 미리보기 시점에는 파일을 추가하거나 DB를 변경하지 않는다.
+typedef PickedBackup = ({
+  BackupPreview preview,
+  Future<int> Function() restore,
+});
 
-/// 여행 데이터를 JSON 파일로 내보내고(공유 시트) 다시 가져온다.
-/// 서버가 없으므로 기기 변경·재설치 시 데이터를 옮기는 유일한 수단이다.
 class ServiceBackup {
   ServiceBackup(this._repository);
 
   final TravelRepository _repository;
 
-  /// 백업 파일을 만들어 공유 시트로 넘긴다(파일 앱 저장, 메일, 메신저 등).
-  Future<void> exportAndShare({Rect? sharePositionOrigin}) async {
-    final backup = await _repository.exportBackup();
-    final directory = await getTemporaryDirectory();
-    final fileName =
-        'trip_backup_${toDateKey(DateTime.now())}.$_backupFileExtension';
-    final file = File(join(directory.path, fileName));
-    await file.writeAsString(jsonEncode(backup));
-
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'application/json')],
-        sharePositionOrigin: sharePositionOrigin,
-      ),
+  /// 일정과 개인 기록은 JSON, 사용자가 사진까지 선택한 경우에만 ZIP을 만든다.
+  Future<void> exportAndShare({
+    Rect? sharePositionOrigin,
+    bool includePhotos = false,
+  }) async {
+    final directory = await (await getTemporaryDirectory()).createTemp(
+      'trip_export_',
     );
+    try {
+      final ext = includePhotos ? 'zip' : 'json';
+      final fileName = 'trip_backup_${toDateKey(DateTime.now())}.$ext';
+      final file = File(join(directory.path, fileName));
+      if (includePhotos) {
+        await PhotoBackup(_repository).write(file);
+      } else {
+        final backup = await _repository.exportBackup();
+        await file.writeAsString(jsonEncode(backup));
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType: includePhotos ? 'application/zip' : 'application/json',
+            ),
+          ],
+          sharePositionOrigin: sharePositionOrigin,
+        ),
+      );
+    } finally {
+      // 앱이 이번 내보내기만을 위해 만든 임시 사본이다.
+      try {
+        await directory.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        logErrorSafely('Could not clear backup cache', error);
+      }
+    }
   }
 
-  /// 사용자가 백업 파일을 고르게 하고 그 내용을 읽는다. 아직 DB에는 쓰지 않는다.
-  /// 선택을 취소하면 null. JSON이 아니거나 형식이 다르면 [FormatException].
-  Future<Map<String, dynamic>?> pickBackup() async {
+  Future<File?> pickFile() async {
     final pickedFiles = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: [_backupFileExtension],
+      allowedExtensions: const ['json', 'zip'],
     );
     final path = pickedFiles.firstOrNull?.path;
-    if (path == null) return null;
+    return path == null ? null : File(path);
+  }
 
-    final decoded = jsonDecode(await File(path).readAsString());
+  Future<PickedBackup> readBackup(File file) async {
+    if (extension(file.path).toLowerCase() == '.zip') {
+      final archive = PhotoBackup(_repository);
+      final info = await file.stat();
+      final preview = await archive.preview(file);
+      return (
+        preview: preview,
+        restore: () async {
+          final latest = await file.stat();
+          if (info.size != latest.size || info.modified != latest.modified) {
+            throw const FormatException('Backup changed after preview.');
+          }
+          return archive.restore(file);
+        },
+      );
+    }
+    final decoded = jsonDecode(await file.readAsString());
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Not a trip backup file.');
     }
-    return decoded;
-  }
-
-  /// 가져오기 확인에 보여줄 요약(추가될 여행 수, 재연결이 필요한 구버전 장소 수).
-  BackupPreview preview(Map<String, dynamic> backup) {
-    return _repository.previewBackup(backup);
-  }
-
-  /// 읽어 둔 백업을 기존 여행에 추가한다. 가져온 여행 수를 반환.
-  Future<int> importBackup(Map<String, dynamic> backup) {
-    return _repository.importBackup(backup);
+    return (
+      preview: _repository.previewBackup(decoded),
+      restore: () => _repository.importBackup(decoded),
+    );
   }
 }

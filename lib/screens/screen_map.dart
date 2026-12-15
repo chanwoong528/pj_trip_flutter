@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'package:pj_trip/components/map/trip_map.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/components/ui/bot_sheet_meeting.dart';
 import 'package:pj_trip/components/ui/bot_sheet_place_detail.dart';
 import 'package:pj_trip/components/ui/bot_sheet_place_quick.dart';
 import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
@@ -31,6 +32,9 @@ import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/domain/place_view.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_day_route.dart';
+import 'package:pj_trip/screens/screen_day_timing.dart';
+import 'package:pj_trip/screens/screen_journal.dart';
 import 'package:pj_trip/screens/screen_manual_pin.dart';
 import 'package:pj_trip/screens/screen_search.dart';
 import 'package:pj_trip/services/place_resolver/place_resolver.dart';
@@ -630,6 +634,36 @@ class _TravelMapView extends HookConsumerWidget {
       );
     }
 
+    Future<void> openMeeting(BuildContext sheetContext, int placeId) async {
+      var edited = false;
+      await showMeetingNotice(
+        sheetContext,
+        travel: travel,
+        placeId: placeId,
+        onSaveTimes:
+            ({
+              required travelId,
+              required tripId,
+              required expected,
+              required changes,
+            }) async {
+              await currentTravel.updateDayTimes(
+                travelId: travelId,
+                tripId: tripId,
+                expected: expected,
+                changes: changes,
+              );
+              edited = true;
+            },
+      );
+      // 저장 전 시각으로 열린 상세 시트가 새 값을 다시 덮어쓰지 않게 한다.
+      if (edited &&
+          sheetContext.mounted &&
+          ModalRoute.of(sheetContext)?.isCurrent == true) {
+        Navigator.pop(sheetContext);
+      }
+    }
+
     void onTapPlace(PlaceView view) {
       final place = view.place;
       final point = drawablePointOf(view, isKakaoMap: isKakaoMap);
@@ -670,6 +704,7 @@ class _TravelMapView extends HookConsumerWidget {
               trips: travel.trips,
               tripLabelOf: tripLabelOf,
               onSubmit: (edit) => onSubmitPlaceDetail(place, edit),
+              onMeeting: () => openMeeting(context, place.id),
               onDelete: () => currentTravel.deletePlace(place.id),
               onSaveCategory: (userCategory) =>
                   currentTravel.updatePlaceCategory(place.id, userCategory),
@@ -705,6 +740,7 @@ class _TravelMapView extends HookConsumerWidget {
         builder: (sheetContext) => BotSheetPlaceQuick(
           view: view,
           previousDayOrder: pin.previousDayOrder,
+          onMeeting: () => openMeeting(sheetContext, view.place.id),
           onDirections: directionsUri == null
               ? null
               : () => onOpenMapUri(directionsUri),
@@ -771,6 +807,7 @@ class _TravelMapView extends HookConsumerWidget {
       final text = await showSharePreview(
         context,
         travel: travel,
+        onSaveTimes: currentTravel.updateDayTimes,
         onRenamePlace: currentTravel.updatePlaceLabel,
       );
       if (text == null) return;
@@ -891,6 +928,26 @@ class _TravelMapView extends HookConsumerWidget {
                             onDragEnd: onPanelDragEnd,
                             photoCount: selectedDayPhotoCount,
                             onPhotos: onJumpToPhotos,
+                            onRoute: selectedViews.length < 2
+                                ? null
+                                : !isResolutionSettled
+                                ? () => showMessage(l10n.routeLoading)
+                                : () => showDayRoute(
+                                    context,
+                                    travel: travel,
+                                    trip: selectedTrip,
+                                    views: selectedViews,
+                                    onSave: currentTravel.applyDayRoute,
+                                    onCheck: onTapPlace,
+                                  ),
+                            onTiming: selectedTrip.places.isEmpty
+                                ? null
+                                : () => showDayTiming(
+                                    context,
+                                    travel: travel,
+                                    tripId: selectedTrip.id,
+                                    onSave: currentTravel.updateDayTimes,
+                                  ),
                             days: DayPillRow(
                               trips: travel.trips,
                               selectedIndex: safeTabIndex,
@@ -921,6 +978,11 @@ class _TravelMapView extends HookConsumerWidget {
                                   for (final (index, trip)
                                       in travel.trips.indexed)
                                     _TripPlaceList(
+                                      onJournal: () => openTravelJournal(
+                                        context,
+                                        travel,
+                                        tripId: trip.id,
+                                      ),
                                       day: PhotoDay(
                                         trip: trip,
                                         date: travel.dateOfTrip(trip.tripOrder),
@@ -987,6 +1049,8 @@ class _ItineraryHeader extends StatelessWidget {
     required this.onDragEnd,
     required this.photoCount,
     required this.onPhotos,
+    required this.onRoute,
+    required this.onTiming,
     required this.days,
     required this.onFirstPlace,
   });
@@ -999,6 +1063,8 @@ class _ItineraryHeader extends StatelessWidget {
   final GestureDragEndCallback onDragEnd;
   final int photoCount;
   final VoidCallback onPhotos;
+  final VoidCallback? onRoute;
+  final VoidCallback? onTiming;
   final DayPillRow days;
   final VoidCallback? onFirstPlace;
 
@@ -1013,7 +1079,17 @@ class _ItineraryHeader extends StatelessWidget {
     final titleSize = MediaQuery.textScalerOf(
       context,
     ).scale(AppTextStyles.panelTitle.fontSize!);
-    final showCode = !short && size.width >= 12 * titleSize;
+    final showCode =
+        !short &&
+        size.width >=
+            12 * titleSize +
+                (onTiming == null
+                    ? 90
+                    : onRoute == null
+                    ? 172
+                    : 262);
+    final iconOnly =
+        short || size.width < (onRoute == null ? 13 : 15) * titleSize;
     final photoButton = photoCount > 0
         ? PhotoJumpButton(photoCount: photoCount, onPressed: onPhotos)
         : null;
@@ -1076,6 +1152,38 @@ class _ItineraryHeader extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (onRoute != null)
+                  if (iconOnly)
+                    IconButton(
+                      onPressed: onRoute,
+                      tooltip: AppLocalizations.of(context).routeTitle,
+                      icon: const Icon(Icons.route_outlined),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: onRoute,
+                      icon: const Icon(
+                        Icons.route_outlined,
+                        size: AppSizes.icon,
+                      ),
+                      label: Text(AppLocalizations.of(context).dayRoute),
+                    ),
+                if (onTiming != null)
+                  if (iconOnly)
+                    IconButton(
+                      onPressed: onTiming,
+                      tooltip: AppLocalizations.of(context).dayTiming,
+                      icon: const Icon(CupertinoIcons.clock),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: onTiming,
+                      icon: const Icon(
+                        CupertinoIcons.clock,
+                        size: AppSizes.icon,
+                      ),
+                      label: Text(AppLocalizations.of(context).dayTiming),
+                    ),
                 if (short && photoButton != null)
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: size.width * .30),
@@ -1109,6 +1217,7 @@ class _ItineraryHeader extends StatelessWidget {
 /// 한 일차의 목록. 보이는 일차의 장소만 다시 찾는다.
 class _TripPlaceList extends ConsumerWidget {
   const _TripPlaceList({
+    required this.onJournal,
     required this.day,
     required this.places,
     required this.scope,
@@ -1120,6 +1229,7 @@ class _TripPlaceList extends ConsumerWidget {
   });
 
   final PhotoDay day;
+  final VoidCallback onJournal;
   final List<ModelPlace> places;
   final _ResolveScope scope;
 
@@ -1134,7 +1244,7 @@ class _TripPlaceList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final views = _watchPlaceViews(ref, places, scope);
     return ListPlaces(
-      footer: PhotoDayFooter(day: day),
+      footer: PhotoDayFooter(day: day, onJournal: onJournal),
       places: views,
       scrollController: scrollController,
       onTapPlace: onTapPlace,

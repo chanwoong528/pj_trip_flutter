@@ -71,6 +71,7 @@ class BotSheetPlaceDetail extends HookWidget {
     required this.onDelete,
     required this.onSaveCategory,
     this.onDirections,
+    this.onMeeting,
     this.onOpenInMap,
     this.onRelink,
   });
@@ -91,6 +92,9 @@ class BotSheetPlaceDetail extends HookWidget {
   /// 링크를 만들 수 없으면(연결 안 된 장소) null.
   final VoidCallback? onDirections;
   final VoidCallback? onOpenInMap;
+
+  /// 저장된 이름·일차·방문 시간으로 집합 공지를 연다.
+  final VoidCallback? onMeeting;
 
   /// 다시 검색해 같은 행에 연결한다.
   final VoidCallback? onRelink;
@@ -344,7 +348,32 @@ class BotSheetPlaceDetail extends HookWidget {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  ?primaryAction,
+                  Row(
+                    children: [
+                      if (primaryAction != null) Expanded(child: primaryAction),
+                      if (primaryAction != null && onMeeting != null)
+                        const SizedBox(width: AppSpacing.s),
+                      if (onMeeting != null)
+                        Expanded(
+                          child: WeakButton(
+                            onPressed: isDirty || isBusy.value
+                                ? null
+                                : onMeeting,
+                            icon: CupertinoIcons.person_2,
+                            label: l10n.meetingAction,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (onMeeting != null && isDirty) ...[
+                    const SizedBox(height: AppSpacing.s),
+                    Text(
+                      l10n.meetingSaveFirst,
+                      style: AppTextStyles.caption.copyWith(
+                        color: colors.inkSub,
+                      ),
+                    ),
+                  ],
                   if (onOpenInMap != null)
                     Center(
                       child: TextButton(

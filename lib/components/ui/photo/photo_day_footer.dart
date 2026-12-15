@@ -21,9 +21,10 @@ const double _textButtonInset = AppSpacing.m;
 /// 머리("PHOTOS · N" + [사진 넣기]) → 복구 상태(고르지 않은 사진·사진첩 저장 실패) → 사진 줄.
 /// 사진도 초안도 없으면 머리만 보여 준다.
 class PhotoDayFooter extends ConsumerStatefulWidget {
-  const PhotoDayFooter({super.key, required this.day});
+  const PhotoDayFooter({super.key, required this.day, this.onJournal});
 
   final PhotoDay day;
+  final VoidCallback? onJournal;
 
   @override
   ConsumerState<PhotoDayFooter> createState() => _PhotoDayFooterState();
@@ -72,6 +73,7 @@ class _PhotoDayFooterState extends ConsumerState<PhotoDayFooter> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _PhotoSectionHeader(
+            onJournal: _isBusy ? null : widget.onJournal,
             photoCount: photos.length,
             onAddPhotos: _isBusy
                 ? null
@@ -141,11 +143,13 @@ class _PhotoDayFooterState extends ConsumerState<PhotoDayFooter> {
 /// 섹션 머리: 왼쪽 모노 라벨("PHOTOS · N" 또는 "PHOTOS"), 오른쪽 [사진 넣기] 글자 버튼.
 class _PhotoSectionHeader extends StatelessWidget {
   const _PhotoSectionHeader({
+    required this.onJournal,
     required this.photoCount,
     required this.onAddPhotos,
   });
 
   final int photoCount;
+  final VoidCallback? onJournal;
   final VoidCallback? onAddPhotos;
 
   @override
@@ -172,11 +176,33 @@ class _PhotoSectionHeader extends StatelessWidget {
               ),
             ),
           ),
-          TextButton.icon(
-            onPressed: onAddPhotos,
-            icon: const Icon(CupertinoIcons.camera),
-            label: Text(l10n.photoAdd),
-          ),
+          if (onJournal != null)
+            if (MediaQuery.sizeOf(context).width <
+                MediaQuery.textScalerOf(context).scale(350))
+              IconButton(
+                onPressed: onJournal,
+                tooltip: l10n.journalName,
+                icon: const Icon(CupertinoIcons.book),
+              )
+            else
+              TextButton.icon(
+                onPressed: onJournal,
+                icon: const Icon(CupertinoIcons.book),
+                label: Text(l10n.journalShort),
+              ),
+          if (MediaQuery.sizeOf(context).width <
+              MediaQuery.textScalerOf(context).scale(245))
+            IconButton(
+              onPressed: onAddPhotos,
+              icon: const Icon(CupertinoIcons.camera),
+              tooltip: l10n.photoAdd,
+            )
+          else
+            TextButton.icon(
+              onPressed: onAddPhotos,
+              icon: const Icon(CupertinoIcons.camera),
+              label: Text(l10n.photoAdd),
+            ),
         ],
       ),
     );

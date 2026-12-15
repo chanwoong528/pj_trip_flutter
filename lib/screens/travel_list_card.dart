@@ -7,6 +7,7 @@ import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/travel_card.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_journal.dart';
 import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
 import 'package:pj_trip/store/pods_photo.dart';
@@ -70,6 +71,23 @@ class TravelListCard extends ConsumerWidget {
       final text = await showSharePreview(
         context,
         travel: travel,
+        onSaveTimes:
+            ({
+              required travelId,
+              required tripId,
+              required expected,
+              required changes,
+            }) async {
+              await container
+                  .read(travelRepositoryProvider)
+                  .updateDayTimes(
+                    travelId: travelId,
+                    tripId: tripId,
+                    expected: expected,
+                    changes: changes,
+                  );
+              container.invalidate(travelListProvider);
+            },
         onRenamePlace: (placeId, userLabel) async {
           await container
               .read(travelRepositoryProvider)
@@ -113,6 +131,7 @@ class TravelListCard extends ConsumerWidget {
     return TravelCard(
       travel: travel,
       onTap: () => openTravelMap(context, ref, travel),
+      onJournal: () => openTravelJournal(context, travel),
       onEdit: onEditTravel,
       onDelete: (_) => onDeleteTravel(),
       onShare: onShareTravel,

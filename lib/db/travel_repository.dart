@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:pj_trip/db/photo_repository.dart';
 
+import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
@@ -24,9 +25,20 @@ const String _backupFormat = 'pj_trip_backup';
 const int _legacyBackupVersion = 1;
 const int _backupVersion = 2;
 
+const _moods = {'happy', 'calm', 'excited', 'tired', 'wistful'};
+
+/// 사진 백업을 복원할 때 새로 만든 파일만 등록한다. 경로는 외부 입력에서 받지 않는다.
+typedef RestoredPhoto = ({String id, String createdAt, bool cover});
+
+typedef _BackupDay = ({
+  String journal,
+  String? mood,
+  List<Map<String, Object?>> places,
+});
+
 typedef _BackupTravel = ({
   Map<String, Object?> values,
-  List<List<Map<String, Object?>>> days,
+  List<_BackupDay> days,
   int? modifiedAtSeconds,
 });
 
@@ -34,6 +46,16 @@ typedef _BackupTravel = ({
 const List<String> _backupAttribution = ['© OpenStreetMap contributors (ODbL)'];
 
 final RegExp _visitTimePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+
+/// 시각을 편집하거나 되돌리려던 일차가 그 사이 바뀌었다.
+class StaleDayTimes implements Exception {
+  const StaleDayTimes();
+}
+
+/// 동선을 계산한 뒤 일차, 장소 순서, 방문 시각 또는 위치 연결이 바뀌었다.
+class StaleDayRoute implements Exception {
+  const StaleDayRoute();
+}
 
 /// 여행·일차·장소에 대한 모든 DB 접근을 담당한다. 화면은 DB를 직접 만지지 않는다.
 class TravelRepository {
@@ -53,7 +75,10 @@ class TravelRepository {
   }
 
   /// 여행과 일차, 장소를 같은 시점에 읽는다. 일정 편집 중에는 해당 여행만 다시 읽는다.
-  Future<List<ModelTravel>> _readTravels({int? travelId}) async {
+  Future<List<ModelTravel>> _readTravels({
+    int? travelId,
+    Map<int, List<ModelPhoto>>? confirmedPhotos,
+  }) async {
     final args = travelId == null ? null : [travelId];
     final (travelRows, tripRows, placeRows) = await _database.transaction((
       txn,
@@ -78,6 +103,16 @@ class TravelRepository {
         whereArgs: args,
         orderBy: 'placeOrder ASC, id ASC',
       );
+      if (confirmedPhotos != null) {
+        final rows = await txn.query(
+          'photo',
+          orderBy: 'trip_id, sort_order, id',
+        );
+        for (final row in rows) {
+          final photo = ModelPhoto.fromMap(row);
+          (confirmedPhotos[photo.tripId] ??= []).add(photo);
+        }
+      }
       return (travels, trips, places);
     });
 
@@ -202,6 +237,111 @@ class TravelRepository {
         throw StateError('A travel can have at most $maxTripDays days.');
       }
       await txn.insert('trip', _tripValues(travelId, tripCount + 1));
+    });
+  }
+
+  /// 줄바꿈 등 작성한 원문을 보존한다. 일기를 비워도 표지 사진은 그대로 둔다.
+  Future<void> saveJournal({
+    required int tripId,
+    required String journal,
+    required String? mood,
+  }) async {
+    if (mood != null && !_moods.contains(mood)) {
+      throw ArgumentError('Invalid journal mood.');
+    }
+    final count = await _database.update(
+      'trip',
+      {'journal': journal, 'mood': mood},
+      where: 'id = ?',
+      whereArgs: [tripId],
+    );
+    if (count != 1) throw StateError('Day not found.');
+  }
+
+  /// 확정 사진만 표지로 쓴다. 사진의 소속 확인과 저장을 같은 문장에서 처리한다.
+  Future<void> setDayCover({
+    required int tripId,
+    required String? photoId,
+  }) async {
+    final count = await _database.update(
+      'trip',
+      {'coverPhotoId': photoId},
+      where: photoId == null
+          ? 'id = ?'
+          : 'id = ? AND EXISTS (SELECT 1 FROM photo WHERE id = ? AND trip_id = trip.id)',
+      whereArgs: [tripId, if (photoId != null) photoId],
+    );
+    if (count != 1) throw StateError('Day or confirmed photo not found.');
+  }
+
+  /// 다른 일차로 옮겨진 장소는 예전에 열어 둔 화면에서 변경할 수 없다.
+  Future<void> setVisited({
+    required int tripId,
+    required int placeId,
+    required bool visited,
+  }) async {
+    final count = await _database.update(
+      'place',
+      {'visited': visited ? 1 : 0},
+      where:
+          'id = ? AND tripId = ? AND EXISTS (SELECT 1 FROM trip WHERE id = place.tripId)',
+      whereArgs: [placeId, tripId],
+    );
+    if (count != 1) throw StateError('Place not found in this day.');
+  }
+
+  /// [expected]는 편집을 시작할 때의 일차 전체를 표시 순서대로 담는다.
+  /// 되돌릴 때도 저장 직후의 목록과 시각이 그대로인 경우에만 [changes]를 적용한다.
+  Future<void> updateDayTimes({
+    required int travelId,
+    required int tripId,
+    required Map<int, String?> expected,
+    required Map<int, String?> changes,
+  }) async {
+    // DB 작업을 기다리는 동안 호출자가 편집 중인 Map을 바꿔도 영향을 받지 않는다.
+    final before = Map.of(expected);
+    final updates = <int, String?>{};
+    for (final entry in changes.entries) {
+      if (!before.containsKey(entry.key)) {
+        throw ArgumentError('Changed place is missing from the expected day.');
+      }
+      final time = _parseVisitTime(entry.value);
+      if (time != before[entry.key]) updates[entry.key] = time;
+    }
+
+    await _database.transaction((txn) async {
+      final day = await txn.rawQuery(
+        'SELECT 1 FROM trip JOIN travel ON travel.id = trip.travelId '
+        'WHERE travel.id = ? AND trip.id = ?',
+        [travelId, tripId],
+      );
+      if (day.isEmpty) throw const StaleDayTimes();
+
+      final rows = await txn.query(
+        'place',
+        columns: ['id', 'visitTime'],
+        where: 'tripId = ?',
+        whereArgs: [tripId],
+        orderBy: 'placeOrder ASC, id ASC',
+      );
+      if (rows.length != before.length) throw const StaleDayTimes();
+      for (final (index, entry) in before.entries.indexed) {
+        final row = rows[index];
+        if (row['id'] != entry.key || row['visitTime'] != entry.value) {
+          throw const StaleDayTimes();
+        }
+      }
+      if (updates.isEmpty) return;
+
+      // 한 UPDATE로 묶어 기존 수정 시각 트리거가 모든 행에 같은 시각을 쓰게 한다.
+      // 위에서 확인한 정수 ID만 SQL에 넣고 시각과 null은 순서대로 바인딩한다.
+      final cases = updates.keys.map((id) => 'WHEN $id THEN ?').join(' ');
+      final count = await txn.rawUpdate(
+        'UPDATE place SET visitTime = CASE id $cases END '
+        'WHERE tripId = ? AND id IN (${updates.keys.join(',')})',
+        [...updates.values, tripId],
+      );
+      if (count != updates.length) throw const StaleDayTimes();
     });
   }
 
@@ -334,18 +474,99 @@ class TravelRepository {
     });
   }
 
+  /// 동선 적용과 되돌리기는 [expected]의 장소가 순서와 위치까지 일치할 때만 허용한다.
+  /// 일기나 메모 등 그사이에 추가한 기록은 유지한다.
+  Future<void> applyDayRoute({
+    required int travelId,
+    required ModelTrip expected,
+    required List<int> orderedIds,
+    Map<int, bool?> locks = const {},
+  }) async {
+    final before = List.of(expected.places);
+    final order = List.of(orderedIds);
+    final ids = order.toSet();
+    if (!ids.containsAll(locks.keys) ||
+        order.length != before.length ||
+        ids.length != before.length ||
+        !before.every((place) => ids.contains(place.id))) {
+      throw ArgumentError('A route must include each place exactly once.');
+    }
+
+    await _database.transaction((txn) async {
+      final day = await txn.rawQuery(
+        'SELECT trip.tripOrder FROM trip JOIN travel ON travel.id = trip.travelId '
+        'WHERE travel.id = ? AND trip.id = ?',
+        [travelId, expected.id],
+      );
+      if (expected.travelId != travelId ||
+          day.isEmpty ||
+          (day.single['tripOrder'] ?? 1) != expected.tripOrder) {
+        throw const StaleDayRoute();
+      }
+      final rows = await txn.query(
+        'place',
+        where: 'tripId = ?',
+        whereArgs: [expected.id],
+        orderBy: 'placeOrder ASC, id ASC',
+      );
+      if (rows.length != before.length) throw const StaleDayRoute();
+      var changed = false;
+      for (final (index, prior) in before.indexed) {
+        final place = ModelPlace.fromMap(rows[index]);
+        if (place.id != prior.id ||
+            place.tripId != prior.tripId ||
+            place.visitTime != prior.visitTime ||
+            place.routeLocked != prior.routeLocked ||
+            place.provider != prior.provider ||
+            place.providerPlaceId != prior.providerPlaceId ||
+            place.userQuery != prior.userQuery ||
+            place.pin != prior.pin ||
+            place.pinSource != prior.pinSource) {
+          throw const StaleDayRoute();
+        }
+        if (order[index] != place.id) changed = true;
+        if (locks.containsKey(place.id) &&
+            locks[place.id] != place.routeLocked) {
+          final locked = locks[place.id];
+          await txn.update(
+            'place',
+            {
+              'routeLocked': locked == null
+                  ? null
+                  : locked
+                  ? 1
+                  : 0,
+            },
+            where: 'id = ? AND tripId = ?',
+            whereArgs: [place.id, expected.id],
+          );
+        }
+      }
+      if (changed) await _writePlaceOrder(txn, order, tripId: expected.id);
+    });
+  }
+
   /// [placeIdsInOrder] 순서대로 placeOrder를 0부터 다시 매긴다.
   Future<void> reorderPlaces(List<int> placeIdsInOrder) {
-    return _database.transaction((txn) async {
-      for (final (index, placeId) in placeIdsInOrder.indexed) {
-        await txn.update(
-          'place',
-          {'placeOrder': index},
-          where: 'id = ?',
-          whereArgs: [placeId],
-        );
-      }
-    });
+    return _database.transaction(
+      (txn) => _writePlaceOrder(txn, placeIdsInOrder),
+    );
+  }
+
+  Future<void> _writePlaceOrder(
+    Transaction txn,
+    List<int> placeIdsInOrder, {
+    int? tripId,
+  }) async {
+    for (final (index, placeId) in placeIdsInOrder.indexed) {
+      final count = await txn.update(
+        'place',
+        {'placeOrder': index},
+        where: tripId == null ? 'id = ?' : 'id = ? AND tripId = ?',
+        whereArgs: [placeId, if (tripId != null) tripId],
+      );
+      if (tripId != null && count != 1) throw const StaleDayRoute();
+    }
   }
 
   /// 장소를 다른 일차의 맨 뒤로 옮긴다.
@@ -426,15 +647,40 @@ class TravelRepository {
 
   // ---------------------------------------------------------------- 백업
 
-  Future<Map<String, dynamic>> exportBackup() async {
-    final travels = await getTravels();
-    return {
-      'format': _backupFormat,
-      'version': _backupVersion,
-      'exportedAt': DateTime.now().toIso8601String(),
-      'attribution': _backupAttribution,
-      'travels': travels.map((travel) => travel.toBackupJson()).toList(),
-    };
+  Future<Map<String, dynamic>> exportBackup() async =>
+      _backupJson(await getTravels());
+
+  Map<String, dynamic> _backupJson(List<ModelTravel> travels) => {
+    'format': _backupFormat,
+    'version': _backupVersion,
+    'exportedAt': DateTime.now().toIso8601String(),
+    'attribution': _backupAttribution,
+    'travels': travels.map((travel) => travel.toBackupJson()).toList(),
+  };
+
+  /// 시간표와 표지, 확정 사진 목록을 같은 시점에 읽는다. 파일은 일차별 표시 순서다.
+  Future<({Map<String, dynamic> backup, List<ModelPhoto> files})>
+  exportWithPhotos() async {
+    final byDay = <int, List<ModelPhoto>>{};
+    final travels = await _readTravels(confirmedPhotos: byDay);
+    final backup = _backupJson(travels);
+    final files = <ModelPhoto>[];
+    for (final (i, travel) in travels.indexed) {
+      for (final (j, day) in travel.trips.indexed) {
+        final pictures = byDay[day.id] ?? const <ModelPhoto>[];
+        final jsonDay =
+            backup['travels'][i]['trips'][j] as Map<String, dynamic>;
+        jsonDay['photos'] = [
+          for (final photo in pictures)
+            {
+              'createdAt': photo.createdAt,
+              if (photo.id == day.coverPhotoId) 'cover': true,
+            },
+        ];
+        files.addAll(pictures);
+      }
+    }
+    return (backup: backup, files: files);
   }
 
   /// 가져오기 전에 보여줄 요약. DB에는 아무것도 쓰지 않는다.
@@ -449,28 +695,59 @@ class TravelRepository {
       legacyPlaceCount: isLegacy
           ? travels
                 .expand((travel) => travel.days)
-                .fold<int>(0, (count, day) => count + day.length)
+                .fold<int>(0, (count, day) => count + day.places.length)
           : 0,
     );
   }
 
   /// 검증을 마친 여행을 기존 데이터에 추가한다. 중간에 실패하면 모두 롤백한다.
-  Future<int> importBackup(Map<String, dynamic> backup) async {
+  Future<int> importBackup(Map<String, dynamic> backup) =>
+      importWithPhotos(backup, const {});
+
+  /// 사진 파일을 준비한 뒤 여행, 일차, 장소, 사진, 표지까지 한 번에 커밋한다.
+  /// 인덱스는 원 기기의 ID 대신 백업에 기록된 여행과 일차 순서다.
+  Future<int> importWithPhotos(
+    Map<String, dynamic> backup,
+    Map<(int, int), List<RestoredPhoto>> restored,
+  ) async {
     final travels = _readBackup(backup);
     await _database.transaction((txn) async {
-      for (final travel in travels) {
+      for (final (travelIndex, travel) in travels.indexed) {
         final travelId = await txn.insert('travel', travel.values);
-        for (final (index, places) in travel.days.indexed) {
-          final tripId = await txn.insert(
-            'trip',
-            _tripValues(travelId, index + 1),
-          );
-          for (final (order, place) in places.indexed) {
+        for (final (index, day) in travel.days.indexed) {
+          final tripId = await txn.insert('trip', {
+            ..._tripValues(travelId, index + 1),
+            'journal': day.journal,
+            'mood': day.mood,
+          });
+          for (final (order, place) in day.places.indexed) {
             await txn.insert('place', {
               'tripId': tripId,
               'placeOrder': order,
               ...place,
             });
+          }
+          final photos = restored[(travelIndex, index)];
+          if (photos == null) continue;
+          for (final (order, photo) in photos.indexed) {
+            if (!_photoIdPattern.hasMatch(photo.id)) {
+              throw const FormatException('Invalid restored photo ID.');
+            }
+            await txn.insert('photo', {
+              'id': photo.id,
+              'trip_id': tripId,
+              'sort_order': order,
+              'file_path': 'photos/${photo.id}.jpg',
+              'created_at': photo.createdAt,
+            });
+            if (photo.cover) {
+              await txn.update(
+                'trip',
+                {'coverPhotoId': photo.id},
+                where: 'id = ?',
+                whereArgs: [tripId],
+              );
+            }
           }
         }
         // 가져온 시각은 수정 시각이 아니다. 삽입 트리거가 기록한 값 대신 원본을 유지한다.
@@ -484,6 +761,8 @@ class TravelRepository {
     });
     return travels.length;
   }
+
+  static final _photoIdPattern = RegExp(r'^[0-9a-f]{32}$');
 
   /// 미리보기와 실제 가져오기 모두 같은 검사를 거쳐 저장 가능한 필드만 남긴다.
   List<_BackupTravel> _readBackup(Map<String, dynamic> backup) {
@@ -560,25 +839,41 @@ class TravelRepository {
       ),
       days: [
         for (final trip in trips)
-          [
-            for (final place
-                in (trip['places'] as List).cast<Map<String, dynamic>>())
-              {
-                ...(isLegacy
-                    ? _legacyBackupPlaceLinkValues()
-                    : _backupPlaceLinkValues(
-                        place,
-                        isKoreaTravel: isKoreaTravel,
-                      )),
-                'memo': place['memo'] as String? ?? '',
-                'visitTime': _parseVisitTime(place['visitTime']),
-                'userCategory': PlaceCategory.tryParse(
-                  place['userCategory'],
-                )?.dbValue,
-              },
-          ],
+          (
+            journal: isLegacy ? '' : trip['journal'] as String? ?? '',
+            mood: isLegacy ? null : _backupMood(trip['mood'] as String?),
+            places: [
+              for (final place
+                  in (trip['places'] as List).cast<Map<String, dynamic>>())
+                {
+                  ...(isLegacy
+                      ? _legacyBackupPlaceLinkValues()
+                      : _backupPlaceLinkValues(
+                          place,
+                          isKoreaTravel: isKoreaTravel,
+                        )),
+                  'memo': place['memo'] as String? ?? '',
+                  'visitTime': _parseVisitTime(place['visitTime']),
+                  'userCategory': PlaceCategory.tryParse(
+                    place['userCategory'],
+                  )?.dbValue,
+                  'visited': !isLegacy && (place['visited'] as bool? ?? false)
+                      ? 1
+                      : 0,
+                  if (!isLegacy && place['routeLocked'] != null)
+                    'routeLocked': (place['routeLocked'] as bool) ? 1 : 0,
+                },
+            ],
+          ),
       ],
     );
+  }
+
+  String? _backupMood(String? mood) {
+    if (mood != null && !_moods.contains(mood)) {
+      throw const FormatException('Invalid journal mood.');
+    }
+    return mood;
   }
 
   /// v1 장소: 상호·주소·좌표는 API 응답이라 가져오지 않는다.
@@ -737,7 +1032,11 @@ class BackupPreview {
   const BackupPreview({
     required this.travelCount,
     required this.legacyPlaceCount,
+    this.photoCount = 0,
   });
+
+  /// 복원할 확정 사진 수. 사진 없는 JSON 백업에서는 0이다.
+  final int photoCount;
 
   /// 추가될 여행 수.
   final int travelCount;

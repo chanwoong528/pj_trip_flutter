@@ -26,6 +26,28 @@ Future<List<ModelPhoto>> dayPhotos(Ref ref, int tripId) {
   return ref.watch(photoRepositoryProvider).photos(tripId);
 }
 
+/// 회상 목록에는 확정 사진의 정보만 한 번에 읽는다. 사진 파일과 초안은 읽지 않는다.
+final journalPhotosProvider =
+    FutureProvider.autoDispose<Map<int, List<ModelPhoto>>>((ref) async {
+      final grouped = <int, List<ModelPhoto>>{};
+      try {
+        final db = ref.watch(databaseProvider);
+        final rows = await db.query(
+          'photo',
+          columns: ['id', 'trip_id', 'file_path', 'sort_order', 'created_at'],
+          orderBy: 'trip_id, sort_order, id',
+        );
+        for (final row in rows) {
+          final photo = ModelPhoto.fromMap(row);
+          (grouped[photo.tripId] ??= []).add(photo);
+        }
+      } on UnimplementedError {
+        // DB를 연결하지 않고 여행 목록만 제공하는 화면에서도 글과 방문 기록은 볼 수 있다.
+        return const {};
+      }
+      return grouped;
+    });
+
 /// 일차의 고르는 중인 초안.
 @riverpod
 Future<List<ModelPhotoDraft>> dayPhotoDrafts(Ref ref, int tripId) {
@@ -49,6 +71,7 @@ Future<PhotoUsage> photoUsage(Ref ref) {
 /// [invalidate]에는 `ref.invalidate`나 `container.invalidate`를 넘긴다.
 void invalidatePhotoProviders(void Function(ProviderOrFamily) invalidate) {
   invalidate(dayPhotosProvider);
+  invalidate(journalPhotosProvider);
   invalidate(dayPhotoDraftsProvider);
   invalidate(dayUnsavedPhotosProvider);
   invalidate(photoUsageProvider);

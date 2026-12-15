@@ -215,7 +215,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupAllTrips.
   ///
   /// In en, this message translates to:
-  /// **'All trips · Photos excluded'**
+  /// **'Back up all trips'**
   String get backupAllTrips;
 
   /// No description provided for @importAction.
@@ -383,7 +383,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteTravelConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete \"{name}\" and all of its places?'**
+  /// **'Delete \"{name}\" and all its places, journal entries and in-app photos?'**
   String deleteTravelConfirm(String name);
 
   /// No description provided for @travelDeleted.
@@ -473,7 +473,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteDayConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete Day {day} and all of its places?'**
+  /// **'Delete Day {day} and all its places, journal entries and in-app photos?'**
   String deleteDayConfirm(int day);
 
   /// No description provided for @maxDaysReached.
@@ -497,7 +497,7 @@ abstract class AppLocalizations {
   /// No description provided for @exportBackupNotice.
   ///
   /// In en, this message translates to:
-  /// **'This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.'**
+  /// **'Includes all trips, private memos, journal entries, moods and visits. To send an itinerary to friends, use Share on the trip card.'**
   String get exportBackupNotice;
 
   /// No description provided for @importBackup.
@@ -1453,6 +1453,887 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Near {area} only'**
   String searchNearbyOnly(String area);
+
+  /// No description provided for @meetingAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet up'**
+  String get meetingAction;
+
+  /// No description provided for @meetingSaveFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes first to include them in the meetup.'**
+  String get meetingSaveFirst;
+
+  /// No description provided for @meetingChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Where will you meet?'**
+  String get meetingChoose;
+
+  /// No description provided for @meetingOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Edits here apply only to this message.'**
+  String get meetingOnly;
+
+  /// No description provided for @meetingPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting point'**
+  String get meetingPlace;
+
+  /// No description provided for @meetingNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A name your group will recognize'**
+  String get meetingNameHint;
+
+  /// No description provided for @meetingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting time'**
+  String get meetingTime;
+
+  /// No description provided for @meetingSetTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Set time'**
+  String get meetingSetTime;
+
+  /// No description provided for @meetingLinkUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the name keeps directions to the original place.'**
+  String get meetingLinkUnchanged;
+
+  /// No description provided for @meetingAdjust.
+  ///
+  /// In en, this message translates to:
+  /// **'+{minutes} min'**
+  String meetingAdjust(int minutes);
+
+  /// No description provided for @meetingReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset time'**
+  String get meetingReset;
+
+  /// No description provided for @meetingNextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Next day'**
+  String get meetingNextDay;
+
+  /// No description provided for @meetingChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'New meetup time'**
+  String get meetingChanged;
+
+  /// No description provided for @meetingNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Message for the group (optional)'**
+  String get meetingNote;
+
+  /// No description provided for @meetingNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Meet outside Exit 2.'**
+  String get meetingNoteHint;
+
+  /// No description provided for @meetingNoLink.
+  ///
+  /// In en, this message translates to:
+  /// **'No map link is available. Add a landmark to help your group find you.'**
+  String get meetingNoLink;
+
+  /// No description provided for @meetingShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open sharing. Try copying the message.'**
+  String get meetingShareFailed;
+
+  /// No description provided for @scheduleSameTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Same time'**
+  String get scheduleSameTime;
+
+  /// No description provided for @scheduleCheckOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Check order'**
+  String get scheduleCheckOrder;
+
+  /// No description provided for @scheduleConflictPair.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop {firstOrder} at {firstTime} → Stop {secondOrder} at {secondTime}'**
+  String scheduleConflictPair(
+    int firstOrder,
+    String firstTime,
+    int secondOrder,
+    String secondTime,
+  );
+
+  /// No description provided for @scheduleMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {count} more'**
+  String scheduleMore(int count);
+
+  /// No description provided for @scheduleLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get scheduleLess;
+
+  /// No description provided for @itineraryCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Itinerary cards'**
+  String get itineraryCards;
+
+  /// No description provided for @cardSharePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this page'**
+  String get cardSharePage;
+
+  /// No description provided for @cardPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes, photos and map links are left out.'**
+  String get cardPrivacy;
+
+  /// No description provided for @cardRenderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the image. Try again.'**
+  String get cardRenderFailed;
+
+  /// No description provided for @cardShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share this image. Try again.'**
+  String get cardShareFailed;
+
+  /// No description provided for @dayTiming.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get dayTiming;
+
+  /// No description provided for @timingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust times'**
+  String get timingTitle;
+
+  /// No description provided for @timingPickDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a day to adjust'**
+  String get timingPickDay;
+
+  /// No description provided for @timingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a stop to start there. Lock reservations to keep their times.'**
+  String get timingHint;
+
+  /// No description provided for @timingUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo last edit'**
+  String get timingUndo;
+
+  /// No description provided for @timingReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset edits'**
+  String get timingReset;
+
+  /// No description provided for @timingLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock for this edit'**
+  String get timingLock;
+
+  /// No description provided for @timingUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock time'**
+  String get timingUnlock;
+
+  /// No description provided for @timingSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust from here'**
+  String get timingSelect;
+
+  /// No description provided for @timingFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust from stop {number}'**
+  String timingFrom(int number);
+
+  /// No description provided for @timingShift.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String timingShift(int minutes);
+
+  /// No description provided for @timingAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill missing times'**
+  String get timingAuto;
+
+  /// No description provided for @timingStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start time'**
+  String get timingStart;
+
+  /// No description provided for @timingGap.
+  ///
+  /// In en, this message translates to:
+  /// **'Time between stops'**
+  String get timingGap;
+
+  /// No description provided for @timingApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get timingApply;
+
+  /// No description provided for @timingAutoHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill untimed stops from here. Each existing time sets the starting point for the next interval.'**
+  String get timingAutoHelp;
+
+  /// No description provided for @timingMidnight.
+  ///
+  /// In en, this message translates to:
+  /// **'This would cross midnight. Use a shorter interval or move the stop to another day.'**
+  String get timingMidnight;
+
+  /// No description provided for @timingConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Some times overlap or are out of order. Save anyway?'**
+  String get timingConflict;
+
+  /// No description provided for @timingSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes ({count})'**
+  String timingSave(int count);
+
+  /// No description provided for @timingSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule saved'**
+  String get timingSaved;
+
+  /// No description provided for @timingChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule update'**
+  String get timingChanges;
+
+  /// No description provided for @timingRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore previous times'**
+  String get timingRevert;
+
+  /// No description provided for @timingRevertCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all the times you just changed? Messages already sent will stay the same.'**
+  String get timingRevertCheck;
+
+  /// No description provided for @timingRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous times restored.'**
+  String get timingRestored;
+
+  /// No description provided for @timingStale.
+  ///
+  /// In en, this message translates to:
+  /// **'The schedule has changed elsewhere. Close and reopen it to edit the latest version.'**
+  String get timingStale;
+
+  /// No description provided for @timingDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get timingDone;
+
+  /// No description provided for @timingSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Share changes'**
+  String get timingSend;
+
+  /// No description provided for @timingFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get timingFixed;
+
+  /// No description provided for @timingClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove time'**
+  String get timingClear;
+
+  /// No description provided for @timingSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set time'**
+  String get timingSet;
+
+  /// No description provided for @timingSavedTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in schedule'**
+  String get timingSavedTime;
+
+  /// No description provided for @timingOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Update schedule'**
+  String get timingOpen;
+
+  /// No description provided for @timingDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Edits apply to this message. Choose Update schedule to save the new time.'**
+  String get timingDraft;
+
+  /// No description provided for @timingNextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Next-day times are for this notice only. To move the stop, change its day in place details.'**
+  String get timingNextDay;
+
+  /// No description provided for @timingDraftHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The name and message are for this notice only.'**
+  String get timingDraftHint;
+
+  /// No description provided for @cardSendAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Share all {count}'**
+  String cardSendAll(int count);
+
+  /// No description provided for @timingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift later stops {delta}'**
+  String timingContinue(String delta);
+
+  /// No description provided for @journalEditorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily journal'**
+  String get journalEditorTitle;
+
+  /// No description provided for @journalMoodPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'How did you feel that day?'**
+  String get journalMoodPrompt;
+
+  /// No description provided for @journalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write about a moment you want to remember.'**
+  String get journalHint;
+
+  /// No description provided for @journalPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Your journal and mood stay out of shared itineraries.'**
+  String get journalPrivate;
+
+  /// No description provided for @journalMoodHappy.
+  ///
+  /// In en, this message translates to:
+  /// **'Happy'**
+  String get journalMoodHappy;
+
+  /// No description provided for @journalMoodCalm.
+  ///
+  /// In en, this message translates to:
+  /// **'Calm'**
+  String get journalMoodCalm;
+
+  /// No description provided for @journalMoodExcited.
+  ///
+  /// In en, this message translates to:
+  /// **'Excited'**
+  String get journalMoodExcited;
+
+  /// No description provided for @journalMoodTired.
+  ///
+  /// In en, this message translates to:
+  /// **'Tired'**
+  String get journalMoodTired;
+
+  /// No description provided for @journalMoodWistful.
+  ///
+  /// In en, this message translates to:
+  /// **'Wistful'**
+  String get journalMoodWistful;
+
+  /// No description provided for @journalSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save. Your draft is still here.'**
+  String get journalSaveFailed;
+
+  /// No description provided for @journalClearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear this day’s entry?'**
+  String get journalClearTitle;
+
+  /// No description provided for @journalClearBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your journal and mood will be cleared. Photos and visits will stay.'**
+  String get journalClearBody;
+
+  /// No description provided for @journalName.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel journal'**
+  String get journalName;
+
+  /// No description provided for @journalShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal'**
+  String get journalShort;
+
+  /// No description provided for @journalWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write an entry'**
+  String get journalWrite;
+
+  /// No description provided for @journalEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit entry'**
+  String get journalEdit;
+
+  /// No description provided for @journalCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose cover photo'**
+  String get journalCover;
+
+  /// No description provided for @journalSelectCover.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo to remember the day'**
+  String get journalSelectCover;
+
+  /// No description provided for @journalCoverDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover photo saved.'**
+  String get journalCoverDone;
+
+  /// No description provided for @journalWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Places I visited'**
+  String get journalWhere;
+
+  /// No description provided for @journalWhereHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark the places you actually visited.'**
+  String get journalWhereHint;
+
+  /// No description provided for @journalVisited.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} visited'**
+  String journalVisited(int count);
+
+  /// No description provided for @journalWritePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What comes to mind first?'**
+  String get journalWritePrompt;
+
+  /// No description provided for @journalAddPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the day in a photo or a few words.'**
+  String get journalAddPrompt;
+
+  /// No description provided for @journalOpenAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get journalOpenAll;
+
+  /// No description provided for @journalAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Memories'**
+  String get journalAlbum;
+
+  /// No description provided for @journalFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Search trips, places and entries'**
+  String get journalFind;
+
+  /// No description provided for @journalNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No memories yet.'**
+  String get journalNone;
+
+  /// No description provided for @journalRecall.
+  ///
+  /// In en, this message translates to:
+  /// **'Revisit a trip'**
+  String get journalRecall;
+
+  /// No description provided for @journalPickTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a trip to write about'**
+  String get journalPickTrip;
+
+  /// No description provided for @journalOnThisDay.
+  ///
+  /// In en, this message translates to:
+  /// **'{years, plural, =1{A year ago today} other{{years} years ago today}}'**
+  String journalOnThisDay(int years);
+
+  /// No description provided for @journalWriteAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a memory'**
+  String get journalWriteAnother;
+
+  /// No description provided for @journalNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching memories.'**
+  String get journalNoResults;
+
+  /// No description provided for @journalPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember it in photos'**
+  String get journalPhotoHint;
+
+  /// No description provided for @journalError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load your entries.'**
+  String get journalError;
+
+  /// No description provided for @journalVisitedAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as visited'**
+  String get journalVisitedAction;
+
+  /// No description provided for @journalResetVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmark visit'**
+  String get journalResetVisit;
+
+  /// No description provided for @journalAlbumCode.
+  ///
+  /// In en, this message translates to:
+  /// **'MEMORIES'**
+  String get journalAlbumCode;
+
+  /// No description provided for @sharePlaceView.
+  ///
+  /// In en, this message translates to:
+  /// **'View place'**
+  String get sharePlaceView;
+
+  /// No description provided for @shareMapLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Map links'**
+  String get shareMapLinks;
+
+  /// No description provided for @dayRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Route'**
+  String get dayRoute;
+
+  /// No description provided for @routeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare routes'**
+  String get routeTitle;
+
+  /// No description provided for @routeBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Distances use straight lines between stops. Check the map app for roads and travel times.'**
+  String get routeBasis;
+
+  /// No description provided for @routeCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current order'**
+  String get routeCurrent;
+
+  /// No description provided for @routeSuggested.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested order'**
+  String get routeSuggested;
+
+  /// No description provided for @routeNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'No shorter route found with these settings.'**
+  String get routeNoChange;
+
+  /// No description provided for @routeLockStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep start'**
+  String get routeLockStart;
+
+  /// No description provided for @routeLockEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep end'**
+  String get routeLockEnd;
+
+  /// No description provided for @routeLockTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep timed stops'**
+  String get routeLockTimes;
+
+  /// No description provided for @routeLockHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a lock to keep a stop in its original position. Visit times stay the same.'**
+  String get routeLockHint;
+
+  /// No description provided for @routeShorter.
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} shorter'**
+  String routeShorter(String distance);
+
+  /// No description provided for @routeUnmapped.
+  ///
+  /// In en, this message translates to:
+  /// **'The full distance is unavailable. Tap a missing stop to check its location.'**
+  String get routeUnmapped;
+
+  /// No description provided for @routeCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check location'**
+  String get routeCheck;
+
+  /// No description provided for @routeFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Was #{n}'**
+  String routeFrom(int n);
+
+  /// No description provided for @routeApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply suggested order'**
+  String get routeApply;
+
+  /// No description provided for @routeApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop order updated.'**
+  String get routeApplied;
+
+  /// No description provided for @routeRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get routeRestore;
+
+  /// No description provided for @routeRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous order restored.'**
+  String get routeRestored;
+
+  /// No description provided for @routeStale.
+  ///
+  /// In en, this message translates to:
+  /// **'The trip has changed. Try again from the updated itinerary.'**
+  String get routeStale;
+
+  /// No description provided for @routeDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Total straight-line distance'**
+  String get routeDirect;
+
+  /// No description provided for @journalVisitPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits and journal entries stay out of shared itineraries.'**
+  String get journalVisitPrivacy;
+
+  /// No description provided for @shareMissingLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing map links · {count}'**
+  String shareMissingLinks(int count);
+
+  /// No description provided for @shareMissingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the stop on your map and link its location so others can get directions.'**
+  String get shareMissingHint;
+
+  /// No description provided for @shareMissingShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show stops'**
+  String get shareMissingShow;
+
+  /// No description provided for @routeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} missing · Known segments only'**
+  String routeMissing(int count);
+
+  /// No description provided for @routePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing stops and their neighbors stay in place. Only connected segments are compared.'**
+  String get routePartial;
+
+  /// No description provided for @routeLockOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {name} in its original position'**
+  String routeLockOne(String name);
+
+  /// No description provided for @routeUnlockOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name}'**
+  String routeUnlockOne(String name);
+
+  /// No description provided for @routeLocksSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save fixed stops'**
+  String get routeLocksSave;
+
+  /// No description provided for @routeLocksDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed stops saved.'**
+  String get routeLocksDone;
+
+  /// No description provided for @routeLocksUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous settings restored.'**
+  String get routeLocksUndo;
+
+  /// No description provided for @routeBound.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops next to missing locations stay in place.'**
+  String get routeBound;
+
+  /// No description provided for @exportPhotoOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Include photos and cover choices (ZIP)'**
+  String get exportPhotoOption;
+
+  /// No description provided for @exportPhotoNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes app copies of photos and personal entries without encryption. Originals and drafts are excluded. Save the file somewhere private.'**
+  String get exportPhotoNotice;
+
+  /// No description provided for @exportNoPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves a JSON file without photos.'**
+  String get exportNoPhoto;
+
+  /// No description provided for @importPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes {count} photos and cover choices.'**
+  String importPhotos(int count);
+
+  /// No description provided for @backupBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing backup…'**
+  String get backupBusy;
+
+  /// No description provided for @routeLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking up stops. Tap Route again in a moment.'**
+  String get routeLoading;
+
+  /// No description provided for @photoBackupLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 5,000 photos, 8 MB per file and 1 GB total.'**
+  String get photoBackupLimit;
+
+  /// No description provided for @photoBackupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not back up photos. Check available storage, missing photos and size limits.'**
+  String get photoBackupFailed;
+
+  /// No description provided for @backupPhotoCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Review photos'**
+  String get backupPhotoCheck;
+
+  /// No description provided for @backupPhotoIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {number} on day {day} of “{travel}” could not be read. No incomplete backup was saved. Check that photo or export again without photos.'**
+  String backupPhotoIssue(String travel, int day, int number);
 }
 
 class _AppLocalizationsDelegate

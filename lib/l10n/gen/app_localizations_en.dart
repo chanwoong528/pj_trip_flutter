@@ -86,7 +86,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enterTripName => 'Please enter a trip name.';
 
   @override
-  String get backupAllTrips => 'All trips · Photos excluded';
+  String get backupAllTrips => 'Back up all trips';
 
   @override
   String get importAction => 'Import';
@@ -193,7 +193,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteTravelConfirm(String name) {
-    return 'Delete \"$name\" and all of its places?';
+    return 'Delete \"$name\" and all its places, journal entries and in-app photos?';
   }
 
   @override
@@ -242,7 +242,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteDayConfirm(int day) {
-    return 'Delete Day $day and all of its places?';
+    return 'Delete Day $day and all its places, journal entries and in-app photos?';
   }
 
   @override
@@ -258,7 +258,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportBackupNotice =>
-      'This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.';
+      'Includes all trips, private memos, journal entries, moods and visits. To send an itinerary to friends, use Share on the trip card.';
 
   @override
   String get importBackup => 'Import backup';
@@ -880,5 +880,515 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String searchNearbyOnly(String area) {
     return 'Near $area only';
+  }
+
+  @override
+  String get meetingAction => 'Meet up';
+
+  @override
+  String get meetingSaveFirst =>
+      'Save changes first to include them in the meetup.';
+
+  @override
+  String get meetingChoose => 'Where will you meet?';
+
+  @override
+  String get meetingOnly => 'Edits here apply only to this message.';
+
+  @override
+  String get meetingPlace => 'Meeting point';
+
+  @override
+  String get meetingNameHint => 'A name your group will recognize';
+
+  @override
+  String get meetingTime => 'Meeting time';
+
+  @override
+  String get meetingSetTime => 'Set time';
+
+  @override
+  String get meetingLinkUnchanged =>
+      'Changing the name keeps directions to the original place.';
+
+  @override
+  String meetingAdjust(int minutes) {
+    return '+$minutes min';
+  }
+
+  @override
+  String get meetingReset => 'Reset time';
+
+  @override
+  String get meetingNextDay => 'Next day';
+
+  @override
+  String get meetingChanged => 'New meetup time';
+
+  @override
+  String get meetingNote => 'Message for the group (optional)';
+
+  @override
+  String get meetingNoteHint => 'e.g. Meet outside Exit 2.';
+
+  @override
+  String get meetingNoLink =>
+      'No map link is available. Add a landmark to help your group find you.';
+
+  @override
+  String get meetingShareFailed =>
+      'Could not open sharing. Try copying the message.';
+
+  @override
+  String get scheduleSameTime => 'Same time';
+
+  @override
+  String get scheduleCheckOrder => 'Check order';
+
+  @override
+  String scheduleConflictPair(
+    int firstOrder,
+    String firstTime,
+    int secondOrder,
+    String secondTime,
+  ) {
+    return 'Stop $firstOrder at $firstTime → Stop $secondOrder at $secondTime';
+  }
+
+  @override
+  String scheduleMore(int count) {
+    return 'Show $count more';
+  }
+
+  @override
+  String get scheduleLess => 'Show less';
+
+  @override
+  String get itineraryCards => 'Itinerary cards';
+
+  @override
+  String get cardSharePage => 'Share this page';
+
+  @override
+  String get cardPrivacy => 'Notes, photos and map links are left out.';
+
+  @override
+  String get cardRenderFailed => 'Could not create the image. Try again.';
+
+  @override
+  String get cardShareFailed => 'Could not share this image. Try again.';
+
+  @override
+  String get dayTiming => 'Schedule';
+
+  @override
+  String get timingTitle => 'Adjust times';
+
+  @override
+  String get timingPickDay => 'Choose a day to adjust';
+
+  @override
+  String get timingHint =>
+      'Tap a stop to start there. Lock reservations to keep their times.';
+
+  @override
+  String get timingUndo => 'Undo last edit';
+
+  @override
+  String get timingReset => 'Reset edits';
+
+  @override
+  String get timingLock => 'Lock for this edit';
+
+  @override
+  String get timingUnlock => 'Unlock time';
+
+  @override
+  String get timingSelect => 'Adjust from here';
+
+  @override
+  String timingFrom(int number) {
+    return 'Adjust from stop $number';
+  }
+
+  @override
+  String timingShift(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get timingAuto => 'Fill missing times';
+
+  @override
+  String get timingStart => 'Start time';
+
+  @override
+  String get timingGap => 'Time between stops';
+
+  @override
+  String get timingApply => 'Apply';
+
+  @override
+  String get timingAutoHelp =>
+      'Fill untimed stops from here. Each existing time sets the starting point for the next interval.';
+
+  @override
+  String get timingMidnight =>
+      'This would cross midnight. Use a shorter interval or move the stop to another day.';
+
+  @override
+  String get timingConflict =>
+      'Some times overlap or are out of order. Save anyway?';
+
+  @override
+  String timingSave(int count) {
+    return 'Save changes ($count)';
+  }
+
+  @override
+  String get timingSaved => 'Schedule saved';
+
+  @override
+  String get timingChanges => 'Schedule update';
+
+  @override
+  String get timingRevert => 'Restore previous times';
+
+  @override
+  String get timingRevertCheck =>
+      'Restore all the times you just changed? Messages already sent will stay the same.';
+
+  @override
+  String get timingRestored => 'Previous times restored.';
+
+  @override
+  String get timingStale =>
+      'The schedule has changed elsewhere. Close and reopen it to edit the latest version.';
+
+  @override
+  String get timingDone => 'Done';
+
+  @override
+  String get timingSend => 'Share changes';
+
+  @override
+  String get timingFixed => 'Locked';
+
+  @override
+  String get timingClear => 'Remove time';
+
+  @override
+  String get timingSet => 'Set time';
+
+  @override
+  String get timingSavedTime => 'Saved in schedule';
+
+  @override
+  String get timingOpen => 'Update schedule';
+
+  @override
+  String get timingDraft =>
+      'Edits apply to this message. Choose Update schedule to save the new time.';
+
+  @override
+  String get timingNextDay =>
+      'Next-day times are for this notice only. To move the stop, change its day in place details.';
+
+  @override
+  String get timingDraftHint =>
+      'The name and message are for this notice only.';
+
+  @override
+  String cardSendAll(int count) {
+    return 'Share all $count';
+  }
+
+  @override
+  String timingContinue(String delta) {
+    return 'Shift later stops $delta';
+  }
+
+  @override
+  String get journalEditorTitle => 'Daily journal';
+
+  @override
+  String get journalMoodPrompt => 'How did you feel that day?';
+
+  @override
+  String get journalHint => 'Write about a moment you want to remember.';
+
+  @override
+  String get journalPrivate =>
+      'Your journal and mood stay out of shared itineraries.';
+
+  @override
+  String get journalMoodHappy => 'Happy';
+
+  @override
+  String get journalMoodCalm => 'Calm';
+
+  @override
+  String get journalMoodExcited => 'Excited';
+
+  @override
+  String get journalMoodTired => 'Tired';
+
+  @override
+  String get journalMoodWistful => 'Wistful';
+
+  @override
+  String get journalSaveFailed => 'Couldn’t save. Your draft is still here.';
+
+  @override
+  String get journalClearTitle => 'Clear this day’s entry?';
+
+  @override
+  String get journalClearBody =>
+      'Your journal and mood will be cleared. Photos and visits will stay.';
+
+  @override
+  String get journalName => 'Travel journal';
+
+  @override
+  String get journalShort => 'Journal';
+
+  @override
+  String get journalWrite => 'Write an entry';
+
+  @override
+  String get journalEdit => 'Edit entry';
+
+  @override
+  String get journalCover => 'Choose cover photo';
+
+  @override
+  String get journalSelectCover => 'A photo to remember the day';
+
+  @override
+  String get journalCoverDone => 'Cover photo saved.';
+
+  @override
+  String get journalWhere => 'Places I visited';
+
+  @override
+  String get journalWhereHint => 'Mark the places you actually visited.';
+
+  @override
+  String journalVisited(int count) {
+    return '$count visited';
+  }
+
+  @override
+  String get journalWritePrompt => 'What comes to mind first?';
+
+  @override
+  String get journalAddPrompt => 'Keep the day in a photo or a few words.';
+
+  @override
+  String get journalOpenAll => 'View all';
+
+  @override
+  String get journalAlbum => 'Memories';
+
+  @override
+  String get journalFind => 'Search trips, places and entries';
+
+  @override
+  String get journalNone => 'No memories yet.';
+
+  @override
+  String get journalRecall => 'Revisit a trip';
+
+  @override
+  String get journalPickTrip => 'Choose a trip to write about';
+
+  @override
+  String journalOnThisDay(int years) {
+    String _temp0 = intl.Intl.pluralLogic(
+      years,
+      locale: localeName,
+      other: '$years years ago today',
+      one: 'A year ago today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get journalWriteAnother => 'Add a memory';
+
+  @override
+  String get journalNoResults => 'No matching memories.';
+
+  @override
+  String get journalPhotoHint => 'Remember it in photos';
+
+  @override
+  String get journalError => 'Couldn’t load your entries.';
+
+  @override
+  String get journalVisitedAction => 'Mark as visited';
+
+  @override
+  String get journalResetVisit => 'Unmark visit';
+
+  @override
+  String get journalAlbumCode => 'MEMORIES';
+
+  @override
+  String get sharePlaceView => 'View place';
+
+  @override
+  String get shareMapLinks => 'Map links';
+
+  @override
+  String get dayRoute => 'Route';
+
+  @override
+  String get routeTitle => 'Compare routes';
+
+  @override
+  String get routeBasis =>
+      'Distances use straight lines between stops. Check the map app for roads and travel times.';
+
+  @override
+  String get routeCurrent => 'Current order';
+
+  @override
+  String get routeSuggested => 'Suggested order';
+
+  @override
+  String get routeNoChange => 'No shorter route found with these settings.';
+
+  @override
+  String get routeLockStart => 'Keep start';
+
+  @override
+  String get routeLockEnd => 'Keep end';
+
+  @override
+  String get routeLockTimes => 'Keep timed stops';
+
+  @override
+  String get routeLockHint =>
+      'Tap a lock to keep a stop in its original position. Visit times stay the same.';
+
+  @override
+  String routeShorter(String distance) {
+    return '$distance shorter';
+  }
+
+  @override
+  String get routeUnmapped =>
+      'The full distance is unavailable. Tap a missing stop to check its location.';
+
+  @override
+  String get routeCheck => 'Check location';
+
+  @override
+  String routeFrom(int n) {
+    return 'Was #$n';
+  }
+
+  @override
+  String get routeApply => 'Apply suggested order';
+
+  @override
+  String get routeApplied => 'Stop order updated.';
+
+  @override
+  String get routeRestore => 'Undo';
+
+  @override
+  String get routeRestored => 'Previous order restored.';
+
+  @override
+  String get routeStale =>
+      'The trip has changed. Try again from the updated itinerary.';
+
+  @override
+  String get routeDirect => 'Total straight-line distance';
+
+  @override
+  String get journalVisitPrivacy =>
+      'Visits and journal entries stay out of shared itineraries.';
+
+  @override
+  String shareMissingLinks(int count) {
+    return 'Missing map links · $count';
+  }
+
+  @override
+  String get shareMissingHint =>
+      'Tap the stop on your map and link its location so others can get directions.';
+
+  @override
+  String get shareMissingShow => 'Show stops';
+
+  @override
+  String routeMissing(int count) {
+    return '$count missing · Known segments only';
+  }
+
+  @override
+  String get routePartial =>
+      'Missing stops and their neighbors stay in place. Only connected segments are compared.';
+
+  @override
+  String routeLockOne(String name) {
+    return 'Keep $name in its original position';
+  }
+
+  @override
+  String routeUnlockOne(String name) {
+    return 'Unlock $name';
+  }
+
+  @override
+  String get routeLocksSave => 'Save fixed stops';
+
+  @override
+  String get routeLocksDone => 'Fixed stops saved.';
+
+  @override
+  String get routeLocksUndo => 'Previous settings restored.';
+
+  @override
+  String get routeBound => 'Stops next to missing locations stay in place.';
+
+  @override
+  String get exportPhotoOption => 'Include photos and cover choices (ZIP)';
+
+  @override
+  String get exportPhotoNotice =>
+      'Includes app copies of photos and personal entries without encryption. Originals and drafts are excluded. Save the file somewhere private.';
+
+  @override
+  String get exportNoPhoto => 'Saves a JSON file without photos.';
+
+  @override
+  String importPhotos(int count) {
+    return 'Includes $count photos and cover choices.';
+  }
+
+  @override
+  String get backupBusy => 'Processing backup…';
+
+  @override
+  String get routeLoading => 'Looking up stops. Tap Route again in a moment.';
+
+  @override
+  String get photoBackupLimit =>
+      'Up to 5,000 photos, 8 MB per file and 1 GB total.';
+
+  @override
+  String get photoBackupFailed =>
+      'Could not back up photos. Check available storage, missing photos and size limits.';
+
+  @override
+  String get backupPhotoCheck => 'Review photos';
+
+  @override
+  String backupPhotoIssue(String travel, int day, int number) {
+    return 'Photo $number on day $day of “$travel” could not be read. No incomplete backup was saved. Check that photo or export again without photos.';
   }
 }

@@ -1,0 +1,716 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
+import 'package:pj_trip/components/ui/day_time_receipt.dart';
+import 'package:pj_trip/components/ui/pill_chip.dart';
+import 'package:pj_trip/components/ui/schedule_warning.dart';
+import 'package:pj_trip/constant/app_theme.dart';
+import 'package:pj_trip/db/model/model_travel.dart';
+import 'package:pj_trip/db/model/model_trip.dart';
+import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/day_timing.dart';
+import 'package:pj_trip/domain/schedule_conflicts.dart';
+import 'package:pj_trip/domain/visit_time.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/utils/safe_log.dart';
+import 'package:pj_trip/utils/trip_label.dart';
+
+typedef WriteDayTimes =
+    Future<void> Function({
+      required int travelId,
+      required int tripId,
+      required Map<int, String?> expected,
+      required Map<int, String?> changes,
+    });
+
+/// 지도에서는 현재 일차를, 공유 화면에서는 공유 범위 안의 일차를 연다.
+Future<void> showDayTiming(
+  BuildContext context, {
+  required ModelTravel travel,
+  required WriteDayTimes onSave,
+  Map<int, String> labelOverrides = const {},
+  int? tripId,
+  int? startId,
+  String? proposedTime,
+}) async {
+  final days = travel.trips
+      .where((d) => d.places.isNotEmpty && (tripId == null || d.id == tripId))
+      .toList();
+  if (days.isEmpty) return;
+  final l = AppLocalizations.of(context);
+  final day = days.length == 1
+      ? days.first
+      : await showModalBottomSheet<ModelTrip>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          builder: (context) => BotSheetFrame(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.l),
+              shrinkWrap: true,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.screen),
+                  child: Text(
+                    l.timingPickDay,
+                    style: AppTextStyles.title.copyWith(
+                      color: AppColors.of(context).ink,
+                    ),
+                  ),
+                ),
+                for (final day in days)
+                  ListTile(
+                    title: Text(
+                      formatTripLabel(
+                        dayLabel: l.dayLabel(day.tripOrder),
+                        date: travel.dateOfTrip(day.tripOrder),
+                        localeName: l.localeName,
+                      ),
+                    ),
+                    subtitle: Text(l.tripPlaceCount(day.places.length)),
+                    trailing: const Icon(CupertinoIcons.chevron_right),
+                    onTap: () => Navigator.pop(context, day),
+                  ),
+              ],
+            ),
+          ),
+        );
+  if (day == null || !context.mounted) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _DayEditor(
+        travel: travel,
+        trip: day,
+        onSave: onSave,
+        labelOverrides: labelOverrides,
+        startId: startId,
+        proposedTime: proposedTime,
+      ),
+    ),
+  );
+}
+
+class _DayEditor extends StatefulWidget {
+  const _DayEditor({
+    required this.travel,
+    required this.trip,
+    required this.onSave,
+    required this.labelOverrides,
+    this.startId,
+    this.proposedTime,
+  });
+  final ModelTravel travel;
+  final ModelTrip trip;
+  final WriteDayTimes onSave;
+  final Map<int, String> labelOverrides;
+  final int? startId;
+  final String? proposedTime;
+
+  @override
+  State<_DayEditor> createState() => _DayEditorState();
+}
+
+class _DayEditorState extends State<_DayEditor> {
+  late DayTiming plan;
+  late int start;
+  bool busy = false;
+  bool saved = false;
+  final _firstFocus = GlobalKey();
+  AppLocalizations get l => AppLocalizations.of(context);
+  AppColors get c => AppColors.of(context);
+  int get startId => widget.trip.places[start].id;
+  ModelTravel get draft =>
+      widget.travel.copyWith(trips: [widget.trip.withVisitTimes(plan.values)]);
+  bool get dirty => !saved && plan.changes.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    plan = DayTiming(widget.trip);
+    start = widget.trip.places.indexWhere((p) => p.id == widget.startId);
+    if (start < 0) start = 0;
+    if (widget.proposedTime != null) plan.setTime(startId, widget.proposedTime);
+    if (start > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _firstFocus.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, alignment: .35);
+      });
+    }
+  }
+
+  void edit(bool success) {
+    if (!success) {
+      showAppSnackBar(context, l.timingMidnight, isError: true);
+      return;
+    }
+    setState(() {});
+  }
+
+  Future<bool> confirm(String message, String action, {String? cancel}) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text(message, style: AppTextStyles.headline),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(cancel ?? l.cancel),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(action),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> close() async {
+    if (busy) return;
+    if (dirty &&
+        !await confirm(
+          l.discardChangesTitle,
+          l.discardChanges,
+          cancel: l.keepEditing,
+        )) {
+      return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> persist({bool revert = false}) async {
+    if (busy || plan.changes.isEmpty) return;
+    if (revert) {
+      if (!await confirm(l.timingRevertCheck, l.timingRevert)) return;
+    } else if (scheduleConflictsOf(draft).isNotEmpty) {
+      if (!await confirm(l.timingConflict, l.save)) return;
+    }
+    if (!mounted) return;
+    setState(() => busy = true);
+    try {
+      final changes = plan.changes;
+      await widget.onSave(
+        travelId: widget.travel.id,
+        tripId: widget.trip.id,
+        expected: revert ? plan.values : plan.original,
+        changes: revert
+            ? {for (final id in changes.keys) id: plan.original[id]}
+            : changes,
+      );
+      if (!mounted) return;
+      if (revert) {
+        plan = DayTiming(widget.trip);
+        showAppSnackBar(context, l.timingRestored);
+      }
+      saved = !revert;
+    } catch (error) {
+      logErrorSafely('Could not update trip times', error);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          error is StaleDayTimes ? l.timingStale : l.errorOccurred,
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> pick(int id) async {
+    if (plan.locked.contains(id)) return;
+    final value = visitMinutes(plan.values[id]) ?? 9 * 60;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: value ~/ 60, minute: value % 60),
+    );
+    if (picked != null && mounted) {
+      edit(plan.setTime(id, visitClock(picked.hour * 60 + picked.minute)));
+    }
+  }
+
+  Future<void> fill() async {
+    final first = visitMinutes(plan.values[startId]);
+    final result = await showDialog<(int, int)>(
+      context: context,
+      builder: (_) => _FillDialog(first: first),
+    );
+    if (result != null && mounted) {
+      edit(plan.fill(startId, result.$1, result.$2));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trip = widget.trip;
+    final date = widget.travel.dateOfTrip(trip.tripOrder);
+    final changes = plan.changes;
+    final day = formatTripLabel(
+      dayLabel: l.dayLabel(trip.tripOrder),
+      date: date,
+      localeName: l.localeName,
+    );
+    return PopScope(
+      canPop: !busy && !dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: Scaffold(
+        backgroundColor: c.bg,
+        appBar: AppBar(
+          backgroundColor: c.bg,
+          foregroundColor: c.ink,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          titleSpacing: 0,
+          leading: IconButton(
+            icon: const Icon(CupertinoIcons.chevron_back),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: busy ? null : close,
+          ),
+          title: Text(
+            saved ? day : l.timingTitle,
+            style: AppTextStyles.headline.copyWith(color: c.ink),
+          ),
+          actions: saved
+              ? null
+              : [
+                  IconButton(
+                    tooltip: l.timingUndo,
+                    onPressed: !busy && plan.canUndo
+                        ? () => setState(plan.undo)
+                        : null,
+                    icon: const Icon(CupertinoIcons.arrow_uturn_left),
+                  ),
+                  IconButton(
+                    tooltip: l.timingReset,
+                    onPressed:
+                        !busy && (changes.isNotEmpty || plan.locked.isNotEmpty)
+                        ? () => setState(plan.reset)
+                        : null,
+                    icon: const Icon(CupertinoIcons.arrow_counterclockwise),
+                  ),
+                ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: AbsorbPointer(
+            absorbing: busy,
+            child: saved
+                ? DayTimeReceipt(
+                    travel: widget.travel,
+                    trip: trip,
+                    changes: changes,
+                    labelOverrides: widget.labelOverrides,
+                    onRevert: () => persist(revert: true),
+                    onDone: close,
+                  )
+                : Column(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screen,
+                            AppSpacing.s,
+                            AppSpacing.screen,
+                            AppSpacing.l,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TicketCodeLabel(day),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                widget.travel.travelName,
+                                style: AppTextStyles.panelTitle.copyWith(
+                                  color: c.ink,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: AppSpacing.s),
+                              Text(
+                                l.timingHint,
+                                style: AppTextStyles.subRegular.copyWith(
+                                  color: c.inkSub,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.l),
+                              ScheduleWarning(travel: draft),
+                              for (final (index, place) in trip.places.indexed)
+                                Padding(
+                                  key: place.id == widget.startId
+                                      ? _firstFocus
+                                      : null,
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.s,
+                                  ),
+                                  child: _TimeRow(
+                                    number: index + 1,
+                                    id: place.id,
+                                    label:
+                                        (widget.labelOverrides[place.id]
+                                                ?.trim()
+                                                .isNotEmpty ??
+                                            false)
+                                        ? widget.labelOverrides[place.id]!
+                                              .trim()
+                                        : place.userGivenName ??
+                                              l.placeLabel(index + 1),
+                                    original: plan.original[place.id],
+                                    value: plan.values[place.id],
+                                    selected: start == index,
+                                    locked: plan.locked.contains(place.id),
+                                    onSelect: () =>
+                                        setState(() => start = index),
+                                    onTime: () => pick(place.id),
+                                    onClear: () =>
+                                        edit(plan.setTime(place.id, null)),
+                                    onLock: () => setState(
+                                      () => plan.toggleLock(place.id),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      _controls(changes.length),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _controls(int count) {
+    final active = plan.values.entries
+        .skip(start)
+        .where((e) => !plan.locked.contains(e.key));
+    final canShift = active.any((e) => visitMinutes(e.value) != null);
+    final canFill = active.any((e) => e.value == null);
+    // 공지나 직접 입력에서 시작점만 바꾼 경우, 같은 차이를 뒤의 일정에 한 번만 적용한다.
+    final before = visitMinutes(plan.original[startId]);
+    final after = visitMinutes(plan.values[startId]);
+    final delta = before != null && after != null ? after - before : 0;
+    final canContinue =
+        count == 1 &&
+        delta != 0 &&
+        plan.values.entries
+            .skip(start + 1)
+            .any(
+              (e) =>
+                  !plan.locked.contains(e.key) && visitMinutes(e.value) != null,
+            );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.s,
+        AppSpacing.screen,
+        AppSpacing.m,
+      ),
+      decoration: BoxDecoration(
+        color: c.ticket,
+        border: Border(top: BorderSide(color: c.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (canContinue)
+            TextButton.icon(
+              icon: const Icon(CupertinoIcons.arrow_down, size: AppSizes.icon),
+              label: Text(
+                l.timingContinue(
+                  delta > 0 ? l.meetingAdjust(delta) : l.timingShift(delta),
+                ),
+              ),
+              onPressed: () =>
+                  edit(plan.shift(widget.trip.places[start + 1].id, delta)),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.timingFrom(start + 1),
+                  style: AppTextStyles.subStrong.copyWith(color: c.ink),
+                ),
+              ),
+              if (canFill)
+                Flexible(
+                  child: TextButton(onPressed: fill, child: Text(l.timingAuto)),
+                ),
+            ],
+          ),
+          if (canShift) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                for (final n in [-30, -10, 10, 30]) ...[
+                  if (n != -30) const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: WeakButton(
+                      label: n > 0 ? l.meetingAdjust(n) : l.timingShift(n),
+                      isSmall: true,
+                      onPressed: () => edit(plan.shift(startId, n)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.s),
+          PrimaryButton(
+            label: count == 0 ? l.save : l.timingSave(count),
+            onPressed: count == 0 ? null : () => persist(),
+            isLoading: busy,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({
+    required this.number,
+    required this.id,
+    required this.label,
+    required this.value,
+    required this.original,
+    required this.selected,
+    required this.locked,
+    required this.onSelect,
+    required this.onTime,
+    required this.onLock,
+    required this.onClear,
+  });
+  final int number, id;
+  final String label;
+  final String? value, original;
+  final bool selected, locked;
+  final VoidCallback onSelect, onTime, onLock, onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final l = AppLocalizations.of(context);
+    final changed = original != value;
+    final place = Semantics(
+      selected: selected,
+      button: true,
+      hint: l.timingSelect,
+      child: InkWell(
+        key: ValueKey('timing-start-$id'),
+        onTap: onSelect,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.m,
+            vertical: AppSpacing.l,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? c.ink : c.bgDeep,
+                  shape: BoxShape.circle,
+                ),
+                child: FittedBox(
+                  child: Text(
+                    '$number',
+                    style: AppTextStyles.badgeNumber.copyWith(
+                      color: selected ? c.onInk : c.ink,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.rowTitle.copyWith(color: c.ink),
+                    ),
+                    if (selected || locked)
+                      Text(
+                        locked ? l.timingFixed : l.timingSelect,
+                        style: AppTextStyles.caption.copyWith(color: c.inkSub),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final controls = <Widget>[
+      Tooltip(
+        message: l.timingSet,
+        child: TextButton(
+          key: ValueKey('timing-time-$id'),
+          onPressed: locked ? null : onTime,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (changed)
+                Text(
+                  original ?? l.visitTimeNotSet,
+                  style: AppTextStyles.caption.copyWith(
+                    color: c.inkSub,
+                    decoration: TextDecoration.lineThrough,
+                  ),
+                ),
+              Text(
+                value ?? l.visitTimeNotSet,
+                style: AppTextStyles.monoChip.copyWith(
+                  fontSize: 15,
+                  color: changed ? c.coral : c.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      IconButton(
+        key: ValueKey('timing-lock-$id'),
+        tooltip: locked ? l.timingUnlock : l.timingLock,
+        onPressed: onLock,
+        icon: Icon(
+          locked ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
+          size: AppSizes.icon,
+          color: locked ? c.ink : c.inkMuted,
+        ),
+      ),
+      if (value != null && !locked)
+        IconButton(
+          key: ValueKey('timing-clear-$id'),
+          tooltip: l.timingClear,
+          onPressed: onClear,
+          icon: Icon(
+            CupertinoIcons.xmark_circle,
+            size: AppSizes.icon,
+            color: c.inkMuted,
+          ),
+        )
+      else
+        const SizedBox(width: 48),
+    ];
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: selected ? c.coralWeak : c.ticket,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        side: BorderSide(
+          color: selected ? c.coral : c.line,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final largeText = MediaQuery.textScalerOf(context).scale(15);
+          if (bounds.maxWidth < 135 + 12 * largeText) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                place,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: controls,
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: place),
+              ...controls,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FillDialog extends StatefulWidget {
+  const _FillDialog({required this.first});
+  final int? first;
+  @override
+  State<_FillDialog> createState() => _FillDialogState();
+}
+
+class _FillDialogState extends State<_FillDialog> {
+  late int start = widget.first ?? 540;
+  int gap = 60;
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      scrollable: true,
+      title: Text(l.timingAuto),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l.timingAutoHelp),
+          const SizedBox(height: AppSpacing.l),
+          TicketCodeLabel(l.timingStart),
+          TextButton.icon(
+            onPressed: widget.first != null
+                ? null
+                : () async {
+                    final time = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(
+                        hour: start ~/ 60,
+                        minute: start % 60,
+                      ),
+                    );
+                    if (time != null && mounted) {
+                      setState(() => start = time.hour * 60 + time.minute);
+                    }
+                  },
+            icon: const Icon(CupertinoIcons.clock),
+            label: Text(visitClock(start)),
+          ),
+          TicketCodeLabel(l.timingGap),
+          Wrap(
+            spacing: AppSpacing.s,
+            children: [
+              for (final n in [15, 30, 45, 60, 90, 120])
+                PillChip(
+                  label: l.timingShift(n),
+                  isSelected: gap == n,
+                  onSelected: () => setState(() => gap = n),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (start, gap)),
+          child: Text(l.timingApply),
+        ),
+      ],
+    );
+  }
+}

@@ -43,7 +43,7 @@
   "increaseDay": "Add a day",
   "setStartDate": "Set start date (optional)",
   "enterTripName": "Please enter a trip name.",
-  "backupAllTrips": "All trips · Photos excluded",
+  "backupAllTrips": "Back up all trips",
   "importAction": "Import",
   "importConfirmBody": "This will add {count, plural, =1{1 trip} other{{count} trips}}.",
   "@importConfirmBody": {
@@ -92,7 +92,7 @@
       }
     }
   },
-  "deleteTravelConfirm": "Delete \"{name}\" and all of its places?",
+  "deleteTravelConfirm": "Delete \"{name}\" and all its places, journal entries and in-app photos?",
   "@deleteTravelConfirm": {
     "placeholders": {
       "name": {
@@ -121,7 +121,7 @@
   "editTravel": "Edit trip info",
   "addDay": "Add a day",
   "deleteDay": "Delete this day",
-  "deleteDayConfirm": "Delete Day {day} and all of its places?",
+  "deleteDayConfirm": "Delete Day {day} and all its places, journal entries and in-app photos?",
   "@deleteDayConfirm": {
     "placeholders": {
       "day": {
@@ -139,7 +139,7 @@
   },
   "exportBackup": "Export backup",
   "exportAction": "Export",
-  "exportBackupNotice": "This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.",
+  "exportBackupNotice": "Includes all trips, private memos, journal entries, moods and visits. To send an itinerary to friends, use Share on the trip card.",
   "importBackup": "Import backup",
   "backupFailed": "Could not create the backup.",
   "restoreDone": "{count} trip(s) imported.",
@@ -676,6 +676,293 @@
     "placeholders": {
       "area": {
         "type": "String"
+      }
+    }
+  },
+  "meetingAction": "Meet up",
+  "meetingSaveFirst": "Save changes first to include them in the meetup.",
+  "meetingChoose": "Where will you meet?",
+  "meetingOnly": "Edits here apply only to this message.",
+  "meetingPlace": "Meeting point",
+  "meetingNameHint": "A name your group will recognize",
+  "meetingTime": "Meeting time",
+  "meetingSetTime": "Set time",
+  "meetingLinkUnchanged": "Changing the name keeps directions to the original place.",
+  "meetingAdjust": "+{minutes} min",
+  "@meetingAdjust": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetingReset": "Reset time",
+  "meetingNextDay": "Next day",
+  "meetingChanged": "New meetup time",
+  "meetingNote": "Message for the group (optional)",
+  "meetingNoteHint": "e.g. Meet outside Exit 2.",
+  "meetingNoLink": "No map link is available. Add a landmark to help your group find you.",
+  "meetingShareFailed": "Could not open sharing. Try copying the message.",
+  "scheduleSameTime": "Same time",
+  "scheduleCheckOrder": "Check order",
+  "scheduleConflictPair": "Stop {firstOrder} at {firstTime} → Stop {secondOrder} at {secondTime}",
+  "@scheduleConflictPair": {
+    "placeholders": {
+      "firstOrder": {
+        "type": "int"
+      },
+      "firstTime": {
+        "type": "String"
+      },
+      "secondOrder": {
+        "type": "int"
+      },
+      "secondTime": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleMore": "Show {count} more",
+  "@scheduleMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduleLess": "Show less",
+  "itineraryCards": "Itinerary cards",
+  "cardSharePage": "Share this page",
+  "cardPrivacy": "Notes, photos and map links are left out.",
+  "cardRenderFailed": "Could not create the image. Try again.",
+  "cardShareFailed": "Could not share this image. Try again.",
+  "dayTiming": "Schedule",
+  "timingTitle": "Adjust times",
+  "timingPickDay": "Choose a day to adjust",
+  "timingHint": "Tap a stop to start there. Lock reservations to keep their times.",
+  "timingUndo": "Undo last edit",
+  "timingReset": "Reset edits",
+  "timingLock": "Lock for this edit",
+  "timingUnlock": "Unlock time",
+  "timingSelect": "Adjust from here",
+  "timingFrom": "Adjust from stop {number}",
+  "@timingFrom": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "timingShift": "{minutes} min",
+  "@timingShift": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timingAuto": "Fill missing times",
+  "timingStart": "Start time",
+  "timingGap": "Time between stops",
+  "timingApply": "Apply",
+  "timingAutoHelp": "Fill untimed stops from here. Each existing time sets the starting point for the next interval.",
+  "timingMidnight": "This would cross midnight. Use a shorter interval or move the stop to another day.",
+  "timingConflict": "Some times overlap or are out of order. Save anyway?",
+  "timingSave": "Save changes ({count})",
+  "@timingSave": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "timingSaved": "Schedule saved",
+  "timingChanges": "Schedule update",
+  "timingRevert": "Restore previous times",
+  "timingRevertCheck": "Restore all the times you just changed? Messages already sent will stay the same.",
+  "timingRestored": "Previous times restored.",
+  "timingStale": "The schedule has changed elsewhere. Close and reopen it to edit the latest version.",
+  "timingDone": "Done",
+  "timingSend": "Share changes",
+  "timingFixed": "Locked",
+  "timingClear": "Remove time",
+  "timingSet": "Set time",
+  "timingSavedTime": "Saved in schedule",
+  "timingOpen": "Update schedule",
+  "timingDraft": "Edits apply to this message. Choose Update schedule to save the new time.",
+  "timingNextDay": "Next-day times are for this notice only. To move the stop, change its day in place details.",
+  "timingDraftHint": "The name and message are for this notice only.",
+  "cardSendAll": "Share all {count}",
+  "@cardSendAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "timingContinue": "Shift later stops {delta}",
+  "@timingContinue": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      }
+    }
+  },
+  "journalEditorTitle": "Daily journal",
+  "journalMoodPrompt": "How did you feel that day?",
+  "journalHint": "Write about a moment you want to remember.",
+  "journalPrivate": "Your journal and mood stay out of shared itineraries.",
+  "journalMoodHappy": "Happy",
+  "journalMoodCalm": "Calm",
+  "journalMoodExcited": "Excited",
+  "journalMoodTired": "Tired",
+  "journalMoodWistful": "Wistful",
+  "journalSaveFailed": "Couldn’t save. Your draft is still here.",
+  "journalClearTitle": "Clear this day’s entry?",
+  "journalClearBody": "Your journal and mood will be cleared. Photos and visits will stay.",
+  "journalName": "Travel journal",
+  "journalShort": "Journal",
+  "journalWrite": "Write an entry",
+  "journalEdit": "Edit entry",
+  "journalCover": "Choose cover photo",
+  "journalSelectCover": "A photo to remember the day",
+  "journalCoverDone": "Cover photo saved.",
+  "journalWhere": "Places I visited",
+  "journalWhereHint": "Mark the places you actually visited.",
+  "journalVisited": "{count} visited",
+  "@journalVisited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journalWritePrompt": "What comes to mind first?",
+  "journalAddPrompt": "Keep the day in a photo or a few words.",
+  "journalOpenAll": "View all",
+  "journalAlbum": "Memories",
+  "journalFind": "Search trips, places and entries",
+  "journalNone": "No memories yet.",
+  "journalRecall": "Revisit a trip",
+  "journalPickTrip": "Choose a trip to write about",
+  "journalOnThisDay": "{years, plural, =1{A year ago today} other{{years} years ago today}}",
+  "@journalOnThisDay": {
+    "placeholders": {
+      "years": {
+        "type": "int"
+      }
+    }
+  },
+  "journalWriteAnother": "Add a memory",
+  "journalNoResults": "No matching memories.",
+  "journalPhotoHint": "Remember it in photos",
+  "journalError": "Couldn’t load your entries.",
+  "journalVisitedAction": "Mark as visited",
+  "journalResetVisit": "Unmark visit",
+  "journalAlbumCode": "MEMORIES",
+  "sharePlaceView": "View place",
+  "shareMapLinks": "Map links",
+  "dayRoute": "Route",
+  "routeTitle": "Compare routes",
+  "routeBasis": "Distances use straight lines between stops. Check the map app for roads and travel times.",
+  "routeCurrent": "Current order",
+  "routeSuggested": "Suggested order",
+  "routeNoChange": "No shorter route found with these settings.",
+  "routeLockStart": "Keep start",
+  "routeLockEnd": "Keep end",
+  "routeLockTimes": "Keep timed stops",
+  "routeLockHint": "Tap a lock to keep a stop in its original position. Visit times stay the same.",
+  "routeShorter": "{distance} shorter",
+  "@routeShorter": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "routeUnmapped": "The full distance is unavailable. Tap a missing stop to check its location.",
+  "routeCheck": "Check location",
+  "routeFrom": "Was #{n}",
+  "@routeFrom": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "routeApply": "Apply suggested order",
+  "routeApplied": "Stop order updated.",
+  "routeRestore": "Undo",
+  "routeRestored": "Previous order restored.",
+  "routeStale": "The trip has changed. Try again from the updated itinerary.",
+  "routeDirect": "Total straight-line distance",
+  "journalVisitPrivacy": "Visits and journal entries stay out of shared itineraries.",
+  "shareMissingLinks": "Missing map links · {count}",
+  "@shareMissingLinks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareMissingHint": "Tap the stop on your map and link its location so others can get directions.",
+  "shareMissingShow": "Show stops",
+  "routeMissing": "{count} missing · Known segments only",
+  "@routeMissing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "routePartial": "Missing stops and their neighbors stay in place. Only connected segments are compared.",
+  "routeLockOne": "Keep {name} in its original position",
+  "@routeLockOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "routeUnlockOne": "Unlock {name}",
+  "@routeUnlockOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "routeLocksSave": "Save fixed stops",
+  "routeLocksDone": "Fixed stops saved.",
+  "routeLocksUndo": "Previous settings restored.",
+  "routeBound": "Stops next to missing locations stay in place.",
+  "exportPhotoOption": "Include photos and cover choices (ZIP)",
+  "exportPhotoNotice": "Includes app copies of photos and personal entries without encryption. Originals and drafts are excluded. Save the file somewhere private.",
+  "exportNoPhoto": "Saves a JSON file without photos.",
+  "importPhotos": "Includes {count} photos and cover choices.",
+  "@importPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupBusy": "Processing backup…",
+  "routeLoading": "Looking up stops. Tap Route again in a moment.",
+  "photoBackupLimit": "Up to 5,000 photos, 8 MB per file and 1 GB total.",
+  "photoBackupFailed": "Could not back up photos. Check available storage, missing photos and size limits.",
+  "backupPhotoCheck": "Review photos",
+  "backupPhotoIssue": "Photo {number} on day {day} of “{travel}” could not be read. No incomplete backup was saved. Check that photo or export again without photos.",
+  "@backupPhotoIssue": {
+    "placeholders": {
+      "travel": {
+        "type": "String"
+      },
+      "day": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
       }
     }
   }

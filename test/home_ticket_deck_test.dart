@@ -140,11 +140,20 @@ void main() {
     final more = find.byTooltip('백업 및 데이터 출처');
     await tester.tap(more);
     await tester.pumpAndSettle();
-    expect(find.text('전체 일정 백업 · 사진 제외'), findsOneWidget);
+    expect(find.text('전체 일정 백업'), findsOneWidget);
     await tester.tap(find.text('백업 내보내기'));
     await tester.pumpAndSettle();
     expect(find.textContaining('모든 여행의 일정과 개인 메모'), findsOneWidget);
-    expect(find.textContaining('사진은 제외'), findsOneWidget);
+    expect(find.textContaining('사진을 제외한 JSON'), findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('암호화 없이'), findsOneWidget);
     await tester.ensureVisible(find.text('취소'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('취소'));

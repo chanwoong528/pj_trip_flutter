@@ -1283,7 +1283,12 @@ void main() {
     expect(travel.modifiedAt, isNull);
     expect(travel.startDate, DateTime(2027, 3, 14));
     expect(travel.trips.single.places.single.userLabel, '전망대');
-    expect(await migrated.query('place'), places);
+    expect(await migrated.query('place'), [
+      for (final place in places) {...place, 'visited': 0, 'routeLocked': null},
+    ]);
+    expect(travel.trips.single.journal, isEmpty);
+    expect(travel.trips.single.mood, isNull);
+    expect(travel.trips.single.coverPhotoId, isNull);
     expect(await migrated.query('photo'), photos);
     await repo.updatePlaceLabel(43, '전망대 입구');
     expect((await repo.getTravel(6))!.modifiedAt, isNotNull);
@@ -1333,7 +1338,10 @@ void main() {
     final photoTriggers = await migrated.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'trigger' AND lower(sql) LIKE '%photo%'",
     );
-    expect(photoTriggers, isEmpty);
+    // v8에서 사진 삭제 시 일차의 대표 사진만 해제한다. 장소 연결 트리거는 없다.
+    expect(photoTriggers, [
+      {'name': 'clear_day_cover'},
+    ]);
     final photo = (await migrated.query('photo')).single;
     expect(photo['place_id'], isNull);
 

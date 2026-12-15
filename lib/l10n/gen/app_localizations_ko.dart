@@ -87,7 +87,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get enterTripName => '여행 이름을 입력해주세요.';
 
   @override
-  String get backupAllTrips => '전체 일정 백업 · 사진 제외';
+  String get backupAllTrips => '전체 일정 백업';
 
   @override
   String get importAction => '가져오기';
@@ -179,7 +179,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String deleteTravelConfirm(String name) {
-    return '\"$name\" 여행과 저장된 장소를 모두 삭제할까요?';
+    return '\"$name\" 여행과 저장된 장소, 일기, 앱에 넣은 사진을 모두 삭제할까요?';
   }
 
   @override
@@ -228,7 +228,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String deleteDayConfirm(int day) {
-    return '$day일차와 저장된 장소를 모두 삭제할까요?';
+    return '$day일차와 저장된 장소, 일기, 앱에 넣은 사진을 모두 삭제할까요?';
   }
 
   @override
@@ -244,7 +244,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get exportBackupNotice =>
-      '모든 여행의 일정과 개인 메모가 파일에 담겨요. 사진은 제외됩니다. 일행에게 일정만 보내려면 여행 카드의 ‘공유’를 이용하세요.';
+      '모든 여행의 일정과 개인 메모, 일기, 기분, 방문 기록이 파일에 담겨요. 일행에게 일정만 보내려면 여행 카드의 ‘공유’를 이용하세요.';
 
   @override
   String get importBackup => '백업 가져오기';
@@ -834,5 +834,489 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String searchNearbyOnly(String area) {
     return '$area 근처만';
+  }
+
+  @override
+  String get meetingAction => '집합 공지';
+
+  @override
+  String get meetingSaveFirst => '변경 내용을 먼저 저장하면 집합 공지에 반영돼요.';
+
+  @override
+  String get meetingChoose => '어디에서 만날까요?';
+
+  @override
+  String get meetingOnly => '이 공지에서 바꾼 이름과 시간은 원래 일정에 저장되지 않아요.';
+
+  @override
+  String get meetingPlace => '만날 장소';
+
+  @override
+  String get meetingNameHint => '일행이 알아볼 수 있는 이름';
+
+  @override
+  String get meetingTime => '집합 시간';
+
+  @override
+  String get meetingSetTime => '시간 정하기';
+
+  @override
+  String get meetingLinkUnchanged => '이름을 바꿔도 길찾기는 원래 장소로 안내해요.';
+
+  @override
+  String meetingAdjust(int minutes) {
+    return '+$minutes분';
+  }
+
+  @override
+  String get meetingReset => '원래 시간';
+
+  @override
+  String get meetingNextDay => '다음 날';
+
+  @override
+  String get meetingChanged => '집합 시간 변경';
+
+  @override
+  String get meetingNote => '일행에게 한마디 (선택)';
+
+  @override
+  String get meetingNoteHint => '예) 2번 출구 앞에서 만나요.';
+
+  @override
+  String get meetingNoLink => '지도 링크가 없는 장소예요. 일행이 찾을 수 있도록 위치를 적어 주세요.';
+
+  @override
+  String get meetingShareFailed => '공유 창을 열지 못했어요. 공지를 복사해 주세요.';
+
+  @override
+  String get scheduleSameTime => '같은 시각';
+
+  @override
+  String get scheduleCheckOrder => '순서 확인';
+
+  @override
+  String scheduleConflictPair(
+    int firstOrder,
+    String firstTime,
+    int secondOrder,
+    String secondTime,
+  ) {
+    return '$firstOrder번 $firstTime → $secondOrder번 $secondTime';
+  }
+
+  @override
+  String scheduleMore(int count) {
+    return '$count건 더 보기';
+  }
+
+  @override
+  String get scheduleLess => '접기';
+
+  @override
+  String get itineraryCards => '일정표 이미지';
+
+  @override
+  String get cardSharePage => '이 장 공유하기';
+
+  @override
+  String get cardPrivacy => '메모, 사진, 지도 링크는 이미지에 담기지 않아요.';
+
+  @override
+  String get cardRenderFailed => '이미지를 만들지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get cardShareFailed => '공유 창을 열지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get dayTiming => '시간표';
+
+  @override
+  String get timingTitle => '시간표 조정';
+
+  @override
+  String get timingPickDay => '조정할 일차를 선택하세요';
+
+  @override
+  String get timingHint => '장소를 눌러 시작점을 고르고, 예약 시간은 자물쇠로 고정하세요.';
+
+  @override
+  String get timingUndo => '한 단계 취소';
+
+  @override
+  String get timingReset => '처음으로 되돌리기';
+
+  @override
+  String get timingLock => '이번 조정에서 시간 고정';
+
+  @override
+  String get timingUnlock => '시간 고정 해제';
+
+  @override
+  String get timingSelect => '여기부터 조정';
+
+  @override
+  String timingFrom(int number) {
+    return '$number번부터 시간 조정';
+  }
+
+  @override
+  String timingShift(int minutes) {
+    return '$minutes분';
+  }
+
+  @override
+  String get timingAuto => '빈 시간 채우기';
+
+  @override
+  String get timingStart => '시작 시간';
+
+  @override
+  String get timingGap => '장소 간격';
+
+  @override
+  String get timingApply => '적용';
+
+  @override
+  String get timingAutoHelp =>
+      '선택한 장소부터 빈 시간만 채워요. 이미 정한 시간이 나오면 그 시각부터 다시 간격을 계산해요.';
+
+  @override
+  String get timingMidnight =>
+      '날짜가 바뀌어 적용하지 않았어요. 간격을 줄이거나 해당 장소를 다른 일차로 옮겨 주세요.';
+
+  @override
+  String get timingConflict => '겹치거나 순서가 맞지 않는 시간이 있어요. 이대로 저장할까요?';
+
+  @override
+  String timingSave(int count) {
+    return '$count곳 시간 저장';
+  }
+
+  @override
+  String get timingSaved => '시간표를 저장했어요';
+
+  @override
+  String get timingChanges => '일정 시간 변경';
+
+  @override
+  String get timingRevert => '저장 전 시간으로 복원';
+
+  @override
+  String get timingRevertCheck => '이번에 저장한 시간을 모두 되돌릴까요? 이미 보낸 공지는 변경되지 않아요.';
+
+  @override
+  String get timingRestored => '저장 전 시간으로 복원했어요.';
+
+  @override
+  String get timingStale => '다른 곳에서 일정이 바뀌었어요. 시간표를 닫고 최신 일정에서 다시 열어 주세요.';
+
+  @override
+  String get timingDone => '완료';
+
+  @override
+  String get timingSend => '변경만 공유';
+
+  @override
+  String get timingFixed => '고정';
+
+  @override
+  String get timingClear => '시간 삭제';
+
+  @override
+  String get timingSet => '시간 지정';
+
+  @override
+  String get timingSavedTime => '시간표에 반영됨';
+
+  @override
+  String get timingOpen => '시간표에도 반영';
+
+  @override
+  String get timingDraft => '여기서 바꾼 내용은 공지에만 쓰여요. 시간을 저장하려면 ‘시간표에도 반영’을 누르세요.';
+
+  @override
+  String get timingNextDay =>
+      '다음 날 시각은 공지에만 표시돼요. 일정을 옮기려면 장소 상세에서 일차를 바꿔 주세요.';
+
+  @override
+  String get timingDraftHint => '장소 이름과 한마디는 이 공지에만 들어가요.';
+
+  @override
+  String cardSendAll(int count) {
+    return '전체 $count장 공유';
+  }
+
+  @override
+  String timingContinue(String delta) {
+    return '이후 일정도 $delta';
+  }
+
+  @override
+  String get journalEditorTitle => '하루의 기록';
+
+  @override
+  String get journalMoodPrompt => '어떤 기분이었나요?';
+
+  @override
+  String get journalHint => '오래 기억하고 싶은 순간을 적어 보세요.';
+
+  @override
+  String get journalPrivate => '이 일기와 기분은 일정 공유에 포함되지 않아요.';
+
+  @override
+  String get journalMoodHappy => '행복해요';
+
+  @override
+  String get journalMoodCalm => '평온해요';
+
+  @override
+  String get journalMoodExcited => '설레요';
+
+  @override
+  String get journalMoodTired => '지쳤어요';
+
+  @override
+  String get journalMoodWistful => '아쉬워요';
+
+  @override
+  String get journalSaveFailed => '저장하지 못했어요. 작성한 내용은 그대로 있어요.';
+
+  @override
+  String get journalClearTitle => '이날의 기록을 지울까요?';
+
+  @override
+  String get journalClearBody => '일기와 기분은 지워지고 사진과 다녀온 곳은 남아요.';
+
+  @override
+  String get journalName => '여행 일기';
+
+  @override
+  String get journalShort => '일기';
+
+  @override
+  String get journalWrite => '일기 쓰기';
+
+  @override
+  String get journalEdit => '일기 수정';
+
+  @override
+  String get journalCover => '대표 사진 고르기';
+
+  @override
+  String get journalSelectCover => '이날을 떠올리게 하는 한 장';
+
+  @override
+  String get journalCoverDone => '대표 사진으로 저장했어요.';
+
+  @override
+  String get journalWhere => '다녀온 곳';
+
+  @override
+  String get journalWhereHint => '실제로 들른 곳에 발자국을 남겨 보세요.';
+
+  @override
+  String journalVisited(int count) {
+    return '다녀온 곳 $count곳';
+  }
+
+  @override
+  String get journalWritePrompt => '어떤 순간이 가장 먼저 떠오르나요?';
+
+  @override
+  String get journalAddPrompt => '사진 한 장, 짧은 글로 하루를 남겨 보세요.';
+
+  @override
+  String get journalOpenAll => '모아보기';
+
+  @override
+  String get journalAlbum => '추억 앨범';
+
+  @override
+  String get journalFind => '여행지, 다녀온 곳, 일기 검색';
+
+  @override
+  String get journalNone => '아직 남긴 기록이 없어요.';
+
+  @override
+  String get journalRecall => '다시 펼쳐 보는 여행';
+
+  @override
+  String get journalPickTrip => '어느 여행을 기록할까요?';
+
+  @override
+  String journalOnThisDay(int years) {
+    return '$years년 전 오늘';
+  }
+
+  @override
+  String get journalWriteAnother => '다른 여행 기록하기';
+
+  @override
+  String get journalNoResults => '일치하는 기록이 없어요.';
+
+  @override
+  String get journalPhotoHint => '사진으로 기억하기';
+
+  @override
+  String get journalError => '기록을 불러오지 못했어요.';
+
+  @override
+  String get journalVisitedAction => '다녀왔어요';
+
+  @override
+  String get journalResetVisit => '방문 표시 해제';
+
+  @override
+  String get journalAlbumCode => 'MEMORIES';
+
+  @override
+  String get sharePlaceView => '장소 보기';
+
+  @override
+  String get shareMapLinks => '지도 링크';
+
+  @override
+  String get dayRoute => '동선';
+
+  @override
+  String get routeTitle => '동선 비교';
+
+  @override
+  String get routeBasis => '실제 길과 이동 시간은 지도 앱에서 확인하세요.';
+
+  @override
+  String get routeCurrent => '현재 순서';
+
+  @override
+  String get routeSuggested => '추천 순서';
+
+  @override
+  String get routeNoChange => '이 조건에서 더 짧은 동선을 찾지 못했어요.';
+
+  @override
+  String get routeLockStart => '출발지 고정';
+
+  @override
+  String get routeLockEnd => '도착지 고정';
+
+  @override
+  String get routeLockTimes => '시간 있는 곳 고정';
+
+  @override
+  String get routeLockHint => '자물쇠로 원래 순서를 고정해요. 시간은 그대로예요.';
+
+  @override
+  String routeShorter(String distance) {
+    return '$distance 단축';
+  }
+
+  @override
+  String get routeUnmapped => '전체 거리를 알려면 ‘위치 확인’을 눌러 빠진 장소를 연결하세요.';
+
+  @override
+  String get routeCheck => '위치 확인';
+
+  @override
+  String routeFrom(int n) {
+    return '기존 $n번';
+  }
+
+  @override
+  String get routeApply => '추천 순서로 변경';
+
+  @override
+  String get routeApplied => '동선에 맞춰 순서를 바꿨어요.';
+
+  @override
+  String get routeRestore => '되돌리기';
+
+  @override
+  String get routeRestored => '원래 순서로 되돌렸어요.';
+
+  @override
+  String get routeStale => '일정이 변경되었어요. 최신 일정에서 다시 시도하세요.';
+
+  @override
+  String get routeDirect => '총 직선거리';
+
+  @override
+  String get journalVisitPrivacy => '방문 표시와 일기는 일정 공유에 포함되지 않아요.';
+
+  @override
+  String shareMissingLinks(int count) {
+    return '지도 링크 없는 곳 $count곳';
+  }
+
+  @override
+  String get shareMissingHint => '지도에서 해당 장소를 눌러 위치를 연결하면 일행이 길을 찾을 수 있어요.';
+
+  @override
+  String get shareMissingShow => '장소 확인';
+
+  @override
+  String routeMissing(int count) {
+    return '위치 미확인 $count곳 · 확인된 구간만 비교';
+  }
+
+  @override
+  String get routePartial => '위치가 없는 곳과 그 앞뒤는 그대로 두고, 이어진 구간의 직선거리만 비교해요.';
+
+  @override
+  String routeLockOne(String name) {
+    return '$name 원래 순서에 고정';
+  }
+
+  @override
+  String routeUnlockOne(String name) {
+    return '$name 순서 고정 해제';
+  }
+
+  @override
+  String get routeLocksSave => '고정 설정 저장';
+
+  @override
+  String get routeLocksDone => '고정 설정을 저장했어요.';
+
+  @override
+  String get routeLocksUndo => '이전 고정 설정으로 되돌렸어요.';
+
+  @override
+  String get routeBound => '위치가 없는 곳의 앞뒤는 고정돼요.';
+
+  @override
+  String get exportPhotoOption => '사진과 대표 사진 설정 포함 (ZIP)';
+
+  @override
+  String get exportPhotoNotice =>
+      '앱에 넣은 사진과 개인 기록이 암호화 없이 담겨요. 사진첩 원본과 초안은 제외돼요. 본인만 접근할 수 있는 곳에 보관하세요.';
+
+  @override
+  String get exportNoPhoto => '사진을 제외한 JSON 파일로 저장해요.';
+
+  @override
+  String importPhotos(int count) {
+    return '사진 $count장과 대표 사진 설정도 가져와요.';
+  }
+
+  @override
+  String get backupBusy => '백업 파일 처리 중…';
+
+  @override
+  String get routeLoading => '장소 위치를 확인하고 있어요. 잠시 후 동선을 눌러 주세요.';
+
+  @override
+  String get photoBackupLimit => '사진 최대 5,000장, 파일당 8MB, ZIP 전체 1GB까지 지원해요.';
+
+  @override
+  String get photoBackupFailed =>
+      '사진 백업을 완료하지 못했어요. 저장 공간, 사진 파일, 백업 용량을 확인하세요.';
+
+  @override
+  String get backupPhotoCheck => '사진 확인';
+
+  @override
+  String backupPhotoIssue(String travel, int day, int number) {
+    return '‘$travel’ $day일차의 $number번째 사진을 읽지 못했어요. 사진이 누락된 백업은 만들지 않았어요. 해당 사진을 확인하거나 사진을 제외하고 다시 내보내세요.';
   }
 }

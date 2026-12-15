@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:pj_trip/db/model/model_travel.dart';
+import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_category.dart';
@@ -55,6 +56,66 @@ class CurrentTravel extends _$CurrentTravel {
 
   Future<void> addTrip() {
     return _mutate((travel) => _repository.addTrip(travel.id));
+  }
+
+  Future<void> _writeJournal(int tripId, Future<void> Function() write) =>
+      _mutate((travel) {
+        if (!travel.trips.any((trip) => trip.id == tripId)) {
+          throw StateError('Journal day is no longer selected.');
+        }
+        return write();
+      });
+
+  Future<void> saveJournal(int tripId, String journal, String? mood) =>
+      _writeJournal(
+        tripId,
+        () => _repository.saveJournal(
+          tripId: tripId,
+          journal: journal,
+          mood: mood,
+        ),
+      );
+
+  Future<void> setDayCover(int tripId, String? photoId) => _writeJournal(
+    tripId,
+    () => _repository.setDayCover(tripId: tripId, photoId: photoId),
+  );
+
+  Future<void> setVisited(int tripId, int placeId, bool visited) =>
+      _writeJournal(
+        tripId,
+        () => _repository.setVisited(
+          tripId: tripId,
+          placeId: placeId,
+          visited: visited,
+        ),
+      );
+
+  Future<void> applyDayRoute(ModelTrip expected, ModelTrip result) => _mutate(
+    (travel) => _repository.applyDayRoute(
+      travelId: travel.id,
+      expected: expected,
+      orderedIds: [for (final p in result.places) p.id],
+      locks: {for (final p in result.places) p.id: p.routeLocked},
+    ),
+  );
+
+  Future<void> updateDayTimes({
+    required int travelId,
+    required int tripId,
+    required Map<int, String?> expected,
+    required Map<int, String?> changes,
+  }) async {
+    // 이전 여행에서 열린 편집창이나 되돌리기 버튼이 남아 있을 수 있다.
+    if (state?.id != travelId) throw const StaleDayTimes();
+    await _mutate(
+      (travel) => _repository.updateDayTimes(
+        travelId: travel.id,
+        tripId: tripId,
+        expected: expected,
+        changes: changes,
+      ),
+    );
   }
 
   Future<void> deleteTrip(int tripId) {

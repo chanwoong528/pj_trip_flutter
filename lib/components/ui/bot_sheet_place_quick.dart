@@ -11,7 +11,7 @@ import 'package:pj_trip/domain/place_view.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 
 /// 지도 마커를 눌렀을 때 뜨는 작은 시트: 분류 배지 + "① 제목" + 방문 시간,
-/// 분류 · 주소 한 줄, 주 버튼 [길찾기](링크가 없으면 숨김)와 보조 버튼 [자세히 보기].
+/// 분류 · 주소 한 줄, 길찾기와 집합 공지, 자세히 보기.
 ///
 /// 어제 마커를 눌렀으면 [previousDayOrder]로 "1일차 마지막 장소" 안내를 제목 위에 붙인다.
 class BotSheetPlaceQuick extends StatelessWidget {
@@ -20,6 +20,7 @@ class BotSheetPlaceQuick extends StatelessWidget {
     required this.view,
     required this.onShowDetail,
     this.onDirections,
+    this.onMeeting,
     this.previousDayOrder,
   });
 
@@ -30,6 +31,9 @@ class BotSheetPlaceQuick extends StatelessWidget {
 
   /// 길찾기 링크를 만들 수 없으면 null(버튼을 숨긴다).
   final VoidCallback? onDirections;
+
+  /// 이 시트를 유지한 채 선택한 장소의 집합 공지를 연다.
+  final VoidCallback? onMeeting;
 
   /// 앞 일차 장소면 그 일차 번호. 오늘 장소면 null.
   final int? previousDayOrder;
@@ -138,10 +142,26 @@ class BotSheetPlaceQuick extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.s),
             ],
-            WeakButton(
-              onPressed: onShowDetail,
-              icon: CupertinoIcons.info,
-              label: l10n.showPlaceDetail,
+            Row(
+              children: [
+                if (onMeeting != null) ...[
+                  Expanded(
+                    child: WeakButton(
+                      onPressed: onMeeting,
+                      icon: CupertinoIcons.person_2,
+                      label: l10n.meetingAction,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s),
+                ],
+                Expanded(
+                  child: WeakButton(
+                    onPressed: onShowDetail,
+                    icon: CupertinoIcons.info,
+                    label: l10n.showPlaceDetail,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

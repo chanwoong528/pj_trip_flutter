@@ -15,9 +15,13 @@ import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_data_sources.dart';
+import 'package:pj_trip/screens/screen_journal.dart';
+import 'package:pj_trip/screens/screen_journal_album.dart';
 import 'package:pj_trip/screens/screen_travel.dart';
 import 'package:pj_trip/screens/travel_list_card.dart';
+import 'package:pj_trip/services/photo_backup.dart';
 import 'package:pj_trip/services/service_backup.dart';
+import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/utils/trip_label.dart';
@@ -29,7 +33,7 @@ const double _menuHeaderHeight = 32;
 /// 하단 고정 버튼 위로 내용이 자연스럽게 사라지게 하는 그라데이션 높이.
 const double _bottomFadeHeight = 24;
 
-enum _HomeMenuAction { exportBackup, importBackup, dataSources }
+enum _HomeMenuAction { album, exportBackup, importBackup, dataSources }
 
 class ScreenHomeHook extends HookConsumerWidget {
   const ScreenHomeHook({super.key});
@@ -40,6 +44,7 @@ class ScreenHomeHook extends HookConsumerWidget {
     final colors = AppColors.of(context);
     final travelList = ref.watch(travelListProvider);
     final isBackingUp = useState(false);
+    final processingFile = useState(false);
     final today = useState(DateUtils.dateOnly(DateTime.now()));
     useOnAppLifecycleStateChange((_, current) {
       if (current == AppLifecycleState.resumed) {
@@ -62,12 +67,41 @@ class ScreenHomeHook extends HookConsumerWidget {
     }
 
     Future<void> onExportBackup() async {
+      bool includePhotos = false;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(l10n.exportBackup),
-          content: Text(l10n.exportBackupNotice),
+          content: StatefulBuilder(
+            builder: (ctx, setLocal) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.exportBackupNotice),
+                const SizedBox(height: AppSpacing.m),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: includePhotos,
+                  title: Text(
+                    l10n.exportPhotoOption,
+                    style: AppTextStyles.subStrong,
+                  ),
+                  onChanged: (value) =>
+                      setLocal(() => includePhotos = value ?? false),
+                ),
+                Text(
+                  includePhotos
+                      ? '${l10n.exportPhotoNotice}\n${l10n.photoBackupLimit}'
+                      : l10n.exportNoPhoto,
+                  style: AppTextStyles.subRegular.copyWith(
+                    color: colors.inkSub,
+                  ),
+                ),
+              ],
+            ),
+          ),
           actions: [
             DialogButtonRow(
               cancelLabel: l10n.cancel,
@@ -80,13 +114,52 @@ class ScreenHomeHook extends HookConsumerWidget {
       );
       if (confirmed != true || !context.mounted) return;
       final shareOrigin = globalRectOf(context);
+      processingFile.value = true;
       try {
-        await ServiceBackup(
-          ref.read(travelRepositoryProvider),
-        ).exportAndShare(sharePositionOrigin: shareOrigin);
+        await ServiceBackup(ref.read(travelRepositoryProvider)).exportAndShare(
+          sharePositionOrigin: shareOrigin,
+          includePhotos: includePhotos,
+        );
+      } on UnreadableBackupPhoto catch (error) {
+        if (!context.mounted) return;
+        processingFile.value = false;
+        final trip = ref
+            .read(travelListProvider)
+            .valueOrNull
+            ?.where(
+              (travel) => travel.trips.any((day) => day.id == error.tripId),
+            )
+            .firstOrNull;
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text(l10n.backupFailed),
+            content: Text(
+              l10n.backupPhotoIssue(error.travelName, error.day, error.number),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(MaterialLocalizations.of(ctx).closeButtonLabel),
+              ),
+              if (trip != null)
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(l10n.backupPhotoCheck),
+                ),
+            ],
+          ),
+        );
+        if (context.mounted && open == true && trip != null) {
+          await openTravelJournal(context, trip, tripId: error.tripId);
+        }
       } catch (error) {
         logErrorSafely('Failed to export backup', error);
-        showMessage(l10n.backupFailed, isError: true);
+        showMessage(
+          includePhotos ? l10n.photoBackupFailed : l10n.backupFailed,
+          isError: true,
+        );
       }
     }
 
@@ -102,20 +175,25 @@ class ScreenHomeHook extends HookConsumerWidget {
     Future<void> onImportBackup() async {
       final serviceBackup = ServiceBackup(ref.read(travelRepositoryProvider));
       try {
-        final backup = await serviceBackup.pickBackup();
-        if (backup == null || !context.mounted) return;
+        final file = await serviceBackup.pickFile();
+        if (file == null || !context.mounted) return;
+        processingFile.value = true;
+        final backup = await serviceBackup.readBackup(file);
+        if (!context.mounted) return;
+        processingFile.value = false;
 
-        final preview = serviceBackup.preview(backup);
+        final preview = backup.preview;
         if (preview.travelCount == 0) {
           showMessage(l10n.restoreEmpty);
           return;
         }
         final isConfirmed = await confirmImport(preview);
         if (!isConfirmed || !context.mounted) return;
-
-        final importedCount = await serviceBackup.importBackup(backup);
+        processingFile.value = true;
+        final importedCount = await backup.restore();
         if (!context.mounted) return;
         ref.invalidate(travelListProvider);
+        if (preview.photoCount > 0) invalidatePhotoProviders(ref.invalidate);
         showMessage(l10n.restoreDone(importedCount));
       } on FormatException {
         showMessage(l10n.restoreFailed, isError: true);
@@ -126,6 +204,13 @@ class ScreenHomeHook extends HookConsumerWidget {
     }
 
     Future<void> onSelectMenu(_HomeMenuAction action) async {
+      if (action == _HomeMenuAction.album) {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const JournalAlbum()),
+        );
+        return;
+      }
       if (action == _HomeMenuAction.dataSources) {
         Navigator.push(
           context,
@@ -142,7 +227,10 @@ class ScreenHomeHook extends HookConsumerWidget {
           await onImportBackup();
         }
       } finally {
-        if (context.mounted) isBackingUp.value = false;
+        if (context.mounted) {
+          processingFile.value = false;
+          isBackingUp.value = false;
+        }
       }
     }
 
@@ -222,7 +310,7 @@ class ScreenHomeHook extends HookConsumerWidget {
         AppSpacing.m +
         MediaQuery.paddingOf(context).bottom;
 
-    return Scaffold(
+    final home = Scaffold(
       extendBody: true,
       bottomNavigationBar: _CreateTripBar(onPressed: onCreateTravel),
       // 스크롤한 내용이 상태 표시줄 밑으로 들어가 시계와 겹치지 않게 위쪽만 막는다.
@@ -247,6 +335,33 @@ class ScreenHomeHook extends HookConsumerWidget {
         ),
       ),
       backgroundColor: colors.bg,
+    );
+    return Stack(
+      children: [
+        home,
+        if (processingFile.value) ...[
+          const Positioned.fill(
+            child: ModalBarrier(dismissible: false, color: Color(0x331C2740)),
+          ),
+          Center(
+            child: Material(
+              color: colors.ticket,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CupertinoActivityIndicator(),
+                    const SizedBox(height: 10),
+                    Text(l10n.backupBusy, style: AppTextStyles.subStrong),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -465,6 +580,11 @@ class _HomeMenuButton extends StatelessWidget {
       onSelected: onSelected,
       itemBuilder: (context) => [
         PopupMenuItem(
+          value: _HomeMenuAction.album,
+          child: _MenuRow(icon: CupertinoIcons.book, label: l10n.journalAlbum),
+        ),
+        const PopupMenuDivider(height: 1),
+        PopupMenuItem(
           enabled: false,
           height: _menuHeaderHeight,
           child: Text(
@@ -515,6 +635,8 @@ class _ImportBackupDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.importConfirmBody(preview.travelCount)),
+          if (preview.photoCount > 0)
+            Text(l10n.importPhotos(preview.photoCount)),
           if (hasLegacyPlaces)
             Text(l10n.importLegacyNotice(preview.legacyPlaceCount)),
           const SizedBox(height: AppSpacing.m),

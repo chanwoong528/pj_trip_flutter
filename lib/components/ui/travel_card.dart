@@ -13,7 +13,7 @@ import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/utils/date_range_label.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 
-enum _TravelCardAction { open, edit, share, delete }
+enum _TravelCardAction { open, journal, edit, share, delete }
 
 /// 공유 쪽으로 끝까지 밀었을 때 아래 조각이 오른쪽 끝을 축으로 꺾이는 각도(3도).
 /// 오른쪽은 붙어 있어 "찢다 만" 모양이 된다. 스플래시의 기울기와 같다.
@@ -36,10 +36,12 @@ class TravelCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onShare,
+    this.onJournal,
   });
 
   final ModelTravel travel;
   final VoidCallback onTap;
+  final VoidCallback? onJournal;
   final VoidCallback onEdit;
 
   /// 삭제 확인은 부르는 쪽에서 한다.
@@ -64,6 +66,8 @@ class TravelCard extends StatelessWidget {
       switch (action) {
         case _TravelCardAction.open:
           onTap();
+        case _TravelCardAction.journal:
+          onJournal?.call();
         case _TravelCardAction.edit:
           onEdit();
         case _TravelCardAction.share:
@@ -199,6 +203,11 @@ class TravelCard extends StatelessWidget {
                   value: _TravelCardAction.open,
                   child: Text(l10n.openTravel),
                 ),
+                if (onJournal != null)
+                  PopupMenuItem(
+                    value: _TravelCardAction.journal,
+                    child: Text(l10n.journalName),
+                  ),
                 PopupMenuItem(
                   value: _TravelCardAction.edit,
                   child: Text(l10n.editTravel),

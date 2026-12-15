@@ -6,12 +6,16 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
+import 'package:pj_trip/components/ui/bot_sheet_meeting.dart';
+import 'package:pj_trip/components/ui/itinerary_cards.dart';
 import 'package:pj_trip/components/ui/pill_chip.dart';
+import 'package:pj_trip/components/ui/schedule_warning.dart';
 import 'package:pj_trip/config/app_config.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_day_timing.dart';
 import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 import 'package:pj_trip/utils/serial_task_queue.dart';
@@ -26,6 +30,7 @@ typedef RenamePlace = Future<void> Function(int placeId, String userLabel);
 /// 공유 직전에 실제로 보낼 본문을 그대로 보여 주는 시트.
 ///
 /// - 전체 일정이나 원하는 하루를 골라 미리보기와 같은 글을 복사하거나 보낸다.
+/// - 지도 링크는 장소 보기로 시작하고, 길찾기가 가능한 곳은 바로 안내받도록 바꿀 수 있다.
 /// - 사용자가 이름을 정하지 않은 장소가 있으면 그 자리에서 이름을 적게 한다(기본값은 검색어).
 ///   적는 대로 미리보기가 바뀌고, 바꾼 이름은 [onRenamePlace]로 저장한다
 ///   (입력칸에서 완료를 누르거나 복사·보내기를 할 때).
@@ -38,11 +43,13 @@ class BotSheetSharePreview extends HookWidget {
     super.key,
     required this.travel,
     required this.onRenamePlace,
+    this.onSaveTimes,
     this.appLink,
   });
 
   final ModelTravel travel;
   final RenamePlace onRenamePlace;
+  final WriteDayTimes? onSaveTimes;
   final Uri? appLink;
 
   @override
@@ -50,6 +57,8 @@ class BotSheetSharePreview extends HookWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final localeName = localeNameOf(context);
+    final current = useState(this.travel);
+    final travel = current.value;
     final days = useMemoized(
       () => travel.trips.where((trip) => trip.places.isNotEmpty).toList(),
       [travel],
@@ -63,6 +72,10 @@ class BotSheetSharePreview extends HookWidget {
     );
     final includeMemo = useState(false);
     final includeAppLink = useState(false);
+    final useDirections = useState(false);
+    final canRoute = useMemoized(() => hasShareableDirections(selection), [
+      selection,
+    ]);
     // 장소 ID → 지금 입력칸에 적힌 이름.
     final typedLabels = useState(<int, String>{});
     final labelEditedAt = useRef(<int, DateTime>{});
@@ -81,6 +94,30 @@ class BotSheetSharePreview extends HookWidget {
     ]);
     final hasMemo = hasShareableMemo(selection);
     final canSend = days.isNotEmpty;
+
+    final WriteDayTimes? saveTimes = onSaveTimes == null
+        ? null
+        : ({
+            required travelId,
+            required tripId,
+            required expected,
+            required changes,
+          }) async {
+            await onSaveTimes!(
+              travelId: travelId,
+              tripId: tripId,
+              expected: expected,
+              changes: changes,
+            );
+            if (!context.mounted) return;
+            final updated = current.value.withDayTimes(tripId, changes);
+            current.value = updated;
+            if (selectedDay.value?.id == tripId) {
+              selectedDay.value = updated.trips.firstWhere(
+                (day) => day.id == tripId,
+              );
+            }
+          };
 
     String? editedName(UnnamedSharePlace unnamed) {
       final input = typedLabels.value[unnamed.place.id]?.trim();
@@ -102,8 +139,10 @@ class BotSheetSharePreview extends HookWidget {
         lastNameEdit = edited;
       }
     }
-    final itinerary = buildItineraryText(
-      travel: lastNameEdit == null
+    final preview = buildItineraryPreview(
+      travel:
+          lastNameEdit == null ||
+              (selection.modifiedAt?.isAfter(lastNameEdit) ?? false)
           ? selection
           : selection.copyWith(modifiedAt: lastNameEdit),
       dayLabel: l10n.dayLabel,
@@ -111,11 +150,12 @@ class BotSheetSharePreview extends HookWidget {
       localeName: localeName,
       modifiedAtLabel: l10n.shareModifiedAt,
       includeMemo: includeMemo.value,
+      useDirections: useDirections.value,
       labelOverrides: typedLabels.value,
     );
     final text = includeAppLink.value && appLink != null
-        ? '$itinerary\n\n${l10n.appTitle} $appLink'
-        : itinerary;
+        ? '${preview.text}\n\n${l10n.appTitle} $appLink'
+        : preview.text;
 
     void onSelectDay(ModelTrip? day) {
       if (day == selectedDay.value) return;
@@ -155,9 +195,20 @@ class BotSheetSharePreview extends HookWidget {
     Future<void> onSend() async {
       if (isSending.value || isCopying.value) return;
       isSending.value = true;
-      await saveEditedLabels();
-      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      Navigator.pop(context, text);
+      try {
+        await saveEditedLabels();
+        if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        Navigator.pop(context, text);
+      } catch (error) {
+        logErrorSafely('Failed to prepare itinerary', error);
+        if (context.mounted) {
+          showAppSnackBar(context, l10n.errorOccurred, isError: true);
+        }
+      } finally {
+        if (context.mounted) isSending.value = false;
+      }
     }
 
     Future<void> onCopy() async {
@@ -187,7 +238,7 @@ class BotSheetSharePreview extends HookWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             l10n.sharePreviewTitle,
@@ -206,7 +257,74 @@ class BotSheetSharePreview extends HookWidget {
               onSelected: onSelectDay,
             ),
           ],
-          const SizedBox(height: AppSpacing.m),
+          if (canSend)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                if (saveTimes != null)
+                  TextButton.icon(
+                    icon: const Icon(CupertinoIcons.clock, size: AppSizes.icon),
+                    label: Text(l10n.dayTiming),
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      showDayTiming(
+                        context,
+                        travel: selection,
+                        onSave: saveTimes,
+                        labelOverrides: typedLabels.value,
+                      );
+                    },
+                  ),
+                TextButton.icon(
+                  icon: const Icon(
+                    CupertinoIcons.person_2,
+                    size: AppSizes.icon,
+                  ),
+                  label: Text(l10n.meetingAction),
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    showMeetingNotice(
+                      context,
+                      travel: selection,
+                      onSaveTimes: saveTimes,
+                      labelOverrides: typedLabels.value,
+                    );
+                  },
+                ),
+                TextButton.icon(
+                  icon: const Icon(CupertinoIcons.photo, size: AppSizes.icon),
+                  label: Text(l10n.itineraryCards),
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    showItineraryCards(
+                      context,
+                      travel: selection,
+                      labelOverrides: typedLabels.value,
+                    );
+                  },
+                ),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.s),
+          ScheduleWarning(travel: selection),
+          if (preview.missingLinks.isNotEmpty) ...[
+            _MissingLinks(
+              key: ValueKey('missing-links-${selectedDay.value?.id}'),
+              places: preview.missingLinks,
+            ),
+            const SizedBox(height: AppSpacing.s),
+          ],
+          if (canRoute) ...[
+            _LinkPicker(
+              useDirections: useDirections.value,
+              onChanged: (value) {
+                FocusScope.of(context).unfocus();
+                useDirections.value = value;
+                copyFailed.value = false;
+              },
+            ),
+            const SizedBox(height: AppSpacing.s),
+          ],
           if (canSend)
             _PreviewBox(key: ValueKey(selectedDay.value?.id), text: text)
           else
@@ -309,6 +427,162 @@ class BotSheetSharePreview extends HookWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 빠진 링크를 알려 주되, 연결되지 않은 장소도 원래 순서대로 보낼 수 있다.
+class _MissingLinks extends HookWidget {
+  const _MissingLinks({super.key, required this.places});
+
+  final List<MissingShareLink> places;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final expanded = useState(false);
+    return Material(
+      color: colors.coralWeak,
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: expanded.value,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, AppSizes.touchTarget),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.m,
+                  vertical: AppSpacing.s,
+                ),
+                foregroundColor: colors.ink,
+              ),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                expanded.value = !expanded.value;
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    CupertinoIcons.map_pin_slash,
+                    color: colors.coral,
+                    size: 18,
+                  ),
+                  const SizedBox(width: AppSpacing.s),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: AppSpacing.s,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Text(
+                          l.shareMissingLinks(places.length),
+                          style: AppTextStyles.subStrong,
+                        ),
+                        Text(
+                          expanded.value ? l.scheduleLess : l.shareMissingShow,
+                          style: AppTextStyles.sub.copyWith(
+                            color: colors.inkSub,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(
+                    expanded.value
+                        ? CupertinoIcons.chevron_up
+                        : CupertinoIcons.chevron_down,
+                    size: 14,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded.value)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.m,
+                0,
+                AppSpacing.m,
+                AppSpacing.m,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.shareMissingHint,
+                    style: AppTextStyles.caption.copyWith(color: colors.inkSub),
+                  ),
+                  const SizedBox(height: AppSpacing.s),
+                  for (final place in places)
+                    Text(
+                      l.shareUnnamedPlaceField(
+                        l.dayLabel(place.day),
+                        '${place.number}. ${place.label}',
+                      ),
+                      style: AppTextStyles.sub.copyWith(color: colors.ink),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LinkPicker extends StatelessWidget {
+  const _LinkPicker({required this.useDirections, required this.onChanged});
+
+  final bool useDirections;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    Widget segment(bool directions, String label) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s,
+        vertical: AppSpacing.s,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: AppTextStyles.subStrong.copyWith(
+            color: useDirections == directions ? colors.ink : colors.inkSub,
+          ),
+        ),
+      ),
+    );
+
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.s,
+      runSpacing: AppSpacing.xs,
+      children: [
+        Text(
+          l10n.shareMapLinks,
+          style: AppTextStyles.sub.copyWith(color: colors.inkSub),
+        ),
+        CupertinoSlidingSegmentedControl<bool>(
+          groupValue: useDirections,
+          backgroundColor: colors.bgDeep,
+          thumbColor: colors.ticket,
+          children: {
+            false: segment(false, l10n.sharePlaceView),
+            true: segment(true, l10n.directions),
+          },
+          onValueChanged: (value) {
+            if (value != null && value != useDirections) onChanged(value);
+          },
+        ),
+      ],
     );
   }
 }
@@ -533,6 +807,7 @@ Future<String?> showSharePreview(
   BuildContext context, {
   required ModelTravel travel,
   required RenamePlace onRenamePlace,
+  WriteDayTimes? onSaveTimes,
   String appShareUrl = AppConfig.appShareUrl,
 }) {
   return showModalBottomSheet<String>(
@@ -543,6 +818,7 @@ Future<String?> showSharePreview(
     builder: (_) => BotSheetSharePreview(
       travel: travel,
       onRenamePlace: onRenamePlace,
+      onSaveTimes: onSaveTimes,
       appLink: parseAppShareLink(appShareUrl),
     ),
   );

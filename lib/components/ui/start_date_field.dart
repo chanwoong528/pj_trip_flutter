@@ -10,7 +10,8 @@ import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/date_range_label.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 
-const int _selectableYearsBefore = 1;
+// 오래전 여행도 사진과 일기로 남길 수 있다.
+const int _earliestYear = 1900;
 const int _selectableYearsAfter = 5;
 
 /// 여행 시작일을 고르거나 지우는 입력. 시작일은 선택 사항이다.
@@ -36,10 +37,7 @@ class StartDateField extends StatelessWidget {
       final today = DateTime.now();
       final initialDate = selectedDate ?? today;
       // 예전 여행이나 다른 기기에서 가져온 일정도 원래 날짜부터 편집할 수 있게 한다.
-      final firstYear = math.min(
-        today.year - _selectableYearsBefore,
-        initialDate.year,
-      );
+      final firstYear = math.min(_earliestYear, initialDate.year);
       final lastYear = math.max(
         today.year + _selectableYearsAfter,
         initialDate.year,

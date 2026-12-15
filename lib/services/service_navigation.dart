@@ -5,6 +5,7 @@ import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/utils/geo.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
 /// 사용자 좌표(핀)까지의 길찾기 링크. 한국은 카카오맵, 그 외는 구글 지도.
 /// API 응답 좌표에는 쓰지 않는다.
@@ -150,5 +151,10 @@ class PlaceLinkTarget {
 /// 지도 앱(없으면 브라우저)으로 링크를 연다. 열지 못하면 false.
 Future<bool> openMapUri(Uri? uri) async {
   if (uri == null) return false;
-  return launchUrl(uri, mode: LaunchMode.externalApplication);
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (error) {
+    logErrorSafely('Failed to open map link', error);
+    return false;
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pj_trip/db/app_database.dart';
@@ -34,6 +36,14 @@ class _FlakyReadRepository extends TravelRepository {
 
   bool failsRead = false;
   bool failsInsert = false;
+  Completer<ModelTravel?>? delayedRead;
+  Completer<void>? delayedWrite;
+
+  @override
+  Future<void> addTrip(int travelId) async {
+    await delayedWrite?.future;
+    await super.addTrip(travelId);
+  }
 
   @override
   Future<int> addPlaceReturningId(int tripId, NewPlace place) {
@@ -44,7 +54,7 @@ class _FlakyReadRepository extends TravelRepository {
   @override
   Future<ModelTravel?> getTravel(int travelId) {
     if (failsRead) throw StateError('read failed');
-    return super.getTravel(travelId);
+    return delayedRead?.future ?? super.getTravel(travelId);
   }
 }
 
@@ -103,6 +113,48 @@ void main() {
     await container.read(currentTravelProvider.notifier).deletePlace(placeId);
     final afterUndo = await repository.getTravel(travel.id);
     expect(afterUndo!.trips.first.places, isEmpty);
+  });
+
+  test('늦게 끝난 열기 요청이 사용자가 새로 선택한 여행을 덮지 않는다', () async {
+    final first = await openTokyoTravel();
+    final second = await openTokyoTravel();
+    final current = container.read(currentTravelProvider.notifier);
+    final pending = repository.delayedRead = Completer<ModelTravel?>();
+    final opening = current.selectById(first.id);
+    current.select(second);
+    pending.complete(first);
+    await opening;
+    expect(container.read(currentTravelProvider)?.id, second.id);
+  });
+
+  test('다른 여행을 연 뒤에 끝난 저장은 원래 여행만 수정한다', () async {
+    final first = await openTokyoTravel();
+    final second = await openTokyoTravel();
+    final current = container.read(currentTravelProvider.notifier);
+    current.select(first);
+    final pending = repository.delayedWrite = Completer<void>();
+    final saving = current.addTrip();
+    current.select(second);
+    pending.complete();
+    await saving;
+    expect(container.read(currentTravelProvider)?.id, second.id);
+    expect((await repository.getTravel(first.id))!.trips, hasLength(3));
+    expect((await repository.getTravel(second.id))!.trips, hasLength(2));
+  });
+
+  test('일차 추가 뒤 단건 조회만 실패하면 홈 목록에서 저장한 결과를 복구한다', () async {
+    final travel = await openTokyoTravel();
+    repository.failsRead = true;
+    await container.read(currentTravelProvider.notifier).addTrip();
+    expect(container.read(currentTravelProvider)!.trips, hasLength(3));
+    repository.failsRead = false;
+    expect((await repository.getTravel(travel.id))!.trips, hasLength(3));
+  });
+
+  test('없는 여행을 열거나 여행을 선택하지 않고 저장하면 실패를 알린다', () async {
+    final current = container.read(currentTravelProvider.notifier);
+    await expectLater(current.selectById(99), throwsStateError);
+    await expectLater(current.addTrip(), throwsStateError);
   });
 
   test('addPlaceReturningId: INSERT 자체가 실패하면 예외를 던진다', () async {

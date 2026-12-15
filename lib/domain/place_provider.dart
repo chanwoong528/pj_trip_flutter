@@ -9,7 +9,7 @@ enum PlaceProvider {
   /// 사용자가 "직접 핀 찍기" 화면에서 찍은 좌표.
   pin('pin'),
 
-  /// v3 이전에 저장돼 출처를 알 수 없는 장소. 위치를 다시 연결해야 한다.
+  /// 이름만 저장한 일정 또는 출처를 알 수 없는 예전 장소. 나중에 위치를 연결할 수 있다.
   unlinked('unlinked');
 
   const PlaceProvider(this.dbValue);

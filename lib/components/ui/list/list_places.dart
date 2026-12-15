@@ -171,31 +171,39 @@ class _PlaceTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.s,
+                          runSpacing: AppSpacing.xs,
                           children: [
                             ExcludeSemantics(
-                              child: Text(
-                                circledNumber(index + 1),
-                                style: _titleStyle.copyWith(
-                                  color: colors.coral,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  title,
-                                  style: _titleStyle.copyWith(
-                                    color: colors.ink,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    circledNumber(index + 1),
+                                    style: _titleStyle.copyWith(
+                                      color: colors.coral,
+                                    ),
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Flexible(
+                                    child: Text(
+                                      title,
+                                      style: _titleStyle.copyWith(
+                                        color: colors.ink,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            PlaceStatusChip(status: view.status),
+                            if (view.status != PlaceStatus.loading &&
+                                view.status != PlaceStatus.ready)
+                              PlaceStatusChip(status: view.status),
                           ],
                         ),
                         if (subtitle.isNotEmpty) ...[
@@ -292,17 +300,22 @@ class _TimeColumn extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return SizedBox(
-      width: AppSizes.timelineColumn,
+      width: MediaQuery.textScalerOf(context)
+          .scale(AppSizes.timelineColumn)
+          .clamp(AppSizes.timelineColumn, AppSizes.timelineColumn * 2),
       child: Column(
         children: [
           const SizedBox(height: 8),
           PlaceCategoryBadge(look: categoryLook),
           if (time != null) ...[
             const SizedBox(height: 4),
-            Text(
-              time!,
-              maxLines: 1,
-              style: AppTextStyles.monoTime.copyWith(color: colors.ink),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                time!,
+                softWrap: false,
+                style: AppTextStyles.monoTime.copyWith(color: colors.ink),
+              ),
             ),
           ],
           if (showsConnector)
@@ -359,6 +372,48 @@ class _EmptyDay extends StatelessWidget {
             style: AppTextStyles.body.copyWith(color: colors.inkSub),
           ),
           const SizedBox(height: AppSpacing.s),
+          WeakButton(
+            isSmall: true,
+            onPressed: onSearchPlace,
+            icon: CupertinoIcons.search,
+            label: l10n.searchPlace,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 접힌 지도 패널에서 빈 일차에 보이는 한 줄 안내와 [장소 검색].
+/// 새 여행을 만든 직후에도 패널을 펼치지 않고 첫 장소를 담을 수 있게 한다.
+class CollapsedEmptyDayPrompt extends StatelessWidget {
+  const CollapsedEmptyDayPrompt({super.key, required this.onSearchPlace});
+
+  final VoidCallback onSearchPlace;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.xs,
+        AppSpacing.screen,
+        AppSpacing.s,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.firstPlaceHint,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body.copyWith(color: colors.inkSub),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s),
           WeakButton(
             isSmall: true,
             onPressed: onSearchPlace,

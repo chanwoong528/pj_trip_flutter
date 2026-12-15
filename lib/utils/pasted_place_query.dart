@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 /// 검색어로 쓰기에 너무 긴 붙여넣기는 여기서 자른다.
 const int kPastedQueryMaxLength = 50;
@@ -30,12 +31,14 @@ class PastedPlaceQuery {
 PastedPlaceQuery parsePastedPlaceText(String text) {
   final hasLink = _urlPattern.hasMatch(text);
   final firstName = text
-      .split(RegExp(r'\r?\n'))
+      .split(RegExp(r'[\r\n]'))
       .map(_cleanLine)
       .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-  final query = firstName.length > kPastedQueryMaxLength
-      ? firstName.substring(0, kPastedQueryMaxLength).trim()
-      : firstName;
+  // 이모지와 조합 문자를 중간에서 자르지 않는다.
+  final query = firstName.characters
+      .take(kPastedQueryMaxLength)
+      .toString()
+      .trim();
   return PastedPlaceQuery(query: query, hasLink: hasLink);
 }
 
@@ -68,14 +71,19 @@ class PastedPlaceFormatter extends TextInputFormatter {
     final insertion = _insertionOf(oldValue.text, newValue.text);
     if (insertion == null) return newValue;
 
-    final isReturnKey = insertion.text == '\n';
+    final isReturnKey =
+        insertion.text == '\n' ||
+        insertion.text == '\r' ||
+        insertion.text == '\r\n';
     if (isReturnKey) {
       _afterFrame(onSubmitted);
       return oldValue;
     }
 
     final isSharedText =
-        insertion.text.contains('\n') || _urlPattern.hasMatch(insertion.text);
+        insertion.text.contains('\n') ||
+        insertion.text.contains('\r') ||
+        _urlPattern.hasMatch(insertion.text);
     if (!isSharedText) return newValue;
 
     final pasted = parsePastedPlaceText(insertion.text);

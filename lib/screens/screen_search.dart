@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -13,6 +14,7 @@ import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/services/domestic_place_search.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/utils/pasted_place_query.dart';
@@ -37,6 +39,11 @@ final class SearchManualPin extends SearchExit {
   final int tripId;
 }
 
+/// 검색을 마치고 방금 담은 일차의 목록을 펼친다.
+final class SearchViewItinerary extends SearchExit {
+  const SearchViewItinerary();
+}
+
 /// 검색 결과를 바로 일차에 담을 때 필요한 값과 동작.
 class SearchAddTarget {
   const SearchAddTarget({
@@ -45,6 +52,7 @@ class SearchAddTarget {
     required this.tripLabelOf,
     required this.onAdd,
     required this.onUndo,
+    this.onAddName,
     this.directionsOf,
     this.tripChipLabelOf,
   });
@@ -65,6 +73,9 @@ class SearchAddTarget {
   )
   onAdd;
 
+  /// 검색 결과 없이 사용자가 쓴 이름만 담는다. 지도 위치는 나중에 연결할 수 있다.
+  final Future<int> Function(String name, int tripId)? onAddName;
+
   /// 방금 담은 장소를 지운다.
   final Future<void> Function(int placeId) onUndo;
 
@@ -73,7 +84,10 @@ class SearchAddTarget {
 }
 
 /// 장소 검색 화면. 한국 여행은 카카오, 그 외는 구글(여행지 영역 우선)로 검색한다.
-/// 카카오 결과에는 사용자가 친 검색어가 붙어 있어 나중에 같은 장소를 다시 찾을 수 있다.
+/// 결과에는 사용자가 친 검색어가 붙어 있어 나중에 같은 장소를 다시 찾거나 이름으로 쓸 수 있다.
+///
+/// - 한국 여행은 여행지 근처 결과를 먼저 찾고, 적으면 전국 결과를 뒤에 붙인다.
+///   목록 위에 지금 범위("부산 근처 결과")와 범위를 바꾸는 버튼을 작게 보여 준다.
 ///
 /// - [addTarget]이 있으면 결과 행 끝의 "N일차에 담기"로 바로 저장하고 이 화면에 머문다(연속 추가).
 ///   행 본문을 누르면 이 화면 위에 저장 미리보기 시트(일차·별칭)를 열고, 저장·취소 뒤에도
@@ -105,6 +119,12 @@ class ScreenSearchHook extends HookConsumerWidget {
     final target = addTarget;
     final searchController = useTextEditingController(text: initialQuery);
     final focusNode = useFocusNode();
+    final queryText = useListenableSelector(
+      searchController,
+      () => searchController.text.trim(),
+    );
+    final hasQuery = queryText.isNotEmpty;
+    final isPasting = useRef(false);
     // null이면 아직 검색 전.
     final searchResults = useState<List<PlaceCandidate>?>(null);
     final isLoading = useState(false);
@@ -113,6 +133,10 @@ class ScreenSearchHook extends HookConsumerWidget {
     final isQuotaBlocked = useState(false);
     // 마지막으로 보낸 검색의 번호. 이 번호의 응답만 화면에 반영한다.
     final latestRequestId = useRef(0);
+    // null은 자동 확장, false는 사용자가 고른 '근처만', true는 전국.
+    final isNationwideRequested = useRef<bool?>(null);
+    final domesticScope = useState<DomesticSearchScope?>(null);
+    final lastQuery = useRef('');
     final targetTripId = useState(target?.initialTripId);
     // 저장 중인 후보 키. 같은 프레임의 중복 탭도 막도록 ref로 바로 확인한다.
     final savingKeys = useRef(<String>{});
@@ -121,26 +145,55 @@ class ScreenSearchHook extends HookConsumerWidget {
     final addedPlaces = useState(<_AddedKey, int>{});
 
     Future<void> runSearch(String query) async {
-      if (query.isEmpty) return;
+      if (query.isEmpty || (isLoading.value && query == lastQuery.value)) {
+        return;
+      }
       final requestId = ++latestRequestId.value;
       bool isLatest() => context.mounted && requestId == latestRequestId.value;
 
+      final keepResultsOnError =
+          query == lastQuery.value &&
+          (searchResults.value?.isNotEmpty ?? false);
+      lastQuery.value = query;
       isLoading.value = true;
       failedQuery.value = null;
       isQuotaBlocked.value = false;
       try {
-        final results = travel.isInKorea
-            ? await serviceSearch.searchKakao(query)
-            : await serviceSearch.searchGoogleText(
-                query,
-                languageCode: languageCode,
-                bounds: travel.bounds,
-              );
-        if (!isLatest()) return;
-        searchResults.value = results;
+        if (travel.isInKorea) {
+          final domestic = await searchDomesticPlaces(
+            serviceSearch,
+            travel,
+            query,
+            isNationwide: isNationwideRequested.value == true,
+            widenIfNeeded: isNationwideRequested.value == null,
+            isCurrent: isLatest,
+          );
+          if (!isLatest()) return;
+          searchResults.value = domestic.candidates;
+          domesticScope.value = domestic.scope;
+        } else {
+          final results = await serviceSearch.searchGoogleText(
+            query,
+            languageCode: languageCode,
+            bounds: travel.bounds,
+          );
+          if (!isLatest()) return;
+          searchResults.value = results;
+        }
       } on SearchException catch (error) {
-        debugPrint('Place search failed: $error');
         if (!isLatest()) return;
+        logErrorSafely('Place search failed', error);
+        if (keepResultsOnError && context.mounted) {
+          showAppSnackBar(
+            context,
+            error.failure == SearchFailure.quotaExceeded
+                ? l10n.searchQuotaExceeded
+                : l10n.searchFailedFor(query),
+            isError: true,
+            replaceCurrent: true,
+          );
+          return;
+        }
         searchResults.value = null;
         if (error.failure == SearchFailure.quotaExceeded) {
           isQuotaBlocked.value = true;
@@ -152,7 +205,66 @@ class ScreenSearchHook extends HookConsumerWidget {
       }
     }
 
-    void onSearch() => runSearch(searchController.text.trim());
+    void onQueryChanged() {
+      if (searchController.text.trim() == lastQuery.value) return;
+      latestRequestId.value++;
+      lastQuery.value = '';
+      isLoading.value = false;
+      isQuotaBlocked.value = false;
+      searchResults.value = null;
+      failedQuery.value = null;
+      domesticScope.value = null;
+    }
+
+    void onSearch() {
+      if (!context.mounted || searchController.text.trim().isEmpty) return;
+      focusNode.unfocus();
+      isNationwideRequested.value = null;
+      runSearch(searchController.text.trim());
+    }
+
+    /// 버튼을 누른 시점에만 클립보드를 읽고, 입력값을 확인한 뒤 직접 검색하게 한다.
+    Future<void> onPaste() async {
+      if (isPasting.value || searchController.text.trim().isNotEmpty) return;
+      isPasting.value = true;
+      final requestId = latestRequestId.value;
+      ClipboardData? data;
+      try {
+        data = await Clipboard.getData(Clipboard.kTextPlain);
+      } catch (error) {
+        logErrorSafely('Failed to paste place', error);
+      } finally {
+        isPasting.value = false;
+      }
+      if (!context.mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          requestId != latestRequestId.value ||
+          searchController.text.trim().isNotEmpty) {
+        return;
+      }
+      final pasted = parsePastedPlaceText(data?.text ?? '');
+      if (pasted.query.isEmpty) {
+        showAppSnackBar(
+          context,
+          pasted.isLinkOnly ? l10n.pastedLinkOnly : l10n.pastePlaceUnavailable,
+          isError: true,
+          replaceCurrent: true,
+        );
+        return;
+      }
+      searchController.value = TextEditingValue(
+        text: pasted.query,
+        selection: TextSelection.collapsed(offset: pasted.query.length),
+      );
+      onQueryChanged();
+      focusNode.requestFocus();
+    }
+
+    /// 같은 검색어로 범위만 바꿔 다시 찾는다.
+    void onChangeScope({required bool isNationwide}) {
+      isNationwideRequested.value = isNationwide;
+      runSearch(lastQuery.value);
+    }
 
     useEffect(() {
       final query = initialQuery.trim();
@@ -189,12 +301,18 @@ class ScreenSearchHook extends HookConsumerWidget {
 
     Future<void> onUndo(_AddedKey addedKey, int placeId) async {
       if (target == null) return;
+      // 같은 후보를 다른 일차에 저장하는 것과 별개로, 취소가 끝나야 마지막 일차가 확정된다.
+      final key = 'undo:$placeId';
+      if (savingKeys.value.contains(key)) return;
+      setSaving(key, isSaving: true);
       try {
         await target.onUndo(placeId);
       } catch (error) {
         logErrorSafely('Failed to undo an added place', error);
         showMessage(l10n.errorOccurred, isError: true);
         return;
+      } finally {
+        setSaving(key, isSaving: false);
       }
       if (!context.mounted) return;
       // 그 사이 같은 일차에 다시 담았으면 새 표시는 남긴다. 다른 일차의 표시는 건드리지 않는다.
@@ -203,20 +321,18 @@ class ScreenSearchHook extends HookConsumerWidget {
       addedPlaces.value = {...addedPlaces.value}..remove(addedKey);
     }
 
-    /// 후보를 [trip]에 저장하고 담음 표시·취소 스낵바를 띄운다.
+    /// 선택한 일차에 저장하고 담음 표시·취소 스낵바를 띄운다.
     /// 같은 후보를 저장하는 중이면 아무것도 하지 않고 false. 저장이 실패하면 예외를 던진다.
-    Future<bool> saveCandidate(
-      PlaceCandidate candidate,
-      ModelTrip trip, {
-      String? userLabel,
-    }) async {
-      if (target == null) return false;
-      final key = _candidateKey(candidate);
+    Future<bool> saveToDay(
+      String key,
+      ModelTrip trip,
+      Future<int> Function() save,
+    ) async {
       if (savingKeys.value.contains(key)) return false;
 
       setSaving(key, isSaving: true);
       try {
-        final placeId = await target.onAdd(candidate, trip.id, userLabel);
+        final placeId = await save();
         if (!context.mounted) return true;
         final addedKey = (candidateKey: key, tripId: trip.id);
         addedPlaces.value = {...addedPlaces.value, addedKey: placeId};
@@ -233,9 +349,17 @@ class ScreenSearchHook extends HookConsumerWidget {
       }
     }
 
-    Future<void> onAdd(PlaceCandidate candidate, ModelTrip trip) async {
+    Future<void> onAdd(
+      String key,
+      ModelTrip trip,
+      Future<int> Function() save,
+    ) async {
+      if (addedPlaces.value.containsKey((candidateKey: key, tripId: trip.id))) {
+        return;
+      }
+      focusNode.unfocus();
       try {
-        await saveCandidate(candidate, trip);
+        await saveToDay(key, trip, save);
       } catch (error) {
         logErrorSafely('Failed to add a searched place', error);
         showMessage(l10n.errorOccurred, isError: true);
@@ -260,13 +384,14 @@ class ScreenSearchHook extends HookConsumerWidget {
           tripLabelOf: target.tripLabelOf,
           tripChipLabelOf: target.tripChipLabelOf,
           onSave: (userLabel, tripId) async {
-            final didSave = await saveCandidate(
-              candidate,
+            final didSave = await saveToDay(
+              _candidateKey(candidate),
               tripById(tripId),
-              userLabel: userLabel,
+              () => target.onAdd(candidate, tripId, userLabel),
             );
             // 같은 곳을 담는 중이면 시트를 닫지 않고 다시 시도하게 한다.
             if (!didSave) throw StateError('The place is already being saved.');
+            if (context.mounted) targetTripId.value = tripId;
           },
           onDirections: target.directionsOf?.call(candidate),
           onManualPin: () {
@@ -285,7 +410,9 @@ class ScreenSearchHook extends HookConsumerWidget {
               target.trips.first;
 
     Widget? buildAddButton(PlaceCandidate candidate) {
-      if (selectedTrip == null || !candidate.isSavable) return null;
+      if (target == null || selectedTrip == null || !candidate.isSavable) {
+        return null;
+      }
       final key = _candidateKey(candidate);
       final isAdded = addedPlaces.value.containsKey((
         candidateKey: key,
@@ -304,24 +431,92 @@ class ScreenSearchHook extends HookConsumerWidget {
       return WeakButton(
         isSmall: true,
         isLoading: isSaving,
-        onPressed: () => onAdd(candidate, selectedTrip),
+        onPressed: () => onAdd(
+          key,
+          selectedTrip,
+          () => target.onAdd(candidate, selectedTrip.id, null),
+        ),
         label: l10n.addToDayShort(selectedTrip.tripOrder),
       );
     }
 
-    final manualPinLink = selectedTrip == null
-        ? null
-        : _ManualPinLink(
+    Widget? buildOtherActions() {
+      if (selectedTrip == null) return null;
+      final addName = target?.onAddName;
+      final key = 'name:$queryText';
+      final isAdded = addedPlaces.value.containsKey((
+        candidateKey: key,
+        tripId: selectedTrip.id,
+      ));
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (hasQuery && addName != null)
+            TextButton.icon(
+              onPressed: isAdded || savingKeysView.value.contains(key)
+                  ? null
+                  : () => onAdd(
+                      key,
+                      selectedTrip,
+                      () => addName(queryText, selectedTrip.id),
+                    ),
+              icon: Icon(
+                isAdded
+                    ? CupertinoIcons.checkmark
+                    : CupertinoIcons.text_badge_plus,
+              ),
+              label: Text(
+                isAdded
+                    ? l10n.addedMark
+                    : l10n.addNameOnly(selectedTrip.tripOrder),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          _ManualPinLink(
             onPressed: () => Navigator.pop(
               context,
               SearchManualPin(tripId: selectedTrip.id),
             ),
-          );
+          ),
+        ],
+      );
+    }
 
+    final otherActions = buildOtherActions();
     final results = searchResults.value;
     final retryQuery = failedQuery.value;
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.paddingOf(context).top -
+        keyboardHeight;
+    // 가로 화면 등에서 키보드가 검색 버튼과 입력칸을 가릴 때만 일차 선택을 잠시 접는다.
+    final compactInput = keyboardHeight > 0 && availableHeight < 320;
 
     return Scaffold(
+      bottomNavigationBar: addedPlaces.value.isNotEmpty && keyboardHeight == 0
+          ? SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(
+                AppSpacing.screen,
+                AppSpacing.s,
+                AppSpacing.screen,
+                AppSpacing.m,
+              ),
+              child: PrimaryButton(
+                onPressed: savingKeysView.value.isNotEmpty
+                    ? null
+                    : () {
+                        if (savingKeys.value.isNotEmpty ||
+                            addedPlaces.value.isEmpty) {
+                          return;
+                        }
+                        Navigator.pop(context, const SearchViewItinerary());
+                      },
+                label: l10n.viewItinerary,
+              ),
+            )
+          : null,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -329,12 +524,14 @@ class ScreenSearchHook extends HookConsumerWidget {
           children: [
             _SearchHeader(
               controller: searchController,
+              compact: compactInput,
               focusNode: focusNode,
+              onChanged: onQueryChanged,
               onSubmitted: onSearch,
               onLinkOnlyPasted: () =>
                   showMessage(l10n.pastedLinkOnly, isError: true),
             ),
-            if (target != null && selectedTrip != null)
+            if (!compactInput && target != null && selectedTrip != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.m),
                 child: Row(
@@ -372,13 +569,13 @@ class ScreenSearchHook extends HookConsumerWidget {
                 if (isQuotaBlocked.value) {
                   return _SearchNotice(
                     message: l10n.searchQuotaExceeded,
-                    footer: manualPinLink,
+                    footer: otherActions,
                   );
                 }
                 if (retryQuery != null) {
                   return _SearchFailure(
                     message: l10n.searchFailedFor(retryQuery),
-                    manualPinLink: manualPinLink,
+                    otherActions: otherActions,
                     onRetry: () {
                       searchController.text = retryQuery;
                       runSearch(retryQuery);
@@ -387,14 +584,49 @@ class ScreenSearchHook extends HookConsumerWidget {
                 }
                 if (results == null) {
                   return _SearchNotice(
-                    message: l10n.searchResultHere,
-                    footer: manualPinLink,
+                    message: compactInput
+                        ? null
+                        : hasQuery
+                        ? l10n.searchResultHere
+                        : l10n.pastePlaceGuide,
+                    footer: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WeakButton(
+                          onPressed: hasQuery ? onSearch : onPaste,
+                          icon: hasQuery
+                              ? CupertinoIcons.search
+                              : CupertinoIcons.doc_on_clipboard,
+                          label: hasQuery ? l10n.searchPlace : l10n.pastePlace,
+                        ),
+                        if (otherActions != null) ...[
+                          const SizedBox(height: AppSpacing.s),
+                          otherActions,
+                        ],
+                      ],
+                    ),
                   );
                 }
+                final scope = domesticScope.value;
+                final scopeBar = travel.isInKorea && scope != null
+                    ? _DomesticScopeBar(
+                        scope: scope,
+                        areaName: _areaNameOf(travel),
+                        onChangeScope: onChangeScope,
+                      )
+                    : null;
                 if (results.isEmpty) {
                   return _SearchNotice(
                     message: l10n.noSearchResults,
-                    footer: manualPinLink,
+                    footer: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isNationwideRequested.value != null &&
+                            scopeBar != null)
+                          scopeBar,
+                        ?otherActions,
+                      ],
+                    ),
                   );
                 }
 
@@ -414,12 +646,13 @@ class ScreenSearchHook extends HookConsumerWidget {
                         child: GoogleAttribution(),
                       ),
                     ),
-                  if (manualPinLink != null)
+                  if (otherActions != null)
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.s),
-                      child: manualPinLink,
+                      child: otherActions,
                     ),
                 ];
+                final headers = [?scopeBar];
                 return ListView.separated(
                   padding: EdgeInsets.only(
                     bottom:
@@ -427,16 +660,22 @@ class ScreenSearchHook extends HookConsumerWidget {
                   ),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: results.length + footers.length,
-                  separatorBuilder: (context, index) =>
-                      index < results.length - 1
-                      ? const InsetDivider()
-                      : const SizedBox.shrink(),
+                  itemCount: headers.length + results.length + footers.length,
+                  separatorBuilder: (context, index) {
+                    final resultIndex = index - headers.length;
+                    final isBetweenResults =
+                        resultIndex >= 0 && resultIndex < results.length - 1;
+                    return isBetweenResults
+                        ? const InsetDivider()
+                        : const SizedBox.shrink();
+                  },
                   itemBuilder: (context, index) {
-                    if (index >= results.length) {
-                      return footers[index - results.length];
+                    if (index < headers.length) return headers[index];
+                    final resultIndex = index - headers.length;
+                    if (resultIndex >= results.length) {
+                      return footers[resultIndex - results.length];
                     }
-                    final candidate = results[index];
+                    final candidate = results[resultIndex];
                     return _ResultRow(
                       candidate: candidate,
                       trailing: buildAddButton(candidate),
@@ -460,13 +699,17 @@ class ScreenSearchHook extends HookConsumerWidget {
 class _SearchHeader extends HookWidget {
   const _SearchHeader({
     required this.controller,
+    required this.compact,
     required this.focusNode,
+    required this.onChanged,
     required this.onSubmitted,
     required this.onLinkOnlyPasted,
   });
 
   final TextEditingController controller;
+  final bool compact;
   final FocusNode focusNode;
+  final VoidCallback onChanged;
   final VoidCallback onSubmitted;
 
   /// 이름 없이 링크만 붙여넣었을 때.
@@ -500,8 +743,13 @@ class _SearchHeader extends HookWidget {
             icon: const Icon(CupertinoIcons.chevron_back),
           ),
           Expanded(
-            child: SizedBox(
-              height: AppSizes.searchFieldHeight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: AppSizes.searchFieldHeight,
+                maxHeight: compact
+                    ? AppSizes.primaryButtonHeight
+                    : double.infinity,
+              ),
               child: TextField(
                 controller: controller,
                 focusNode: focusNode,
@@ -512,6 +760,7 @@ class _SearchHeader extends HookWidget {
                 minLines: 1,
                 maxLines: 2,
                 inputFormatters: [pasteFormatter],
+                onChanged: (_) => onChanged(),
                 onSubmitted: (_) => onSubmitted(),
                 style: AppTextStyles.body.copyWith(
                   fontSize: 16,
@@ -520,15 +769,26 @@ class _SearchHeader extends HookWidget {
                 textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   hintText: l10n.searchPlaceHint,
+                  hintMaxLines: 1,
                   hintStyle: AppTextStyles.body.copyWith(
                     fontSize: 16,
                     color: colors.inkMuted,
                   ),
                   contentPadding: EdgeInsets.zero,
-                  prefixIcon: Icon(
-                    CupertinoIcons.search,
-                    size: 18,
-                    color: colors.inkMuted,
+                  prefixIcon: IconButton(
+                    tooltip: l10n.searchPlace,
+                    onPressed: () {
+                      if (controller.text.trim().isEmpty) {
+                        focusNode.requestFocus();
+                      } else {
+                        onSubmitted();
+                      }
+                    },
+                    icon: Icon(
+                      CupertinoIcons.search,
+                      size: 18,
+                      color: colors.inkMuted,
+                    ),
                   ),
                   prefixIconConstraints: const BoxConstraints(
                     minWidth: 40,
@@ -538,6 +798,7 @@ class _SearchHeader extends HookWidget {
                       ? IconButton(
                           onPressed: () {
                             controller.clear();
+                            onChanged();
                             focusNode.requestFocus();
                           },
                           tooltip: MaterialLocalizations.of(
@@ -560,7 +821,7 @@ class _SearchHeader extends HookWidget {
   }
 }
 
-/// 검색 결과 행(카드 아님): 제목 16/600, 주소 13 textMuted, 오른쪽 담기 버튼.
+/// 검색 결과 행. 글자가 크면 장소 이름과 주소 아래로 담기 버튼을 내린다.
 class _ResultRow extends StatelessWidget {
   const _ResultRow({
     required this.candidate,
@@ -575,6 +836,23 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          candidate.title,
+          style: AppTextStyles.rowTitle.copyWith(color: colors.ink),
+        ),
+        if (candidate.address.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            candidate.address,
+            style: AppTextStyles.caption.copyWith(color: colors.inkMuted),
+          ),
+        ],
+      ],
+    );
+    final action = trailing;
 
     return Pressable(
       onTap: onTap,
@@ -583,34 +861,31 @@ class _ResultRow extends StatelessWidget {
           horizontal: AppSpacing.screen,
           vertical: 14,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    candidate.title,
-                    style: AppTextStyles.rowTitle.copyWith(color: colors.ink),
-                  ),
-                  if (candidate.address.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      candidate.address,
-                      style: AppTextStyles.caption.copyWith(
-                        color: colors.inkMuted,
-                      ),
-                    ),
-                  ],
-                ],
+        child: action == null
+            ? details
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context);
+                  // 버튼과 장소 설명을 합쳐 제목 글자 약 14개가 들어갈 폭이 필요하다.
+                  if (constraints.maxWidth < scale.scale(16) * 14) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        details,
+                        const SizedBox(height: AppSpacing.s),
+                        Align(alignment: Alignment.centerRight, child: action),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: details),
+                      const SizedBox(width: AppSpacing.m),
+                      action,
+                    ],
+                  );
+                },
               ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: AppSpacing.m),
-              trailing!,
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -633,7 +908,10 @@ class _ManualPinLink extends StatelessWidget {
     return Center(
       child: TextButton(
         onPressed: onPressed,
-        child: Text(AppLocalizations.of(context).manualPinFromSearch),
+        child: Text(
+          AppLocalizations.of(context).manualPinFromSearch,
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
@@ -642,7 +920,7 @@ class _ManualPinLink extends StatelessWidget {
 class _SearchNotice extends StatelessWidget {
   const _SearchNotice({required this.message, this.footer});
 
-  final String message;
+  final String? message;
   final Widget? footer;
 
   @override
@@ -651,19 +929,22 @@ class _SearchNotice extends StatelessWidget {
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screen,
+          vertical: AppSpacing.l,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.body.copyWith(color: colors.inkSub),
-            ),
-            if (footer != null) ...[
-              const SizedBox(height: AppSpacing.m),
-              footer!,
+            if (message case final text?) ...[
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body.copyWith(color: colors.inkSub),
+              ),
+              if (footer != null) const SizedBox(height: AppSpacing.m),
             ],
+            ?footer,
           ],
         ),
       ),
@@ -676,12 +957,12 @@ class _SearchFailure extends StatelessWidget {
   const _SearchFailure({
     required this.message,
     required this.onRetry,
-    this.manualPinLink,
+    this.otherActions,
   });
 
   final String message;
   final VoidCallback onRetry;
-  final Widget? manualPinLink;
+  final Widget? otherActions;
 
   @override
   Widget build(BuildContext context) {
@@ -698,11 +979,88 @@ class _SearchFailure extends StatelessWidget {
             icon: CupertinoIcons.arrow_clockwise,
             label: l10n.retry,
           ),
-          if (manualPinLink != null) ...[
+          if (otherActions != null) ...[
             const SizedBox(height: AppSpacing.s),
-            manualPinLink!,
+            otherActions!,
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 범위 안내에 쓸 여행지 이름: 여행지(도시) 이름, 없으면 여행 이름.
+String _areaNameOf(ModelTravel travel) {
+  final placeName = travel.placeName.trim();
+  return placeName.isNotEmpty ? placeName : travel.travelName;
+}
+
+/// 결과 목록 위의 한 줄: 지금 어느 범위로 찾았는지와 범위를 바꾸는 버튼.
+class _DomesticScopeBar extends StatelessWidget {
+  const _DomesticScopeBar({
+    required this.scope,
+    required this.areaName,
+    required this.onChangeScope,
+  });
+
+  final DomesticSearchScope scope;
+  final String areaName;
+  final void Function({required bool isNationwide}) onChangeScope;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final message = switch (scope) {
+      DomesticSearchScope.nearby => l10n.searchScopeNearby(areaName),
+      DomesticSearchScope.widened => l10n.searchScopeWidened(areaName),
+      DomesticSearchScope.nationwide => l10n.searchScopeNationwide,
+    };
+    // 근처만 찾았으면 전국으로 넓히고, 전국이면 근처로 좁힌다. 이미 붙여 보여 주면 버튼이 없다.
+    final action = switch (scope) {
+      DomesticSearchScope.nearby => (
+        label: l10n.searchNationwide,
+        isNationwide: true,
+      ),
+      DomesticSearchScope.nationwide => (
+        label: l10n.searchNearbyOnly(areaName),
+        isNationwide: false,
+      ),
+      DomesticSearchScope.widened => null,
+    };
+
+    return Padding(
+      key: const ValueKey('search-scope-bar'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screen,
+        AppSpacing.xs,
+        AppSpacing.s,
+        AppSpacing.xs,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.touchTarget),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              message,
+              style: AppTextStyles.caption.copyWith(color: colors.inkSub),
+            ),
+            if (action != null)
+              TextButton(
+                onPressed: () =>
+                    onChangeScope(isNationwide: action.isNationwide),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.touchTarget,
+                    AppSizes.touchTarget,
+                  ),
+                ),
+                child: Text(action.label),
+              ),
+          ],
+        ),
       ),
     );
   }

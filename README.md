@@ -12,6 +12,7 @@ flutter run --dart-define-from-file=.env
 
 - 키는 `--dart-define-from-file`로 빌드 시 주입한다. `.env`를 앱 에셋으로 번들하지 않는다.
 - Android의 Google Maps 키(`GOOGLE_MAPS_API_KEY_AOS`)는 Gradle이 `.env`에서 읽어 매니페스트에 넣는다.
+- `APP_SHARE_URL`에 공개된 앱 소개 페이지나 스토어의 HTTPS 주소를 지정하면 공유 미리보기에 ‘앱 링크 포함’ 옵션이 생긴다. 비워 두면 옵션을 숨긴다. 링크는 보낼 때 직접 선택해야 들어간다.
 - VS Code 실행 구성(`.vscode/launch.json`)에는 위 옵션이 이미 들어 있다.
 
 ## 코드 생성
@@ -62,4 +63,4 @@ lib/
 - [ ] 개인정보처리방침 URL, 스토어 등록 정보, 앱 아이콘.
 - [ ] Kakao Developers에 플랫폼 등록: Android 패키지명 + 키 해시(디버그·릴리스 각각, `KakaoMapSdk.instance.hashKey()`로 확인), iOS 번들 ID.
 - [ ] 카카오 지도는 Android x86/x64를 지원하지 않는다(Intel 에뮬레이터 불가, 실기기나 arm64 에뮬레이터 사용).
-- [ ] iOS 최소 버전이 18.0으로 설정돼 있다. 대상 기기를 넓히려면 낮출 수 있는지 확인.
+- [ ] 최소 지원 버전인 iOS 15의 실기기에서 지도 열기, 촬영 및 사진 가져오기, 일정 공유 확인.

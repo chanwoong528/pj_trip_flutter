@@ -119,8 +119,26 @@ abstract class AppLocalizations {
   /// No description provided for @heroSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Plan each day of your trip on the map.'**
+  /// **'Add places and times, then share your plan with friends.'**
   String get heroSubtitle;
+
+  /// No description provided for @findTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a trip'**
+  String get findTrips;
+
+  /// No description provided for @findTripsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip, place or year'**
+  String get findTripsHint;
+
+  /// No description provided for @noMatchingTrips.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching trips.'**
+  String get noMatchingTrips;
 
   /// No description provided for @createTrip.
   ///
@@ -197,7 +215,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupAllTrips.
   ///
   /// In en, this message translates to:
-  /// **'Back up all trips'**
+  /// **'All trips · Photos excluded'**
   String get backupAllTrips;
 
   /// No description provided for @importAction.
@@ -260,6 +278,12 @@ abstract class AppLocalizations {
   /// **'Where do you want to go?'**
   String get whereTo;
 
+  /// No description provided for @quickDestinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick picks'**
+  String get quickDestinations;
+
   /// No description provided for @howManyDays.
   ///
   /// In en, this message translates to:
@@ -290,12 +314,6 @@ abstract class AppLocalizations {
   /// **'Clear date'**
   String get clearDate;
 
-  /// No description provided for @successCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Travel plan created!'**
-  String get successCreate;
-
   /// No description provided for @noTravelInfo.
   ///
   /// In en, this message translates to:
@@ -305,14 +323,32 @@ abstract class AppLocalizations {
   /// No description provided for @searchPlaceHint.
   ///
   /// In en, this message translates to:
-  /// **'Place name, or paste a shared place'**
+  /// **'Place name'**
   String get searchPlaceHint;
 
   /// No description provided for @searchResultHere.
   ///
   /// In en, this message translates to:
-  /// **'Search results will appear here'**
+  /// **'Check the place name, then search.'**
   String get searchResultHere;
+
+  /// No description provided for @pastePlaceGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a place from a maps app to fill in just the name.'**
+  String get pastePlaceGuide;
+
+  /// No description provided for @pastePlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a place'**
+  String get pastePlace;
+
+  /// No description provided for @pastePlaceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No text to paste. Copy a place name or type it here.'**
+  String get pastePlaceUnavailable;
 
   /// No description provided for @searchResults.
   ///
@@ -373,6 +409,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open a maps app.'**
   String get directionsFailed;
+
+  /// No description provided for @mapUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Map unavailable'**
+  String get mapUnavailable;
 
   /// No description provided for @memo.
   ///
@@ -446,6 +488,18 @@ abstract class AppLocalizations {
   /// **'Export backup'**
   String get exportBackup;
 
+  /// No description provided for @exportAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get exportAction;
+
+  /// No description provided for @exportBackupNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.'**
+  String get exportBackupNotice;
+
   /// No description provided for @importBackup.
   ///
   /// In en, this message translates to:
@@ -476,6 +530,12 @@ abstract class AppLocalizations {
   /// **'More'**
   String get more;
 
+  /// No description provided for @homeMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Backups and data sources'**
+  String get homeMenu;
+
   /// No description provided for @placeLabel.
   ///
   /// In en, this message translates to:
@@ -487,6 +547,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Please reconnect the location'**
   String get relinkNeeded;
+
+  /// No description provided for @statusNameOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Name only'**
+  String get statusNameOnly;
+
+  /// No description provided for @statusNameOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link a location to see it on the map and get directions.'**
+  String get statusNameOnlyHint;
+
+  /// No description provided for @connectPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Link to a location'**
+  String get connectPlace;
+
+  /// No description provided for @addNameOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Add name only to Day {day}'**
+  String addNameOnly(int day);
 
   /// No description provided for @relinkPlace.
   ///
@@ -583,6 +667,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap the map to choose a spot.'**
   String get manualPinGuide;
+
+  /// No description provided for @manualPinOfflineGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the name now and link a location later.'**
+  String get manualPinOfflineGuide;
+
+  /// No description provided for @saveNameOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Add name only'**
+  String get saveNameOnly;
 
   /// No description provided for @manualPinNameHint.
   ///
@@ -740,6 +836,24 @@ abstract class AppLocalizations {
   /// **'No places in this day yet'**
   String get emptyDayTitle;
 
+  /// One-line hint in the collapsed map panel when the selected day has no places.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first place'**
+  String get firstPlaceHint;
+
+  /// Shown when a new trip was saved but could not be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Your trip was saved. Try opening it again.'**
+  String get travelSavedOpenFailed;
+
+  /// No description provided for @reopenTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Open trip again'**
+  String get reopenTrip;
+
   /// No description provided for @pickOnMap.
   ///
   /// In en, this message translates to:
@@ -815,7 +929,7 @@ abstract class AppLocalizations {
   /// No description provided for @myTripsCode.
   ///
   /// In en, this message translates to:
-  /// **'MY TRIPS · {count}'**
+  /// **'BOARDING PASSES · {count}'**
   String myTripsCode(int count);
 
   /// No description provided for @ticketDate.
@@ -890,11 +1004,53 @@ abstract class AppLocalizations {
   /// **'Preview before sending'**
   String get sharePreviewTitle;
 
+  /// When the itinerary was last edited. Omitted if unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Last edited {dateTime}'**
+  String shareModifiedAt(String dateTime);
+
+  /// No description provided for @shareAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'All days'**
+  String get shareAllDays;
+
+  /// No description provided for @viewItinerary.
+  ///
+  /// In en, this message translates to:
+  /// **'View itinerary'**
+  String get viewItinerary;
+
+  /// No description provided for @shareCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get shareCopy;
+
+  /// No description provided for @shareCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get shareCopied;
+
+  /// No description provided for @shareCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t copy the itinerary. Try again or press and hold the preview to copy it.'**
+  String get shareCopyFailed;
+
   /// No description provided for @shareIncludeMemo.
   ///
   /// In en, this message translates to:
   /// **'Include memos'**
   String get shareIncludeMemo;
+
+  /// No description provided for @shareIncludeAppLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Include a link to the app'**
+  String get shareIncludeAppLink;
 
   /// No description provided for @shareIncludeMemoHelper.
   ///
@@ -1219,6 +1375,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Yday'**
   String get previousDayBadge;
+
+  /// Departure-board style status code shown above the startup failure message. Keep it one short uppercase word.
+  ///
+  /// In en, this message translates to:
+  /// **'DELAYED'**
+  String get startupFailedCode;
+
+  /// Title of the screen shown when the app fails to open its local database at startup.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t get the app ready'**
+  String get startupFailedTitle;
+
+  /// Explanation under the startup failure title.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while opening your saved trips. Please try again in a moment.'**
+  String get startupFailedBody;
+
+  /// Button that re-runs app startup after a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get startupRetry;
+
+  /// No description provided for @shareNothingToSend.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no places to send yet. Add places to a day first.'**
+  String get shareNothingToSend;
+
+  /// No description provided for @shareUnnamedPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 place has no name} other{{count} places have no name}}'**
+  String shareUnnamedPlaces(int count);
+
+  /// No description provided for @shareUnnamedPlacesHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The names you enter go into the message and are saved to these places.'**
+  String get shareUnnamedPlacesHelper;
+
+  /// No description provided for @shareUnnamedPlaceField.
+  ///
+  /// In en, this message translates to:
+  /// **'{day} · {place}'**
+  String shareUnnamedPlaceField(String day, String place);
+
+  /// No description provided for @searchScopeNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Results near {area}'**
+  String searchScopeNearby(String area);
+
+  /// No description provided for @searchScopeWidened.
+  ///
+  /// In en, this message translates to:
+  /// **'Few results near {area}, so results from all of Korea follow'**
+  String searchScopeWidened(String area);
+
+  /// No description provided for @searchScopeNationwide.
+  ///
+  /// In en, this message translates to:
+  /// **'Results from all of Korea'**
+  String get searchScopeNationwide;
+
+  /// No description provided for @searchNationwide.
+  ///
+  /// In en, this message translates to:
+  /// **'Search all of Korea'**
+  String get searchNationwide;
+
+  /// No description provided for @searchNearbyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Near {area} only'**
+  String searchNearbyOnly(String area);
 }
 
 class _AppLocalizationsDelegate

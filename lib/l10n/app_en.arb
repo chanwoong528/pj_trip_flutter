@@ -2,7 +2,10 @@
   "appTitle": "Trip Scheduler",
   "myTrips": "My Trips",
   "heroTitle": "Where to next?",
-  "heroSubtitle": "Plan each day of your trip on the map.",
+  "heroSubtitle": "Add places and times, then share your plan with friends.",
+  "findTrips": "Find a trip",
+  "findTripsHint": "Trip, place or year",
+  "noMatchingTrips": "No matching trips.",
   "createTrip": "Create Trip",
   "noTrips": "No trips planned yet",
   "departuresCode": "DEPARTURES",
@@ -40,7 +43,7 @@
   "increaseDay": "Add a day",
   "setStartDate": "Set start date (optional)",
   "enterTripName": "Please enter a trip name.",
-  "backupAllTrips": "Back up all trips",
+  "backupAllTrips": "All trips · Photos excluded",
   "importAction": "Import",
   "importConfirmBody": "This will add {count, plural, =1{1 trip} other{{count} trips}}.",
   "@importConfirmBody": {
@@ -65,15 +68,18 @@
   "delete": "Delete",
   "share": "Share",
   "whereTo": "Where do you want to go?",
+  "quickDestinations": "Quick picks",
   "howManyDays": "Duration",
   "tripNameLabel": "Trip name",
   "startDateLabel": "Start date (optional)",
   "startDateNotSet": "No start date",
   "clearDate": "Clear date",
-  "successCreate": "Travel plan created!",
   "noTravelInfo": "No travel information",
-  "searchPlaceHint": "Place name, or paste a shared place",
-  "searchResultHere": "Search results will appear here",
+  "searchPlaceHint": "Place name",
+  "searchResultHere": "Check the place name, then search.",
+  "pastePlaceGuide": "Paste a place from a maps app to fill in just the name.",
+  "pastePlace": "Paste a place",
+  "pastePlaceUnavailable": "No text to paste. Copy a place name or type it here.",
   "searchResults": "Search results",
   "noSearchResults": "No results found",
   "searchFailed": "Search failed. Check your connection and try again.",
@@ -105,6 +111,7 @@
   "noPlacesYet": "No places added yet",
   "directions": "Directions",
   "directionsFailed": "Could not open a maps app.",
+  "mapUnavailable": "Map unavailable",
   "memo": "Memo",
   "memoHint": "Reservation, things to bring, etc.",
   "visitTime": "Visit time",
@@ -131,6 +138,8 @@
     }
   },
   "exportBackup": "Export backup",
+  "exportAction": "Export",
+  "exportBackupNotice": "This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.",
   "importBackup": "Import backup",
   "backupFailed": "Could not create the backup.",
   "restoreDone": "{count} trip(s) imported.",
@@ -143,6 +152,7 @@
   },
   "restoreFailed": "This is not a valid backup file.",
   "more": "More",
+  "homeMenu": "Backups and data sources",
   "placeLabel": "Place {order}",
   "@placeLabel": {
     "placeholders": {
@@ -152,6 +162,17 @@
     }
   },
   "relinkNeeded": "Please reconnect the location",
+  "statusNameOnly": "Name only",
+  "statusNameOnlyHint": "Link a location to see it on the map and get directions.",
+  "connectPlace": "Link to a location",
+  "addNameOnly": "Add name only to Day {day}",
+  "@addNameOnly": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
   "relinkPlace": "Search again to reconnect",
   "statusOffline": "Offline",
   "statusOfflineHint": "You're offline. Names and addresses appear when you're connected.",
@@ -168,6 +189,8 @@
   "longPressKoreaNotice": "Points picked on the search map can't be saved. Use Drop a pin instead.",
   "manualPin": "Drop a pin",
   "manualPinGuide": "Tap the map to choose a spot.",
+  "manualPinOfflineGuide": "Save the name now and link a location later.",
+  "saveNameOnly": "Add name only",
   "manualPinNameHint": "Name for this spot (e.g. cafe near the hotel)",
   "manualPinNeedPoint": "Tap a spot on the map first.",
   "openInKakaoMap": "Open in KakaoMap",
@@ -225,6 +248,15 @@
   "targetDay": "Add to",
   "manualPinFromSearch": "Can't find it? Drop a pin on the map",
   "emptyDayTitle": "No places in this day yet",
+  "firstPlaceHint": "Add your first place",
+  "@firstPlaceHint": {
+    "description": "One-line hint in the collapsed map panel when the selected day has no places."
+  },
+  "travelSavedOpenFailed": "Your trip was saved. Try opening it again.",
+  "@travelSavedOpenFailed": {
+    "description": "Shown when a new trip was saved but could not be opened."
+  },
+  "reopenTrip": "Open trip again",
   "pickOnMap": "Drop a pin on the map",
   "deletePlaceConfirm": "Delete ‘{name}’ from Day {day}?",
   "@deletePlaceConfirm": {
@@ -269,7 +301,7 @@
       }
     }
   },
-  "myTripsCode": "MY TRIPS · {count}",
+  "myTripsCode": "BOARDING PASSES · {count}",
   "@myTripsCode": {
     "placeholders": {
       "count": {
@@ -330,7 +362,22 @@
   },
   "departureCity": "Seoul",
   "sharePreviewTitle": "Preview before sending",
+  "shareModifiedAt": "Last edited {dateTime}",
+  "@shareModifiedAt": {
+    "description": "When the itinerary was last edited. Omitted if unknown.",
+    "placeholders": {
+      "dateTime": {
+        "type": "String"
+      }
+    }
+  },
+  "shareAllDays": "All days",
+  "viewItinerary": "View itinerary",
+  "shareCopy": "Copy",
+  "shareCopied": "Copied",
+  "shareCopyFailed": "Couldn’t copy the itinerary. Try again or press and hold the preview to copy it.",
   "shareIncludeMemo": "Include memos",
+  "shareIncludeAppLink": "Include a link to the app",
   "shareIncludeMemoHelper": "Memos may be private notes. They are left out unless you turn this on.",
   "shareSend": "Send",
   "searchQuotaExceeded": "Place search is unavailable right now (usage limit reached). Your saved itinerary is still here.",
@@ -568,5 +615,68 @@
   "previousDayBadge": "Yday",
   "@previousDayBadge": {
     "description": "Badge on the faded map marker of the previous day's last place. Keep it very short."
+  },
+  "startupFailedCode": "DELAYED",
+  "@startupFailedCode": {
+    "description": "Departure-board style status code shown above the startup failure message. Keep it one short uppercase word."
+  },
+  "startupFailedTitle": "We couldn't get the app ready",
+  "@startupFailedTitle": {
+    "description": "Title of the screen shown when the app fails to open its local database at startup."
+  },
+  "startupFailedBody": "Something went wrong while opening your saved trips. Please try again in a moment.",
+  "@startupFailedBody": {
+    "description": "Explanation under the startup failure title."
+  },
+  "startupRetry": "Try again",
+  "@startupRetry": {
+    "description": "Button that re-runs app startup after a failure."
+  },
+  "shareNothingToSend": "There are no places to send yet. Add places to a day first.",
+  "shareUnnamedPlaces": "{count, plural, =1{1 place has no name} other{{count} places have no name}}",
+  "@shareUnnamedPlaces": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareUnnamedPlacesHelper": "The names you enter go into the message and are saved to these places.",
+  "shareUnnamedPlaceField": "{day} · {place}",
+  "@shareUnnamedPlaceField": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "searchScopeNearby": "Results near {area}",
+  "@searchScopeNearby": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "searchScopeWidened": "Few results near {area}, so results from all of Korea follow",
+  "@searchScopeWidened": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "searchScopeNationwide": "Results from all of Korea",
+  "searchNationwide": "Search all of Korea",
+  "searchNearbyOnly": "Near {area} only",
+  "@searchNearbyOnly": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
   }
 }

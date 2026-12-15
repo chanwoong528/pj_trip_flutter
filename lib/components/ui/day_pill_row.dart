@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/dashed_line.dart';
-import 'package:pj_trip/components/ui/pill_chip.dart';
+import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
@@ -39,7 +39,8 @@ class DayPillRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void onTapChip(int index) {
+    void onTapChip(int tripId) {
+      final index = trips.indexWhere((trip) => trip.id == tripId);
       if (index == selectedIndex) {
         onReselected();
         return;
@@ -50,22 +51,13 @@ class DayPillRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          child: DayChoiceChips(
+            trips: trips,
+            selectedTripId: trips[selectedIndex].id,
+            tripLabelOf: tripLabelOf,
+            chipLabelOf: tripChipLabelOf,
+            onSelected: onTapChip,
             padding: const EdgeInsets.only(left: AppSpacing.screen),
-            child: Row(
-              children: [
-                for (final (index, trip) in trips.indexed) ...[
-                  PillChip(
-                    label: tripChipLabelOf(trip),
-                    semanticsLabel: tripLabelOf(trip),
-                    isSelected: index == selectedIndex,
-                    onSelected: () => onTapChip(index),
-                  ),
-                  const SizedBox(width: AppSpacing.s),
-                ],
-              ],
-            ),
           ),
         ),
         const SizedBox(width: AppSpacing.xs),

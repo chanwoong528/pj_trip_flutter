@@ -11,6 +11,7 @@ const double _shareButtonHeight = 36;
 const double _shareIconSize = 16;
 const double _searchIconSize = 20;
 const double _searchTextSize = 16;
+const double _searchLabelWidth = 94;
 
 /// 검색창 영역과 [일정 공유] 사이 간격. 검색 실행 버튼으로 읽히지 않게 띄운다.
 const double _searchToShareGap = AppSpacing.m;
@@ -113,26 +114,41 @@ class _SearchEntry extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.control),
         child: SizedBox(
           height: AppSizes.touchTarget,
-          child: Row(
-            children: [
-              Icon(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final icon = Icon(
                 CupertinoIcons.search,
                 size: _searchIconSize,
                 color: colors.inkMuted,
-              ),
-              const SizedBox(width: AppSpacing.s),
-              Expanded(
-                child: Text(
-                  l10n.searchPlace,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.body.copyWith(
-                    fontSize: _searchTextSize,
-                    color: colors.inkMuted,
+              );
+              final labelWidth = MediaQuery.textScalerOf(
+                context,
+              ).scale(_searchLabelWidth);
+              if (constraints.maxWidth <
+                  _searchIconSize + AppSpacing.s + labelWidth) {
+                return Tooltip(
+                  message: l10n.searchPlace,
+                  child: Center(child: icon),
+                );
+              }
+              return Row(
+                children: [
+                  icon,
+                  const SizedBox(width: AppSpacing.s),
+                  Expanded(
+                    child: Text(
+                      l10n.searchPlace,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.body.copyWith(
+                        fontSize: _searchTextSize,
+                        color: colors.inkMuted,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),

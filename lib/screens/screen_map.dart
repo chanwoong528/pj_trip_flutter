@@ -38,6 +38,7 @@ import 'package:pj_trip/services/service_navigation.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/map_sdk.dart';
 import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/utils/camera_math.dart';
@@ -70,7 +71,9 @@ class ScreenMapHook extends ConsumerWidget {
     final travel = ref.watch(currentTravelProvider);
 
     final hasTrips = travel != null && travel.trips.isNotEmpty;
-    return hasTrips ? _TravelMapView(travel: travel) : const _NoTravelView();
+    return hasTrips
+        ? _TravelMapView(key: ValueKey(travel.id), travel: travel)
+        : const _NoTravelView();
   }
 }
 
@@ -101,11 +104,11 @@ class _ResolveScope {
   final GeoPoint center;
   final String languageCode;
 
-  /// 목록·지도용 요청. 사용자 이름이 있으면 상호는 필요 없다(구글은 좌표만 조회).
+  /// 기본은 목록·지도용 요청이다. 상세 화면은 실시간 이름도 요청한다.
   ResolveRequest requestFor(ModelPlace place, {bool? needTitle}) {
     return ResolveRequest.of(
       place,
-      needTitle: needTitle ?? place.userLabel == null,
+      needTitle: needTitle,
       center: center,
       languageCode: languageCode,
     );
@@ -158,7 +161,7 @@ Iterable<PlaceView> _watchPlaceViewsFromLast(
 }
 
 class _TravelMapView extends HookConsumerWidget {
-  const _TravelMapView({required this.travel});
+  const _TravelMapView({super.key, required this.travel});
 
   final ModelTravel travel;
 
@@ -168,6 +171,10 @@ class _TravelMapView extends HookConsumerWidget {
     final colors = AppColors.of(context);
     final localeName = localeNameOf(context);
     final currentTravel = ref.read(currentTravelProvider.notifier);
+    final screenPadding = MediaQuery.paddingOf(context);
+    final searchBarBottom =
+        screenPadding.top + _searchBarTopGap + AppSizes.floatingBarHeight;
+    final mapViewFailed = useState(false);
     final serviceSearch = ref.watch(serviceSearchProvider);
     final scope = _ResolveScope(
       center: GeoPoint(travel.lat, travel.lng),
@@ -176,7 +183,17 @@ class _TravelMapView extends HookConsumerWidget {
 
     // 일차를 삭제해 개수가 줄어도 범위를 벗어나지 않도록 항상 보정해서 쓴다.
     final tripCount = travel.trips.length;
-    final selectedTabIndex = useState(0);
+    // 홈에서 장소를 찾은 경우 해당 일차의 목록을 바로 연다. 평소에는 오늘 일차부터 연다.
+    final initialTripId = ModalRoute.settingsOf(context)?.arguments;
+    final requestedIndex = initialTripId is int
+        ? travel.trips.indexWhere((trip) => trip.id == initialTripId)
+        : -1;
+    final selectedTabIndex = useState(
+      requestedIndex >= 0
+          ? requestedIndex
+          : travel.dayIndexOn(DateTime.now()) ?? 0,
+    );
+    final isAddingDay = useState(false);
     final safeTabIndex = selectedTabIndex.value.clamp(0, tripCount - 1);
     final tabController = useTabController(
       initialLength: tripCount,
@@ -230,7 +247,8 @@ class _TravelMapView extends HookConsumerWidget {
         selectedTrip.id,
         isResolutionSettled,
         hasPins,
-        previousDayPin?.id,
+        if (isResolutionSettled) ...selectedPins.map((pin) => pin.point),
+        previousDayPin?.point,
         travel.lat,
         travel.lng,
       ],
@@ -260,7 +278,7 @@ class _TravelMapView extends HookConsumerWidget {
     }, [didLoseLastPin]);
 
     final searchedMarker = useState<SearchedMarker?>(null);
-    final isPanelExpanded = useState(false);
+    final isPanelExpanded = useState(requestedIndex >= 0);
     // 선택된 일차 목록에만 붙여 "사진 N ›"로 목록 끝(사진 섹션)까지 옮긴다.
     final placeListController = useScrollController();
     final selectedDayPhotoCount =
@@ -399,7 +417,11 @@ class _TravelMapView extends HookConsumerWidget {
         onSaved: () {
           selectTrip(targetTripId);
           final pin = newPlace.pin;
-          if (pin != null) moveCameraTo(pin.lat, pin.lng);
+          if (pin == null) {
+            isPanelExpanded.value = true;
+          } else {
+            moveCameraTo(pin.lat, pin.lng);
+          }
         },
         onFailed: (error) {
           logErrorSafely('Failed to save a manual pin', error);
@@ -483,7 +505,7 @@ class _TravelMapView extends HookConsumerWidget {
     }
 
     Future<void> onSearchPlace() async {
-      int? lastAddedTripId;
+      final addedDayByPlace = <int, int>{};
       final exit = await Navigator.push<SearchExit>(
         context,
         MaterialPageRoute(
@@ -500,20 +522,36 @@ class _TravelMapView extends HookConsumerWidget {
                   tripId,
                   userLabel,
                 );
-                lastAddedTripId = tripId;
+                addedDayByPlace[placeId] = tripId;
                 return placeId;
               },
-              onUndo: currentTravel.deletePlace,
+              onAddName: (name, tripId) async {
+                final placeId = await currentTravel.addPlaceReturningId(
+                  tripId,
+                  NewPlace.nameOnly(name),
+                );
+                addedDayByPlace[placeId] = tripId;
+                return placeId;
+              },
+              onUndo: (placeId) async {
+                await currentTravel.deletePlace(placeId);
+                addedDayByPlace.remove(placeId);
+              },
               directionsOf: directionsOfCandidate,
             ),
           ),
         ),
       );
       if (!context.mounted) return;
-      final addedTripId = lastAddedTripId;
-      if (addedTripId != null) selectTrip(addedTripId);
+      final addedTripId = addedDayByPlace.values.lastOrNull;
+      if (addedTripId != null) {
+        focusedCamera.value = null;
+        selectTrip(addedTripId);
+      }
 
       switch (exit) {
+        case SearchViewItinerary():
+          isPanelExpanded.value = true;
         case SearchManualPin(:final tripId):
           await onManualPin(tripId: tripId);
         // 담기 모드에서는 미리보기·저장을 검색 화면 안에서 끝낸다.
@@ -550,7 +588,7 @@ class _TravelMapView extends HookConsumerWidget {
         }
         await showCandidatesSheet(candidates);
       } on SearchException catch (error) {
-        debugPrint('Map long-press search failed: $error');
+        logErrorSafely('Map long-press search failed', error);
         showMessage(searchErrorMessage(l10n, error), isError: true);
       }
     }
@@ -694,27 +732,37 @@ class _TravelMapView extends HookConsumerWidget {
     }
 
     Future<void> onAddDay() async {
+      if (isAddingDay.value) return;
       if (tripCount >= maxTripDays) {
         showMessage(l10n.maxDaysReached(maxTripDays), isError: true);
         return;
       }
-      await runMutation(currentTravel.addTrip);
+      isAddingDay.value = true;
+      try {
+        await currentTravel.addTrip();
+        if (!context.mounted) return;
+        final count = ref.read(currentTravelProvider)?.trips.length ?? 0;
+        if (count > tripCount) {
+          selectedTabIndex.value = count - 1;
+          focusedCamera.value = null;
+        }
+      } catch (error) {
+        logErrorSafely('Failed to add a day', error);
+        showMessage(l10n.errorOccurred, isError: true);
+      } finally {
+        if (context.mounted) isAddingDay.value = false;
+      }
     }
 
     Future<void> onDeleteDay() async {
-      final unsavedPhotoCount = await ref
-          .read(photoRepositoryProvider)
-          .countUnsavedOfTrip(selectedTrip.id);
-      if (!context.mounted) return;
       final isConfirmed = await showDeleteConfirmDialog(
         context,
-        message: [
-          l10n.deleteDayConfirm(selectedTrip.tripOrder),
-          if (unsavedPhotoCount > 0)
-            l10n.photoDeleteUnsavedWarning(unsavedPhotoCount),
-        ].join('\n'),
+        message: l10n.deleteDayConfirm(selectedTrip.tripOrder),
+        countUnsavedPhotos: () => ref
+            .read(photoRepositoryProvider)
+            .countUnsavedOfTrip(selectedTrip.id),
       );
-      if (!isConfirmed) return;
+      if (!isConfirmed || !context.mounted) return;
       await runMutation(() => currentTravel.deleteTrip(selectedTrip.id));
     }
 
@@ -722,15 +770,8 @@ class _TravelMapView extends HookConsumerWidget {
       final shareOrigin = globalRectOf(context);
       final text = await showSharePreview(
         context,
-        hasMemo: hasShareableMemo(travel),
-        buildText: ({required includeMemo}) => buildItineraryText(
-          travel: travel,
-          dayLabel: l10n.dayLabel,
-          placeLabel: l10n.placeLabel,
-          localeName: localeName,
-          emptyDayText: l10n.noPlacesYet,
-          includeMemo: includeMemo,
-        ),
+        travel: travel,
+        onRenamePlace: currentTravel.updatePlaceLabel,
       );
       if (text == null) return;
       try {
@@ -740,7 +781,7 @@ class _TravelMapView extends HookConsumerWidget {
           sharePositionOrigin: shareOrigin,
         );
       } catch (error) {
-        debugPrint('Failed to share travel: $error');
+        logErrorSafely('Failed to share travel', error);
         showMessage(l10n.errorOccurred, isError: true);
       }
     }
@@ -759,8 +800,13 @@ class _TravelMapView extends HookConsumerWidget {
       ),
       tripCount,
     );
+    final isSelectedDayEmptyAndCollapsed =
+        !isPanelExpanded.value && selectedTrip.places.isEmpty;
     final panelSemantics =
         '${l10n.tripDayCount(tripCount)} · ${l10n.tripPlaceCount(placeCount)}';
+    final mappableCount = selectedViews
+        .where((view) => view.status != PlaceStatus.nameOnly)
+        .length;
 
     void onPanelDragEnd(DragEndDetails details) {
       final velocity = details.primaryVelocity ?? 0;
@@ -788,21 +834,31 @@ class _TravelMapView extends HookConsumerWidget {
                           searchedMarker: searchedMarker.value,
                           onLongPressMap: onLongPressMap,
                           onTapPin: onTapPin,
+                          onViewErrorChanged: (failed) =>
+                              mapViewFailed.value = failed,
+                          unavailablePadding: EdgeInsets.only(
+                            top: searchBarBottom,
+                            left: screenPadding.left,
+                            right: screenPadding.right,
+                          ),
                         ),
                       ),
                       // 지도 아래쪽 모서리에는 카카오·구글 로고가 있어 아무것도 올리지 않는다.
-                      if (isResolutionSettled &&
-                          selectedPins.length < selectedViews.length)
+                      if (ref.watch(mapRetryProvider(travel.isInKorea)) ==
+                              null &&
+                          !mapViewFailed.value &&
+                          isResolutionSettled &&
+                          selectedPins.length < mappableCount)
                         Positioned(
-                          left: AppSpacing.l,
-                          top:
-                              MediaQuery.paddingOf(context).top +
-                              _searchBarTopGap +
-                              AppSizes.floatingBarHeight +
-                              _badgeGap,
-                          child: _MapPinsReadyBadge(
-                            ready: selectedPins.length,
-                            total: selectedViews.length,
+                          left: screenPadding.left + AppSpacing.l,
+                          right: screenPadding.right + AppSpacing.l,
+                          top: searchBarBottom + _badgeGap,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _MapPinsReadyBadge(
+                              ready: selectedPins.length,
+                              total: mappableCount,
+                            ),
                           ),
                         ),
                     ],
@@ -825,92 +881,33 @@ class _TravelMapView extends HookConsumerWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragEnd: onPanelDragEnd,
-                            child: Column(
-                              children: [
-                                const SizedBox(height: AppSpacing.m),
-                                const SheetHandle(),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppSpacing.screen,
-                                    AppSpacing.s,
-                                    AppSpacing.s,
-                                    AppSpacing.m,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Expanded(
-                                        child: Semantics(
-                                          header: true,
-                                          child: Text(
-                                            travel.travelName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTextStyles.panelTitle
-                                                .copyWith(color: colors.ink),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.s),
-                                      Text(
-                                        panelCode,
-                                        semanticsLabel: panelSemantics,
-                                        style: AppTextStyles.monoLabelLarge
-                                            .copyWith(
-                                              letterSpacing: 1,
-                                              color: colors.inkMuted,
-                                            ),
-                                      ),
-                                      IconButton(
-                                        onPressed: () => isPanelExpanded.value =
-                                            !isPanelExpanded.value,
-                                        tooltip: MaterialLocalizations.of(
-                                          context,
-                                        ).expandedIconTapHint,
-                                        icon: Icon(
-                                          isPanelExpanded.value
-                                              ? CupertinoIcons.chevron_down
-                                              : CupertinoIcons.chevron_up,
-                                          color: colors.inkMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                          _ItineraryHeader(
+                            title: travel.travelName,
+                            code: panelCode,
+                            summary: panelSemantics,
+                            expanded: isPanelExpanded.value,
+                            onToggle: () =>
+                                isPanelExpanded.value = !isPanelExpanded.value,
+                            onDragEnd: onPanelDragEnd,
+                            photoCount: selectedDayPhotoCount,
+                            onPhotos: onJumpToPhotos,
+                            days: DayPillRow(
+                              trips: travel.trips,
+                              selectedIndex: safeTabIndex,
+                              tripLabelOf: tripLabelOf,
+                              tripChipLabelOf: tripChipLabelOf,
+                              onSelected: (index) =>
+                                  tabController.animateTo(index),
+                              onReselected: onRecenterTrip,
+                              onAddDay:
+                                  tripCount >= maxTripDays || isAddingDay.value
+                                  ? null
+                                  : onAddDay,
                             ),
+                            onFirstPlace: isSelectedDayEmptyAndCollapsed
+                                ? onSearchPlace
+                                : null,
                           ),
-                          DayPillRow(
-                            trips: travel.trips,
-                            selectedIndex: safeTabIndex,
-                            tripLabelOf: tripLabelOf,
-                            tripChipLabelOf: tripChipLabelOf,
-                            onSelected: (index) =>
-                                tabController.animateTo(index),
-                            onReselected: onRecenterTrip,
-                            onAddDay: tripCount >= maxTripDays
-                                ? null
-                                : onAddDay,
-                          ),
-                          if (selectedDayPhotoCount > 0)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  right: AppSpacing.screen - AppSpacing.m,
-                                ),
-                                child: PhotoJumpButton(
-                                  photoCount: selectedDayPhotoCount,
-                                  onPressed: onJumpToPhotos,
-                                ),
-                              ),
-                            )
-                          else
-                            const SizedBox(height: AppSpacing.s),
                           if (isPanelExpanded.value) ...[
                             Divider(
                               height: _panelDividerThickness,
@@ -960,9 +957,9 @@ class _TravelMapView extends HookConsumerWidget {
 
             // 상단 떠 있는 바
             Positioned(
-              top: MediaQuery.paddingOf(context).top + _searchBarTopGap,
-              left: AppSpacing.l,
-              right: AppSpacing.l,
+              top: screenPadding.top + _searchBarTopGap,
+              left: screenPadding.left + AppSpacing.l,
+              right: screenPadding.right + AppSpacing.l,
               child: MapTopBar(
                 onBack: () =>
                     Navigator.popUntil(context, ModalRoute.withName('/')),
@@ -974,6 +971,136 @@ class _TravelMapView extends HookConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 펼치거나 접는 제목과 일차 선택, 사진으로 이동하는 버튼.
+class _ItineraryHeader extends StatelessWidget {
+  const _ItineraryHeader({
+    required this.title,
+    required this.code,
+    required this.summary,
+    required this.expanded,
+    required this.onToggle,
+    required this.onDragEnd,
+    required this.photoCount,
+    required this.onPhotos,
+    required this.days,
+    required this.onFirstPlace,
+  });
+
+  final String title;
+  final String code;
+  final String summary;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final GestureDragEndCallback onDragEnd;
+  final int photoCount;
+  final VoidCallback onPhotos;
+  final DayPillRow days;
+  final VoidCallback? onFirstPlace;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final material = MaterialLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    // 높이가 짧을 때는 펼친 패널의 일차·사진·접기 버튼을 한 줄에 모아 목록 공간을 남긴다.
+    final short = size.height - MediaQuery.paddingOf(context).vertical < 480;
+    final compact = short && expanded;
+    final titleSize = MediaQuery.textScalerOf(
+      context,
+    ).scale(AppTextStyles.panelTitle.fontSize!);
+    final showCode = !short && size.width >= 12 * titleSize;
+    final photoButton = photoCount > 0
+        ? PhotoJumpButton(photoCount: photoCount, onPressed: onPhotos)
+        : null;
+    final toggle = IconButton(
+      onPressed: onToggle,
+      tooltip: expanded
+          ? material.expandedIconTapHint
+          : material.collapsedIconTapHint,
+      icon: Icon(
+        expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_up,
+        color: colors.inkMuted,
+      ),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragEnd: onDragEnd,
+      child: Column(
+        children: [
+          const SizedBox(height: AppSpacing.m),
+          const SheetHandle(),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 0 : AppSpacing.screen,
+              AppSpacing.s,
+              AppSpacing.s,
+              compact ? 0 : AppSpacing.m,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    label: compact ? title : null,
+                    value: summary,
+                    child: compact
+                        ? days
+                        : GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onToggle,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.panelTitle.copyWith(
+                                color: colors.ink,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+                if (showCode) ...[
+                  const SizedBox(width: AppSpacing.s),
+                  ExcludeSemantics(
+                    child: Text(
+                      code,
+                      style: AppTextStyles.monoLabelLarge.copyWith(
+                        letterSpacing: 1,
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ),
+                ],
+                if (short && photoButton != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: size.width * .30),
+                    child: photoButton,
+                  ),
+                toggle,
+              ],
+            ),
+          ),
+          if (!compact) days,
+          if (onFirstPlace != null)
+            CollapsedEmptyDayPrompt(onSearchPlace: onFirstPlace!),
+          if (!short && photoButton != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  right: AppSpacing.screen - AppSpacing.m,
+                ),
+                child: photoButton,
+              ),
+            )
+          else
+            const SizedBox(height: AppSpacing.s),
+        ],
       ),
     );
   }

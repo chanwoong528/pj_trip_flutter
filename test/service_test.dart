@@ -290,7 +290,7 @@ void main() {
   });
 
   test(
-    'buildItineraryText: 이름(없으면 "장소 N")·시간·공식 링크만 들어가고 메모는 기본으로 빠진다',
+    'buildItineraryText: 이름(없으면 "장소 N")·시간·공식 링크만 들어가고 메모·빈 일차는 빠진다',
     () async {
       await initializeDateFormatting('ko');
       final travel = ModelTravel(
@@ -334,7 +334,6 @@ void main() {
         dayLabel: (day) => '$day일차',
         placeLabel: (order) => '장소 $order',
         localeName: 'ko',
-        emptyDayText: '장소 없음',
       );
 
       expect(
@@ -345,10 +344,8 @@ void main() {
           '[1일차 (3. 14.)]',
           '1. 10:00 타워 https://www.google.com/maps/search/?api=1&query=%ED%83%80%EC%9B%8C&query_place_id=ChIJ_tower',
           '2. 장소 2',
-          '',
-          '[2일차 (3. 15.)]',
-          '장소 없음',
         ].join('\n'),
+        reason: '장소가 없는 2일차는 넣지 않는다',
       );
 
       final textWithMemo = buildItineraryText(
@@ -356,7 +353,6 @@ void main() {
         dayLabel: (day) => '$day일차',
         placeLabel: (order) => '장소 $order',
         localeName: 'ko',
-        emptyDayText: '장소 없음',
         includeMemo: true,
       );
       expect(textWithMemo, contains('\n   전망대 예약\n'));

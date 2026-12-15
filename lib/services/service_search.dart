@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:pj_trip/config/app_config.dart';
 import 'package:pj_trip/domain/geo_bounds.dart';
+import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 
 const Duration _requestTimeout = Duration(seconds: 10);
@@ -13,6 +14,10 @@ const int _citySearchMaxResults = 10;
 const String _googleFieldMask =
     'places.id,places.displayName,places.formattedAddress,places.location';
 const int _httpOk = 200;
+const int _kakaoQuotaCode = -10;
+
+/// 카카오 키워드 검색 `radius`의 최댓값(미터). 카카오 로컬 API 문서상 0~20000.
+const int kKakaoMaxRadiusMeters = 20000;
 const int _httpNotFound = 404;
 const int _httpTooManyRequests = 429;
 
@@ -110,8 +115,12 @@ class ServiceSearch {
   final Map<_Api, DateTime> _quotaBlockedUntil = {};
 
   /// 카카오 키워드 검색(한국). 결과마다 사용자가 친 [query]를 붙여 돌려준다.
-  Future<List<PlaceCandidate>> searchKakao(String query) async {
-    final page = await searchKakaoPage(query);
+  /// [options]에 중심·반경을 주면 그 범위 안의 결과만 받는다.
+  Future<List<PlaceCandidate>> searchKakao(
+    String query, {
+    KakaoSearchOptions options = const KakaoSearchOptions(),
+  }) async {
+    final page = await searchKakaoPage(query, options: options);
     return page.candidates;
   }
 
@@ -125,14 +134,18 @@ class ServiceSearch {
       ...options.toQueryParameters(),
     });
     final candidates = _parseAll(
-      body['documents'] as List?,
+      body['documents'],
       (json) => PlaceCandidate.fromKakao(json).withUserQuery(query),
     );
-    final meta = body['meta'] as Map<String, dynamic>?;
-    return KakaoSearchPage(
-      candidates: candidates,
-      isEnd: meta?['is_end'] as bool? ?? true,
-    );
+    final meta = body['meta'];
+    if (meta != null && meta is! Map<String, dynamic>) {
+      throw const SearchException('Unexpected Kakao metadata');
+    }
+    final isEnd = meta?['is_end'];
+    if (isEnd != null && isEnd is! bool) {
+      throw const SearchException('Unexpected Kakao pagination');
+    }
+    return KakaoSearchPage(candidates: candidates, isEnd: isEnd ?? true);
   }
 
   /// 카카오 좌표→주소 변환(한국): 지도에서 찍은 지점의 주소.
@@ -143,13 +156,14 @@ class ServiceSearch {
       'y': '$lat',
     });
     final candidates = _parseAll(
-      body['documents'] as List?,
+      body['documents'],
       (json) => PlaceCandidate.fromKakaoAddress(json, lat: lat, lng: lng),
     );
     return candidates.firstOrNull;
   }
 
   /// 구글 텍스트 검색(해외). [bounds]가 있으면 그 영역 결과를 우선한다.
+  /// 결과마다 사용자가 친 [query]를 붙여 돌려준다.
   Future<List<PlaceCandidate>> searchGoogleText(
     String query, {
     required String languageCode,
@@ -172,7 +186,11 @@ class ServiceSearch {
           },
         },
     });
-    return _parseAll(body['places'] as List?, PlaceCandidate.fromGoogle);
+    // 검색어는 사용자 입력이라 저장해 두고, 이름을 정하지 않은 장소의 이름으로 쓴다.
+    return _parseAll(
+      body['places'],
+      (json) => PlaceCandidate.fromGoogle(json).withUserQuery(query),
+    );
   }
 
   /// 구글 주변 검색: 지도에서 찍은 지점 근처의 장소.
@@ -191,7 +209,7 @@ class ServiceSearch {
         },
       },
     });
-    return _parseAll(body['places'] as List?, PlaceCandidate.fromGoogle);
+    return _parseAll(body['places'], PlaceCandidate.fromGoogle);
   }
 
   /// 구글 Place Details(New). [fields]는 응답에 받을 필드 이름(`location`, `displayName` 등).
@@ -208,7 +226,7 @@ class ServiceSearch {
       '/v1/places/${Uri.encodeComponent(placeId)}',
       {'languageCode': languageCode},
     );
-    final body = await _send(
+    return _send<Map<String, dynamic>>(
       _Api.google,
       () => _client.get(
         uri,
@@ -218,10 +236,6 @@ class ServiceSearch {
         },
       ),
     );
-    if (body is! Map<String, dynamic>) {
-      throw const SearchException('Unexpected response shape');
-    }
-    return body;
   }
 
   /// 여행지(도시·국가) 검색. Nominatim 공개 서버는 자동완성 용도를 금지하므로
@@ -238,11 +252,11 @@ class ServiceSearch {
       'accept-language': languageCode,
     });
 
-    final body = await _send(
+    final body = await _send<List<dynamic>>(
       _Api.nominatim,
       () => _client.get(uri, headers: {'User-Agent': _nominatimUserAgent}),
     );
-    return _parseAll(body as List?, PlaceCandidate.fromNominatim);
+    return _parseAll(body, PlaceCandidate.fromNominatim);
   }
 
   Future<Map<String, dynamic>> _getKakao(
@@ -251,14 +265,13 @@ class ServiceSearch {
   ) async {
     _assertKey(_kakaoRestApiKey, 'KAKAO_REST_API_KEY');
 
-    final body = await _send(
+    return _send<Map<String, dynamic>>(
       _Api.kakao,
       () => _client.get(
         Uri.https('dapi.kakao.com', path, queryParameters),
         headers: {'Authorization': 'KakaoAK $_kakaoRestApiKey'},
       ),
     );
-    return body as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> _postGoogle(
@@ -267,7 +280,7 @@ class ServiceSearch {
   ) async {
     _assertKey(_googlePlacesApiKey, 'GOOGLE_PLACE_API_KEY');
 
-    final body = await _send(
+    return _send<Map<String, dynamic>>(
       _Api.google,
       () => _client.post(
         Uri.https('places.googleapis.com', '/v1/$method'),
@@ -279,13 +292,12 @@ class ServiceSearch {
         body: jsonEncode(requestBody),
       ),
     );
-    return body as Map<String, dynamic>;
   }
 
   /// 요청을 보내고 JSON 본문을 반환한다. 실패는 모두 [SearchException]으로 바꾼다.
   ///
   /// [api]가 한도 초과로 막혀 있으면 요청을 보내지 않고 바로 실패시킨다.
-  Future<dynamic> _send(
+  Future<T> _send<T extends Object>(
     _Api api,
     Future<http.Response> Function() request,
   ) async {
@@ -308,35 +320,76 @@ class ServiceSearch {
       );
     }
 
-    if (response.statusCode != _httpOk) {
-      final failure = switch (response.statusCode) {
-        _httpTooManyRequests => SearchFailure.quotaExceeded,
-        _httpNotFound => SearchFailure.notFound,
-        _ => SearchFailure.other,
-      };
-      if (failure == SearchFailure.quotaExceeded) {
-        _quotaBlockedUntil[api] = _now().add(kQuotaCooldown);
-      }
-      throw SearchException('HTTP ${response.statusCode}', failure: failure);
-    }
-
+    Object? body;
     try {
-      return json.decode(utf8.decode(response.bodyBytes));
+      body = json.decode(utf8.decode(response.bodyBytes));
     } on FormatException {
-      throw const SearchException('Invalid response body');
+      // 429·404는 본문이 HTML이거나 비어 있어도 상태 코드로 처리한다.
+      if (response.statusCode == _httpOk) {
+        throw const SearchException('Invalid response body');
+      }
     }
+    final isQuotaExceeded =
+        response.statusCode == _httpTooManyRequests ||
+        (api == _Api.kakao && body is Map && body['code'] == _kakaoQuotaCode) ||
+        (api == _Api.google &&
+            body is Map &&
+            body['status'] == 'OVER_QUERY_LIMIT');
+    if (isQuotaExceeded) {
+      _quotaBlockedUntil[api] = _now().add(kQuotaCooldown);
+      throw const SearchException(
+        'Usage limit reached',
+        failure: SearchFailure.quotaExceeded,
+      );
+    }
+    if (response.statusCode != _httpOk) {
+      throw SearchException(
+        'HTTP ${response.statusCode}',
+        failure: response.statusCode == _httpNotFound
+            ? SearchFailure.notFound
+            : SearchFailure.other,
+      );
+    }
+    if (body is! T) throw const SearchException('Unexpected response shape');
+    return body;
   }
 
   List<PlaceCandidate> _parseAll(
-    List<dynamic>? items,
+    Object? items,
     PlaceCandidate Function(Map<String, dynamic>) parse,
   ) {
     if (items == null) return [];
-    try {
-      return items.map((item) => parse(item as Map<String, dynamic>)).toList();
-    } on Object {
+    if (items is! List) {
+      throw const SearchException('Expected a list of places');
+    }
+    final results = <PlaceCandidate>[];
+    for (final item in items) {
+      if (item is! Map<String, dynamic>) continue;
+      final PlaceCandidate place;
+      try {
+        place = parse(item);
+      } on Object catch (error) {
+        // 일부 결과만 잘못된 경우에는 나머지 장소를 계속 쓸 수 있게 한다.
+        if (error is TypeError ||
+            error is FormatException ||
+            error is RangeError) {
+          continue;
+        }
+        rethrow;
+      }
+      if (place.title.trim().isEmpty ||
+          !GeoPoint.isValid(place.lat, place.lng) ||
+          place.bounds?.isValid == false ||
+          (place.provider != null &&
+              (place.providerPlaceId?.trim().isEmpty ?? true))) {
+        continue;
+      }
+      results.add(place);
+    }
+    if (items.isNotEmpty && results.isEmpty) {
       throw const SearchException('Unexpected response shape');
     }
+    return results;
   }
 
   void _assertKey(String key, String name) {

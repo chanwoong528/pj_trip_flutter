@@ -14,7 +14,7 @@ import 'package:pj_trip/utils/safe_log.dart';
 /// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
 abstract final class AppDatabase {
   static const String _fileName = 'pj_trip_v3.db';
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
 
   static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
     version: schemaVersion,
@@ -71,6 +71,7 @@ abstract final class AppDatabase {
     if (oldVersion < 4) await _migrateToV4(database);
     if (oldVersion < 5) await _migrateToV5(database);
     if (oldVersion < 6) await _migrateToV6(database);
+    if (oldVersion < 7) await _migrateToV7(database);
   }
 
   static Future<void> _createV1(Database database) async {
@@ -250,5 +251,68 @@ abstract final class AppDatabase {
     );
     if (hasUserCategory) return;
     await db.execute('ALTER TABLE place ADD COLUMN userCategory TEXT');
+  }
+
+  /// 공유 일정의 마지막 변경 시각(UTC Unix 초). 과거 여행의 변경 시각은 알 수 없으므로 비워 둔다.
+  /// 변경과 같은 트랜잭션에 기록해 저장을 취소하거나 실패하면 시각도 되돌아간다.
+  static Future<void> _migrateToV7(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(travel)');
+    if (!columns.any((column) => column['name'] == 'modifiedAtSeconds')) {
+      await db.execute(
+        'ALTER TABLE travel ADD COLUMN modifiedAtSeconds INTEGER',
+      );
+    }
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_trip_travel ON trip(travelId, tripOrder)',
+    );
+
+    const touch =
+        "UPDATE travel SET modifiedAtSeconds = CAST(strftime('%s', 'now') AS INTEGER)";
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS itinerary_header
+      AFTER UPDATE OF travelName, startDate ON travel
+      WHEN OLD.travelName IS NOT NEW.travelName OR OLD.startDate IS NOT NEW.startDate
+      BEGIN
+        $touch WHERE id = NEW.id;
+      END
+    ''');
+    for (final (event, row) in [('INSERT', 'NEW'), ('DELETE', 'OLD')]) {
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS itinerary_trip_$event AFTER $event ON trip
+        BEGIN
+          $touch WHERE id = $row.travelId;
+        END
+      ''');
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS itinerary_place_$event AFTER $event ON place
+        BEGIN
+          $touch WHERE id = (SELECT travelId FROM trip WHERE id = $row.tripId);
+        END
+      ''');
+    }
+    // 일차 순서 변경은 일차 삭제와 함께 일어난다. 장소는 순서·위치·표시 내용이 실제로
+    // 달라진 경우만 센다. 화면용 분류, 사진, 공유 횟수는 포함하지 않는다.
+    const fields = [
+      'tripId',
+      'placeOrder',
+      'provider',
+      'providerPlaceId',
+      'userQuery',
+      'userLabel',
+      'pinLat',
+      'pinLng',
+      'visitTime',
+      'memo',
+    ];
+    final changed = fields
+        .map((field) => 'OLD.$field IS NOT NEW.$field')
+        .join(' OR ');
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS itinerary_place_update AFTER UPDATE ON place
+      WHEN $changed
+      BEGIN
+        $touch WHERE id IN (SELECT travelId FROM trip WHERE id IN (OLD.tripId, NEW.tripId));
+      END
+    ''');
   }
 }

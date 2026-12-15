@@ -6,7 +6,7 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 
 /// 장소를 담을 일차를 고르는 칩 줄. 일차가 많으면 가로로 스크롤한다.
-/// 처음 그릴 때 선택된 칩이 화면 밖에 있으면 보이는 곳까지 스크롤한다.
+/// 오늘 일차로 열거나 다른 화면에서 일차를 바꿔도 선택된 칩을 보이게 한다.
 class DayChoiceChips extends StatefulWidget {
   const DayChoiceChips({
     super.key,
@@ -35,48 +35,73 @@ class DayChoiceChips extends StatefulWidget {
 }
 
 class _DayChoiceChipsState extends State<DayChoiceChips> {
-  // 처음 선택된 칩에만 붙인다(선택이 바뀌어도 키가 옮겨 다니지 않게).
-  final _initialChipKey = GlobalKey();
-  late final int _initialTripId = widget.selectedTripId;
+  final _chipKeys = <int, GlobalKey>{};
+  (double, double)? _dimensions;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelectedChip());
+  void didUpdateWidget(DayChoiceChips oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedTripId != widget.selectedTripId) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _revealSelectedChip(),
+      );
+    }
   }
 
   void _revealSelectedChip() {
-    final chipContext = _initialChipKey.currentContext;
-    if (!mounted || chipContext == null) return;
-    // 이미 보이면 움직이지 않고, 오른쪽 밖에 있으면 오른쪽 끝에 맞춘다.
-    Scrollable.ensureVisible(
-      chipContext,
+    if (!mounted) return;
+    final chipContext = _chipKeys[widget.selectedTripId]?.currentContext;
+    if (chipContext == null) return;
+    final chip = chipContext.findRenderObject();
+    if (chip == null) return;
+    // 바깥 시트의 세로 스크롤을 움직이지 않고 칩 줄의 양쪽 경계만 보정한다.
+    final position = Scrollable.of(chipContext).position;
+    position.ensureVisible(
+      chip,
       alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    position.ensureVisible(
+      chip,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: widget.padding,
-      child: Row(
-        children: [
-          for (final trip in widget.trips)
-            Padding(
-              key: trip.id == _initialTripId ? _initialChipKey : null,
-              padding: const EdgeInsets.only(right: AppSpacing.s),
-              child: PillChip(
-                label:
-                    widget.chipLabelOf?.call(trip) ?? widget.tripLabelOf(trip),
-                semanticsLabel: widget.chipLabelOf == null
-                    ? null
-                    : widget.tripLabelOf(trip),
-                isSelected: trip.id == widget.selectedTripId,
-                onSelected: () => widget.onSelected(trip.id),
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) {
+        // 처음 열거나 화면 회전·글자 확대 등으로 폭이 바뀔 때만 보정한다.
+        // 사용자가 다른 일차를 찾으려고 직접 스크롤할 때는 끌어 오지 않는다.
+        final metrics = notification.metrics;
+        final size = (metrics.viewportDimension, metrics.maxScrollExtent);
+        if (_dimensions != size) {
+          _dimensions = size;
+          _revealSelectedChip();
+        }
+        return false;
+      },
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: widget.padding,
+        child: Row(
+          children: [
+            for (final trip in widget.trips)
+              Padding(
+                key: _chipKeys.putIfAbsent(trip.id, GlobalKey.new),
+                padding: const EdgeInsets.only(right: AppSpacing.s),
+                child: PillChip(
+                  label:
+                      widget.chipLabelOf?.call(trip) ??
+                      widget.tripLabelOf(trip),
+                  semanticsLabel: widget.chipLabelOf == null
+                      ? null
+                      : widget.tripLabelOf(trip),
+                  isSelected: trip.id == widget.selectedTripId,
+                  onSelected: () => widget.onSelected(trip.id),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

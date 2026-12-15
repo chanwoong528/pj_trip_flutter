@@ -45,7 +45,7 @@ class LocalOnly extends PlaceResolution {
   const LocalOnly();
 }
 
-/// 위치가 연결되지 않은 장소(v3 이전 데이터).
+/// 위치가 연결되지 않은 장소(이름만 담았거나 예전 데이터인 경우).
 class Unlinked extends PlaceResolution {
   const Unlinked();
 }
@@ -65,7 +65,7 @@ class Offline extends PlaceResolution {
   GeoPoint? get point => cachedPoint;
 }
 
-/// 공급자 호출 한도를 넘었다(HTTP 429). 이 세션에서는 더 호출하지 않는다.
+/// 공급자 호출 한도를 넘었다. 검색 서비스에서 대기 시간 동안 추가 요청을 막는다.
 class QuotaExceeded extends PlaceResolution {
   const QuotaExceeded({this.cachedPoint});
 
@@ -97,10 +97,11 @@ class ResolveRequest {
     required this.languageCode,
   });
 
-  /// [needTitle]이 false면 좌표만 필요하다는 뜻이다(사용자 이름이 있는 목록 행, 지도).
+  /// 구글 목록·지도는 사용자 이름이나 검색어가 있으면 좌표만 필요하다.
+  /// 이름이 없는 예전 장소나 상세 화면에서는 실시간 상호도 확인한다.
   factory ResolveRequest.of(
     ModelPlace place, {
-    required bool needTitle,
+    bool? needTitle,
     required GeoPoint center,
     required String languageCode,
   }) {
@@ -109,7 +110,11 @@ class ResolveRequest {
       providerPlaceId: place.providerPlaceId,
       userQuery: place.userQuery,
       userLabel: place.userLabel,
-      needTitle: needTitle,
+      needTitle:
+          needTitle ??
+          (place.provider == PlaceProvider.google
+              ? place.userGivenName == null
+              : place.userLabel == null),
       center: place.pin ?? center,
       languageCode: languageCode,
     );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -32,6 +33,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class _FakePlatform extends PhotoPlatform {
   bool failsGallery = false;
   final galleryPaths = <String>[];
+  List<XFile> lostFiles = const [];
+  Completer<List<XFile>>? pendingPick;
 
   @override
   Future<void> compress(File input, File output) async {
@@ -45,7 +48,10 @@ class _FakePlatform extends PhotoPlatform {
   }
 
   @override
-  Future<List<XFile>> pick() async => [];
+  Future<List<XFile>> pick() async => pendingPick?.future ?? const <XFile>[];
+
+  @override
+  Future<List<XFile>> lost() async => lostFiles;
 }
 
 ModelPhoto _photo(String id) => ModelPhoto(
@@ -196,12 +202,23 @@ void main() {
         version: 3,
         onCreate: (db, _) async {
           await db.execute(
-            'CREATE TABLE trip(id INTEGER PRIMARY KEY, tripName TEXT)',
+            'CREATE TABLE travel(id INTEGER PRIMARY KEY, travelName TEXT, startDate TEXT)',
           );
           await db.execute(
-            'CREATE TABLE place(id INTEGER PRIMARY KEY, tripId INTEGER)',
+            'CREATE TABLE trip(id INTEGER PRIMARY KEY, travelId INTEGER, tripName TEXT, tripOrder INTEGER)',
           );
-          await db.insert('trip', {'id': 1, 'tripName': 'first'});
+          await db.execute(
+            '''CREATE TABLE place(id INTEGER PRIMARY KEY, tripId INTEGER, placeOrder INTEGER,
+            provider TEXT, providerPlaceId TEXT, userQuery TEXT, userLabel TEXT,
+            pinLat REAL, pinLng REAL, pinSource TEXT, memo TEXT, visitTime TEXT)''',
+          );
+          await db.insert('travel', {'id': 1, 'travelName': 'original'});
+          await db.insert('trip', {
+            'id': 1,
+            'travelId': 1,
+            'tripOrder': 1,
+            'tripName': 'first',
+          });
         },
       ),
     );
@@ -209,6 +226,10 @@ void main() {
     final migrated = await AppDatabase.openWith(databaseFactoryFfi, path);
     try {
       expect((await migrated.query('trip')).single['tripName'], 'first');
+      expect(
+        (await migrated.query('travel')).single['modifiedAtSeconds'],
+        isNull,
+      );
       expect(await migrated.query('photo'), isEmpty);
       expect(await migrated.query('photo_draft'), isEmpty);
     } finally {
@@ -348,6 +369,21 @@ void main() {
   });
 
   group('A5 camera shots are never lost', () {
+    test('앱 폴더에 접근하지 못해도 촬영 파일을 사진첩에 저장한다', () async {
+      final shot = await cameraShot();
+      final unavailable = PhotoRepository(
+        db,
+        directory: () async => throw const FileSystemException(),
+        platform: platform,
+      );
+      await expectLater(
+        unavailable.stage(1, shot.path, source: PhotoSource.camera),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(platform.galleryPaths, [shot.path]);
+      expect(await repo.drafts(1), isEmpty);
+    });
+
     test('a staged camera shot is saved to the gallery', () async {
       await repo.stage(
         1,
@@ -377,6 +413,50 @@ void main() {
   });
 
   group('A6 picker bookkeeping', () {
+    test('동시에 다른 일차에서 누른 사진 가져오기는 진행 중인 복구 기록을 덮지 않는다', () async {
+      final pending = Completer<List<XFile>>();
+      platform.pendingPick = pending;
+      final first = repo.pick(1, review: true);
+      expect(await repo.pick(2), (succeeded: 0, total: 0));
+      final row = (await db.query('photo_picker')).single;
+      expect(row['trip_id'], 1);
+      expect(row['review'], 1);
+      pending.complete([XFile(input.path)]);
+      expect(await first, (succeeded: 1, total: 1));
+      expect(await db.query('photo_picker'), isEmpty);
+      expect(await repo.drafts(1), hasLength(1));
+      expect(await repo.drafts(2), isEmpty);
+      expect(await repo.pick(2), (succeeded: 1, total: 1));
+      expect(await repo.photos(2), hasLength(1));
+    });
+
+    test('앱 종료 때 고른 사진은 원래 일차에 복구하고 파일 정리 뒤에도 유지한다', () async {
+      await db.insert('photo_picker', {'id': 1, 'trip_id': 2, 'review': 1});
+      platform.lostFiles = [XFile(input.path)];
+      await repo.recover();
+      final draft = (await repo.drafts(2)).single;
+      expect(await (await repo.file(draft.filePath)).readAsBytes(), [1, 2, 3]);
+      expect(await repo.drafts(1), isEmpty);
+      expect(await db.query('photo_picker'), isEmpty);
+      await repo.recover();
+      expect(await repo.drafts(2), hasLength(1));
+    });
+
+    test('사진 정리가 실패해도 삭제한 일차는 다시 나타나지 않고 다음 시작 때 정리한다', () async {
+      final draft = await add();
+      final photo = await repo.file('photos/${draft.id}.jpg');
+      final unavailable = PhotoRepository(
+        db,
+        directory: () async => throw const FileSystemException(),
+        platform: platform,
+      );
+      await TravelRepository(db, photos: unavailable).deleteTrip(1);
+      expect(await db.query('trip', where: 'id = 1'), isEmpty);
+      expect(await photo.exists(), isTrue);
+      await repo.recover();
+      expect(await photo.exists(), isFalse);
+    });
+
     test('a stale picker row does not block importing', () async {
       await db.insert('photo_picker', {'id': 1, 'trip_id': 2, 'review': 0});
       final result = await repo.pick(1);

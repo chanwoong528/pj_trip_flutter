@@ -18,7 +18,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get heroTitle => 'Where to next?';
 
   @override
-  String get heroSubtitle => 'Plan each day of your trip on the map.';
+  String get heroSubtitle =>
+      'Add places and times, then share your plan with friends.';
+
+  @override
+  String get findTrips => 'Find a trip';
+
+  @override
+  String get findTripsHint => 'Trip, place or year';
+
+  @override
+  String get noMatchingTrips => 'No matching trips.';
 
   @override
   String get createTrip => 'Create Trip';
@@ -76,7 +86,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enterTripName => 'Please enter a trip name.';
 
   @override
-  String get backupAllTrips => 'Back up all trips';
+  String get backupAllTrips => 'All trips · Photos excluded';
 
   @override
   String get importAction => 'Import';
@@ -126,6 +136,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get whereTo => 'Where do you want to go?';
 
   @override
+  String get quickDestinations => 'Quick picks';
+
+  @override
   String get howManyDays => 'Duration';
 
   @override
@@ -141,16 +154,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearDate => 'Clear date';
 
   @override
-  String get successCreate => 'Travel plan created!';
-
-  @override
   String get noTravelInfo => 'No travel information';
 
   @override
-  String get searchPlaceHint => 'Place name, or paste a shared place';
+  String get searchPlaceHint => 'Place name';
 
   @override
-  String get searchResultHere => 'Search results will appear here';
+  String get searchResultHere => 'Check the place name, then search.';
+
+  @override
+  String get pastePlaceGuide =>
+      'Paste a place from a maps app to fill in just the name.';
+
+  @override
+  String get pastePlace => 'Paste a place';
+
+  @override
+  String get pastePlaceUnavailable =>
+      'No text to paste. Copy a place name or type it here.';
 
   @override
   String get searchResults => 'Search results';
@@ -188,6 +209,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get directionsFailed => 'Could not open a maps app.';
+
+  @override
+  String get mapUnavailable => 'Map unavailable';
 
   @override
   String get memo => 'Memo';
@@ -230,6 +254,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportBackup => 'Export backup';
 
   @override
+  String get exportAction => 'Export';
+
+  @override
+  String get exportBackupNotice =>
+      'This file includes all your trips and private memos. Photos are excluded. To send an itinerary to friends, choose Share on the trip card.';
+
+  @override
   String get importBackup => 'Import backup';
 
   @override
@@ -247,12 +278,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get more => 'More';
 
   @override
+  String get homeMenu => 'Backups and data sources';
+
+  @override
   String placeLabel(int order) {
     return 'Place $order';
   }
 
   @override
   String get relinkNeeded => 'Please reconnect the location';
+
+  @override
+  String get statusNameOnly => 'Name only';
+
+  @override
+  String get statusNameOnlyHint =>
+      'Link a location to see it on the map and get directions.';
+
+  @override
+  String get connectPlace => 'Link to a location';
+
+  @override
+  String addNameOnly(int day) {
+    return 'Add name only to Day $day';
+  }
 
   @override
   String get relinkPlace => 'Search again to reconnect';
@@ -307,6 +356,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manualPinGuide => 'Tap the map to choose a spot.';
+
+  @override
+  String get manualPinOfflineGuide =>
+      'Save the name now and link a location later.';
+
+  @override
+  String get saveNameOnly => 'Add name only';
 
   @override
   String get manualPinNameHint =>
@@ -400,6 +456,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyDayTitle => 'No places in this day yet';
 
   @override
+  String get firstPlaceHint => 'Add your first place';
+
+  @override
+  String get travelSavedOpenFailed =>
+      'Your trip was saved. Try opening it again.';
+
+  @override
+  String get reopenTrip => 'Open trip again';
+
+  @override
   String get pickOnMap => 'Drop a pin on the map';
 
   @override
@@ -445,7 +511,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String myTripsCode(int count) {
-    return 'MY TRIPS · $count';
+    return 'BOARDING PASSES · $count';
   }
 
   @override
@@ -520,7 +586,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sharePreviewTitle => 'Preview before sending';
 
   @override
+  String shareModifiedAt(String dateTime) {
+    return 'Last edited $dateTime';
+  }
+
+  @override
+  String get shareAllDays => 'All days';
+
+  @override
+  String get viewItinerary => 'View itinerary';
+
+  @override
+  String get shareCopy => 'Copy';
+
+  @override
+  String get shareCopied => 'Copied';
+
+  @override
+  String get shareCopyFailed =>
+      'Couldn’t copy the itinerary. Try again or press and hold the preview to copy it.';
+
+  @override
   String get shareIncludeMemo => 'Include memos';
+
+  @override
+  String get shareIncludeAppLink => 'Include a link to the app';
 
   @override
   String get shareIncludeMemoHelper =>
@@ -733,4 +823,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previousDayBadge => 'Yday';
+
+  @override
+  String get startupFailedCode => 'DELAYED';
+
+  @override
+  String get startupFailedTitle => 'We couldn\'t get the app ready';
+
+  @override
+  String get startupFailedBody =>
+      'Something went wrong while opening your saved trips. Please try again in a moment.';
+
+  @override
+  String get startupRetry => 'Try again';
+
+  @override
+  String get shareNothingToSend =>
+      'There are no places to send yet. Add places to a day first.';
+
+  @override
+  String shareUnnamedPlaces(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count places have no name',
+      one: '1 place has no name',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get shareUnnamedPlacesHelper =>
+      'The names you enter go into the message and are saved to these places.';
+
+  @override
+  String shareUnnamedPlaceField(String day, String place) {
+    return '$day · $place';
+  }
+
+  @override
+  String searchScopeNearby(String area) {
+    return 'Results near $area';
+  }
+
+  @override
+  String searchScopeWidened(String area) {
+    return 'Few results near $area, so results from all of Korea follow';
+  }
+
+  @override
+  String get searchScopeNationwide => 'Results from all of Korea';
+
+  @override
+  String get searchNationwide => 'Search all of Korea';
+
+  @override
+  String searchNearbyOnly(String area) {
+    return 'Near $area only';
+  }
 }

@@ -1,14 +1,14 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
-import 'package:pj_trip/components/ui/bot_sheet_share_preview.dart';
+import 'package:pj_trip/components/ui/bot_sheet_find_trip.dart';
 import 'package:pj_trip/components/ui/dashed_line.dart';
-import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/home_departures.dart';
-import 'package:pj_trip/components/ui/travel_card.dart';
+import 'package:pj_trip/components/ui/ticket_deck.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/travel_repository.dart';
@@ -16,14 +16,13 @@ import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_data_sources.dart';
 import 'package:pj_trip/screens/screen_travel.dart';
+import 'package:pj_trip/screens/travel_list_card.dart';
 import 'package:pj_trip/services/service_backup.dart';
-import 'package:pj_trip/services/service_share.dart';
-import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
-import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 import 'package:pj_trip/utils/safe_log.dart';
+import 'package:pj_trip/utils/travel_order.dart';
 
 const double _menuHeaderHeight = 32;
 
@@ -40,6 +39,13 @@ class ScreenHomeHook extends HookConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final travelList = ref.watch(travelListProvider);
+    final isBackingUp = useState(false);
+    final today = useState(DateUtils.dateOnly(DateTime.now()));
+    useOnAppLifecycleStateChange((_, current) {
+      if (current == AppLifecycleState.resumed) {
+        today.value = DateUtils.dateOnly(DateTime.now());
+      }
+    });
 
     void showMessage(String message, {bool isError = false}) {
       showAppSnackBar(context, message, isError: isError);
@@ -55,67 +61,24 @@ class ScreenHomeHook extends HookConsumerWidget {
       );
     }
 
-    void onOpenTravel(ModelTravel travel) {
-      ref.read(currentTravelProvider.notifier).select(travel);
-      Navigator.pushNamed(context, '/map');
-    }
-
-    Future<void> onDeleteTravel(ModelTravel travel) async {
-      final unsavedPhotoCount = await ref
-          .read(photoRepositoryProvider)
-          .countUnsavedOfTravel(travel.id);
-      if (!context.mounted) return;
-      final isConfirmed = await showDeleteConfirmDialog(
-        context,
-        message: [
-          l10n.deleteTravelConfirm(travel.travelName),
-          if (unsavedPhotoCount > 0)
-            l10n.photoDeleteUnsavedWarning(unsavedPhotoCount),
-        ].join('\n'),
-      );
-      if (!isConfirmed) return;
-
-      try {
-        await ref.read(travelRepositoryProvider).deleteTravel(travel.id);
-        ref.invalidate(travelListProvider);
-        showMessage(l10n.travelDeleted(travel.travelName));
-      } catch (error) {
-        logErrorSafely('Failed to delete travel', error);
-        showMessage(l10n.errorOccurred, isError: true);
-      }
-    }
-
-    Future<void> onShareTravel(
-      BuildContext cardContext,
-      ModelTravel travel,
-    ) async {
-      final localeName = localeNameOf(context);
-      final text = await showSharePreview(
-        context,
-        hasMemo: hasShareableMemo(travel),
-        buildText: ({required includeMemo}) => buildItineraryText(
-          travel: travel,
-          dayLabel: l10n.dayLabel,
-          placeLabel: l10n.placeLabel,
-          localeName: localeName,
-          emptyDayText: l10n.noPlacesYet,
-          includeMemo: includeMemo,
+    Future<void> onExportBackup() async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(l10n.exportBackup),
+          content: Text(l10n.exportBackupNotice),
+          actions: [
+            DialogButtonRow(
+              cancelLabel: l10n.cancel,
+              onCancel: () => Navigator.pop(context, false),
+              confirmLabel: l10n.exportAction,
+              onConfirm: () => Navigator.pop(context, true),
+            ),
+          ],
         ),
       );
-      if (text == null || !cardContext.mounted) return;
-      try {
-        await shareText(
-          text,
-          subject: travel.travelName,
-          sharePositionOrigin: globalRectOf(cardContext),
-        );
-      } catch (error) {
-        debugPrint('Failed to share travel: $error');
-        showMessage(l10n.errorOccurred, isError: true);
-      }
-    }
-
-    Future<void> onExportBackup() async {
+      if (confirmed != true || !context.mounted) return;
       final shareOrigin = globalRectOf(context);
       try {
         await ServiceBackup(
@@ -140,18 +103,18 @@ class ScreenHomeHook extends HookConsumerWidget {
       final serviceBackup = ServiceBackup(ref.read(travelRepositoryProvider));
       try {
         final backup = await serviceBackup.pickBackup();
-        if (backup == null) return;
+        if (backup == null || !context.mounted) return;
 
         final preview = serviceBackup.preview(backup);
         if (preview.travelCount == 0) {
           showMessage(l10n.restoreEmpty);
           return;
         }
-        if (!context.mounted) return;
         final isConfirmed = await confirmImport(preview);
-        if (!isConfirmed) return;
+        if (!isConfirmed || !context.mounted) return;
 
         final importedCount = await serviceBackup.importBackup(backup);
+        if (!context.mounted) return;
         ref.invalidate(travelListProvider);
         showMessage(l10n.restoreDone(importedCount));
       } on FormatException {
@@ -162,79 +125,87 @@ class ScreenHomeHook extends HookConsumerWidget {
       }
     }
 
-    // 다이얼로그 안에서 저장해, 실패해도 입력값을 남긴 채 다시 시도할 수 있게 한다.
-    Future<void> onEditTravel(ModelTravel travel) async {
-      final repository = ref.read(travelRepositoryProvider);
-      final container = ProviderScope.containerOf(context, listen: false);
-      await showDialog<TravelInfoEdit>(
-        context: context,
-        builder: (context) => DialogEditTravel(
-          travel: travel,
-          onSubmit: (edit) async {
-            await repository.updateTravel(
-              travel.id,
-              travelName: edit.travelName,
-              startDate: edit.startDate,
-            );
-            container.invalidate(travelListProvider);
-          },
-        ),
-      );
-    }
-
-    void onSelectMenu(_HomeMenuAction action) {
-      switch (action) {
-        case _HomeMenuAction.exportBackup:
-          onExportBackup();
-        case _HomeMenuAction.importBackup:
-          onImportBackup();
-        case _HomeMenuAction.dataSources:
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ScreenDataSources()),
-          );
+    Future<void> onSelectMenu(_HomeMenuAction action) async {
+      if (action == _HomeMenuAction.dataSources) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const ScreenDataSources()),
+        );
+        return;
+      }
+      if (isBackingUp.value) return;
+      isBackingUp.value = true;
+      try {
+        if (action == _HomeMenuAction.exportBackup) {
+          await onExportBackup();
+        } else {
+          await onImportBackup();
+        }
+      } finally {
+        if (context.mounted) isBackingUp.value = false;
       }
     }
 
-    final travels = travelList.value ?? const <ModelTravel>[];
+    final travels = travelList.valueOrNull ?? const <ModelTravel>[];
     final hasTravels = travelList.hasValue && travels.isNotEmpty;
+    final canFindTrip =
+        travels.length > 1 ||
+        travels.any(
+          (travel) => travel.trips.any((day) => day.places.isNotEmpty),
+        );
 
     final departuresSliver = SliverToBoxAdapter(
       child: HomeDepartures(
-        onSelectCity: (city) =>
-            onCreateTravel(presetDestination: city.toPlaceCandidate()),
+        onSelectCity: (city) => onCreateTravel(
+          presetDestination: city.toPlaceCandidate(
+            languageCode: Localizations.localeOf(context).languageCode,
+          ),
+        ),
       ),
     );
 
-    final myTravelSlivers = [
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.screen,
-          AppSpacing.s,
-          AppSpacing.screen,
-          0,
-        ),
-        sliver: SliverList.separated(
-          itemCount: travels.length,
-          separatorBuilder: (context, index) =>
-              const SizedBox(height: AppSpacing.l),
-          itemBuilder: (context, index) {
-            final travel = travels[index];
-            return TravelCard(
-              travel: travel,
-              onTap: () => onOpenTravel(travel),
-              onEdit: () => onEditTravel(travel),
-              onDelete: (_) => onDeleteTravel(travel),
-              onShare: (cardContext) => onShareTravel(cardContext, travel),
-            );
-          },
-        ),
+    final sortedTravels = sortTravelsByUpcoming(travels, today: today.value);
+
+    Future<void> onFindTrip() async {
+      final choice = await showModalBottomSheet<TripSearchResult>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => BotSheetFindTrip(travels: sortedTravels),
+      );
+      if (choice == null || !context.mounted) return;
+      final latest = ref.read(travelListProvider).valueOrNull;
+      final travel = latest
+          ?.where((item) => item.id == choice.travel.id)
+          .firstOrNull;
+      if (travel != null) {
+        openTravelMap(context, ref, travel, initialTripId: choice.day?.id);
+      }
+    }
+
+    // 신용카드 묶음처럼 겹친 티켓 덱. 처음에는 가장 가까운 여행이 맨 앞에 온다.
+    final myTravelsSliver = SliverToBoxAdapter(
+      child: TicketDeck(
+        itemCount: sortedTravels.length,
+        itemLabelOf: (index) => sortedTravels[index].travelName,
+        itemBuilder: (context, index) {
+          final travel = sortedTravels[index];
+          return TravelListCard(key: ValueKey(travel.id), travel: travel);
+        },
       ),
-    ];
+    );
 
     final travelStatusSliver = SliverToBoxAdapter(
       child: switch (travelList) {
-        AsyncError() => EmptyNotice(emoji: '⚠️', title: l10n.errorOccurred),
+        AsyncError() => EmptyNotice(
+          emoji: '⚠️',
+          title: l10n.errorOccurred,
+          footer: WeakButton(
+            label: l10n.retry,
+            onPressed: () => ref.invalidate(travelListProvider),
+          ),
+        ),
         AsyncData() => const _EmptyTicket(),
         _ => const Padding(
           padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl * 2),
@@ -262,10 +233,11 @@ class ScreenHomeHook extends HookConsumerWidget {
             SliverToBoxAdapter(
               child: _HomeHeader(
                 travelCount: travels.length,
-                onSelectMenu: onSelectMenu,
+                onFindTrip: canFindTrip ? onFindTrip : null,
+                onSelectMenu: isBackingUp.value ? null : onSelectMenu,
               ),
             ),
-            if (hasTravels) ...myTravelSlivers else travelStatusSliver,
+            if (hasTravels) myTravelsSliver else travelStatusSliver,
             departuresSliver,
             // 하단 고정 버튼에 마지막 내용이 가리지 않도록 그 높이만큼 여백을 둔다.
             SliverToBoxAdapter(
@@ -279,13 +251,18 @@ class ScreenHomeHook extends HookConsumerWidget {
   }
 }
 
-/// 모노 라벨 "MY TRIPS · N", 명조 큰 제목 "나의 여행", 오른쪽 가로 ⋯ 메뉴.
+/// 모노 라벨 "BOARDING PASSES · N", 명조 큰 제목 "My Trips", 오른쪽 가로 ⋯ 메뉴.
 /// 스크롤해도 그림자·색이 바뀌지 않는다.
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({required this.travelCount, required this.onSelectMenu});
+  const _HomeHeader({
+    required this.travelCount,
+    required this.onSelectMenu,
+    required this.onFindTrip,
+  });
 
   final int travelCount;
-  final ValueChanged<_HomeMenuAction> onSelectMenu;
+  final VoidCallback? onFindTrip;
+  final ValueChanged<_HomeMenuAction>? onSelectMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -307,19 +284,33 @@ class _HomeHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ExcludeSemantics(
-                  child: TicketCodeLabel(l10n.myTripsCode(travelCount)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: TicketCodeLabel(l10n.myTripsCode(travelCount)),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Semantics(
                   header: true,
-                  child: Text(
-                    l10n.myTrips,
-                    style: AppTextStyles.largeTitle.copyWith(color: colors.ink),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      l10n.myTrips,
+                      style: AppTextStyles.largeTitle.copyWith(
+                        color: colors.ink,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+          if (onFindTrip != null)
+            IconButton(
+              onPressed: onFindTrip,
+              tooltip: l10n.findTrips,
+              icon: const Icon(CupertinoIcons.search),
+            ),
           _HomeMenuButton(onSelected: onSelectMenu),
         ],
       ),
@@ -453,11 +444,11 @@ class _CreateTripBar extends StatelessWidget {
   }
 }
 
-/// 홈 더보기 메뉴. 백업은 '전체 여행 백업' 묶음으로 보여 준다.
+/// 홈 더보기 메뉴. 백업에 사진이 포함되지 않는다는 점을 함께 표시한다.
 class _HomeMenuButton extends StatelessWidget {
   const _HomeMenuButton({required this.onSelected});
 
-  final ValueChanged<_HomeMenuAction> onSelected;
+  final ValueChanged<_HomeMenuAction>? onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -465,8 +456,12 @@ class _HomeMenuButton extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return PopupMenuButton<_HomeMenuAction>(
-      tooltip: l10n.more,
-      icon: Icon(CupertinoIcons.ellipsis, color: colors.ink),
+      tooltip: l10n.homeMenu,
+      enabled: onSelected != null,
+      icon: Icon(
+        CupertinoIcons.ellipsis,
+        color: onSelected == null ? colors.inkMuted : colors.ink,
+      ),
       onSelected: onSelected,
       itemBuilder: (context) => [
         PopupMenuItem(

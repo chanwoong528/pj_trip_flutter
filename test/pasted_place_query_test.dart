@@ -4,6 +4,12 @@ import 'package:pj_trip/utils/pasted_place_query.dart';
 
 void main() {
   group('parsePastedPlaceText', () {
+    test('이름 끝에 있는 이모지와 조합 문자를 자르지 않고 CR 뒤 주소를 제외한다', () {
+      final name = '${'가' * (kPastedQueryMaxLength - 1)}👩‍👩‍👧';
+      expect(parsePastedPlaceText('$name끝').query, name);
+      expect(parsePastedPlaceText('[지도] 부산역\r동구 주소').query, '부산역');
+    });
+
     test('꼬리표·주소·링크가 든 공유 글에서 첫 줄 이름만 남긴다', () {
       final pasted = parsePastedPlaceText(
         '[카카오맵] 해운대암소갈비집 본점\n부산 해운대구 중동2로10번길 32-10\nhttps://kko.to/abc123',

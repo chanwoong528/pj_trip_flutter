@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/start_date_field.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -47,6 +48,7 @@ class DialogEditTravel extends HookWidget {
     final isEditable = !isSaving.value;
 
     Future<void> onSavePressed() async {
+      if (isSaving.value || nameController.text.trim().isEmpty) return;
       final edit = TravelInfoEdit(
         travelName: nameController.text.trim(),
         startDate: startDate.value,
@@ -126,13 +128,33 @@ class DialogEditTravel extends HookWidget {
 Future<bool> showDeleteConfirmDialog(
   BuildContext context, {
   required String message,
+  Future<int> Function()? countUnsavedPhotos,
 }) async {
   final l10n = AppLocalizations.of(context);
+  var unsaved = 0;
+  if (countUnsavedPhotos != null) {
+    try {
+      unsaved = await countUnsavedPhotos();
+    } catch (error) {
+      logErrorSafely('Failed to count unsaved photos', error);
+      if (context.mounted) {
+        showAppSnackBar(context, l10n.errorOccurred, isError: true);
+      }
+      return false;
+    }
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
+      return false;
+    }
+  }
   final isConfirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       content: Text(
-        message,
+        [
+          message,
+          if (unsaved > 0) l10n.photoDeleteUnsavedWarning(unsaved),
+        ].join('\n'),
         style: AppTextStyles.headline.copyWith(
           color: AppColors.of(context).ink,
         ),

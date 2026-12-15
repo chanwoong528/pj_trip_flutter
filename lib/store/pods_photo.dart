@@ -44,10 +44,9 @@ Future<PhotoUsage> photoUsage(Ref ref) {
   return ref.watch(photoRepositoryProvider).usage();
 }
 
-/// 사진·초안·장소가 바뀐 뒤 다시 읽어야 하는 provider를 무효화한다.
+/// 사진·초안이 바뀌거나 일차·여행을 삭제한 뒤 사진 목록과 용량을 다시 읽는다.
 ///
-/// 장소를 다른 일차로 옮기면 두 일차가 함께 바뀌므로 일차 하나가 아니라 family 전체를
-/// 무효화한다. [invalidate]에는 `ref.invalidate`나 `container.invalidate`를 넘긴다.
+/// [invalidate]에는 `ref.invalidate`나 `container.invalidate`를 넘긴다.
 void invalidatePhotoProviders(void Function(ProviderOrFamily) invalidate) {
   invalidate(dayPhotosProvider);
   invalidate(dayPhotoDraftsProvider);

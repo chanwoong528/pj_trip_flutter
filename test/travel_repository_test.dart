@@ -160,6 +160,103 @@ void main() {
     expect(travel.isInKorea, isFalse);
   });
 
+  test('일정이 실제로 변경될 때만 해당 여행의 수정 시각을 기록하고 백업해도 보존한다', () async {
+    final travelId = await createTokyoTravel(dayCount: 2);
+    final otherId = await createTokyoTravel(dayCount: 1);
+    final travel = (await repository.getTravel(travelId))!;
+    final firstDay = travel.trips.first.id;
+    const oldSeconds = 1672531200;
+    final old = DateTime.fromMillisecondsSinceEpoch(
+      oldSeconds * Duration.millisecondsPerSecond,
+    );
+    Future<void> resetTime() async {
+      await database.update('travel', {'modifiedAtSeconds': oldSeconds});
+    }
+
+    Future<DateTime?> lastEdit(int id) async =>
+        (await repository.getTravel(id))!.modifiedAt;
+    Future<void> checkEdit(Future<void> Function() edit) async {
+      await resetTime();
+      await edit();
+      expect(await lastEdit(travelId), isNot(old));
+      expect(await lastEdit(travelId), isNotNull);
+      expect(await lastEdit(otherId), old);
+    }
+
+    await checkEdit(
+      () => repository.addPlace(firstDay, NewPlace.nameOnly('집합')),
+    );
+    final id = (await repository.getTravel(
+      travelId,
+    ))!.trips.first.places.single.id;
+    await resetTime();
+    await repository.updatePlaceLabel(id, '집합');
+    await repository.updateTravel(
+      travelId,
+      travelName: travel.travelName,
+      startDate: travel.startDate,
+    );
+    await repository.reorderPlaces([id]);
+    final backup = await repository.exportBackup();
+    expect(await lastEdit(travelId), old);
+    await repository.importBackup(backup);
+    final restored = (await repository.getTravels()).where(
+      (item) => item.id > otherId,
+    );
+    expect(restored.map((item) => item.modifiedAt), [old, old]);
+    await checkEdit(() => repository.updatePlaceLabel(id, '호텔 앞'));
+    await checkEdit(
+      () => repository.updatePlaceDetail(
+        id,
+        memo: '확인',
+        visitTime: '12:30',
+        userLabel: '호텔 앞',
+      ),
+    );
+    await checkEdit(() => repository.movePlace(id, travel.trips.last.id));
+    await checkEdit(() => repository.deletePlace(id));
+    await checkEdit(() => repository.addTrip(travelId));
+    await checkEdit(() => repository.deleteTrip(travel.trips.last.id));
+    await checkEdit(
+      () => repository.updateTravel(
+        travelId,
+        travelName: '새 이름',
+        startDate: travel.startDate,
+      ),
+    );
+  });
+
+  test('기존 여행은 수정 시각 없이 열리고 변경이 롤백되면 시각도 그대로 남는다', () async {
+    final id = await createTokyoTravel(dayCount: 1);
+    final backup = await repository.exportBackup();
+    final travel = (backup['travels'] as List).single as Map<String, dynamic>;
+    travel.remove('modifiedAtSeconds');
+    await repository.importBackup(backup);
+    final restored = (await repository.getTravels()).first;
+    expect(restored.id, isNot(id));
+    expect(restored.modifiedAt, isNull);
+    await expectLater(
+      database.transaction<void>((txn) async {
+        await txn.update(
+          'travel',
+          {'travelName': '실패한 이름'},
+          where: 'id = ?',
+          whereArgs: [restored.id],
+        );
+        throw StateError('roll back');
+      }),
+      throwsStateError,
+    );
+    final original = (await repository.getTravel(restored.id))!;
+    expect(original.modifiedAt, isNull);
+    expect(original.travelName, restored.travelName);
+    await repository.addPlace(
+      restored.trips.single.id,
+      NewPlace.nameOnly('모임'),
+    );
+    expect((await repository.getTravel(restored.id))!.modifiedAt, isNotNull);
+  });
+
   test('일수가 범위를 벗어나면 만들지 않는다', () async {
     expect(() => createTokyoTravel(dayCount: 0), throwsArgumentError);
     expect(
@@ -167,6 +264,22 @@ void main() {
       throwsArgumentError,
     );
     expect(await repository.getTravels(), isEmpty);
+  });
+
+  test('여행 한 건을 열 때 다른 여행의 손상된 행을 읽지 않는다', () async {
+    final firstId = await createTokyoTravel(dayCount: 1);
+    final first = (await repository.getTravel(firstId))!;
+    await repository.addPlace(first.trips.single.id, _place('A'));
+    final otherId = await createTokyoTravel(dayCount: 1);
+    await database.update(
+      'travel',
+      {'lat': 'invalid'},
+      where: 'id = ?',
+      whereArgs: [otherId],
+    );
+    final loaded = (await repository.getTravel(firstId))!;
+    expect(loaded.trips.single.places.single.userLabel, 'A');
+    expect(await repository.getTravel(-1), isNull);
   });
 
   test('장소 추가·순서 변경·일차 이동', () async {
@@ -274,6 +387,55 @@ void main() {
     expect(place.memo, '메모');
     expect(place.visitTime, '12:00');
     expect(place.userLabel, 'B');
+  });
+
+  test('이름만 담은 일정은 백업·복원 후에도 같은 행에 메모와 시각을 유지한 채 위치를 연결한다', () async {
+    expect(() => NewPlace.nameOnly('  '), throwsArgumentError);
+    final travelId = await createTokyoTravel(dayCount: 1);
+    final tripId = (await repository.getTravel(travelId))!.trips.single.id;
+    final placeId = await repository.addPlaceReturningId(
+      tripId,
+      NewPlace.nameOnly('  숙소 로비 집합  '),
+    );
+    await repository.updatePlaceDetail(
+      placeId,
+      memo: '인원 확인',
+      visitTime: '08:10',
+      userLabel: '숙소 로비 집합',
+    );
+    final backup = await repository.exportBackup();
+    expect(repository.previewBackup(backup).legacyPlaceCount, 0);
+    await repository.importBackup(backup);
+    final restored = (await repository.getTravels()).first;
+    final place = restored.trips.single.places.single;
+    expect(place.provider, PlaceProvider.unlinked);
+    expect(place.userLabel, '숙소 로비 집합');
+    expect(place.userQuery, isNull);
+    expect(place.providerPlaceId, isNull);
+    expect(place.pin, isNull);
+    await repository.relinkPlace(
+      place.id,
+      NewPlace.fromCandidate(
+        const PlaceCandidate(
+          title: '검색 결과 상호',
+          address: '주소',
+          lat: 35.67,
+          lng: 139.75,
+          provider: PlaceProvider.google,
+          providerPlaceId: 'hotel',
+          userQuery: '호텔',
+        ),
+      ),
+    );
+    final linked = (await repository.getTravel(
+      restored.id,
+    ))!.trips.single.places.single;
+    expect(linked.id, place.id);
+    expect(linked.userLabel, '숙소 로비 집합');
+    expect(linked.visitTime, '08:10');
+    expect(linked.memo, '인원 확인');
+    expect(linked.providerPlaceId, 'hotel');
+    expect(linked.provider, PlaceProvider.google);
   });
 
   test('메모와 방문 시간을 저장한다', () async {
@@ -557,6 +719,7 @@ void main() {
     for (final badPlace in [
       {'provider': 'naver', 'providerPlaceId': '1'},
       {'provider': 'kakao'},
+      {'provider': 'google', 'providerPlaceId': ' '},
       {'provider': 'pin', 'pinLat': 35.0},
       {
         'provider': 'pin',
@@ -576,6 +739,11 @@ void main() {
       {'provider': 'unlinked', 'pinLat': 35.0, 'pinLng': 139.0},
       {'provider': 'unlinked', 'pinSource': 'manual_pin'},
     ]) {
+      expect(
+        () => repository.previewBackup(backupWithPlace(badPlace)),
+        throwsFormatException,
+        reason: 'preview: $badPlace',
+      );
       await expectLater(
         repository.importBackup(backupWithPlace(badPlace)),
         throwsFormatException,
@@ -591,6 +759,96 @@ void main() {
       throwsFormatException,
     );
     expect(await repository.getTravels(), isEmpty);
+  });
+
+  test('백업의 잘못된 날짜·좌표·일수는 미리보기부터 거부하고 기존 여행을 보존한다', () async {
+    final savedId = await createTokyoTravel(dayCount: 1);
+    final valid = (await repository.getTravel(savedId))!.toBackupJson();
+    final bounds = {
+      'lowLatitude': 35,
+      'lowLongitude': 138,
+      'highLatitude': 36,
+      'highLongitude': 140,
+    };
+    for (final version in [1, 2]) {
+      for (final invalidField in <Map<String, dynamic>>[
+        {'travelName': '  '},
+        {'lat': 91.0},
+        {'lng': -181.0},
+        {'lat': double.nan},
+        {'lng': double.infinity},
+        {
+          'bounds': {...bounds, 'lowLatitude': 37},
+        },
+        {
+          'bounds': {...bounds, 'highLongitude': 181},
+        },
+        {'startDate': '2027-02-29'},
+        {'startDate': 'not a date'},
+        {'modifiedAtSeconds': 'bad'},
+        {'modifiedAtSeconds': 999999999999999},
+        {'trips': []},
+        {
+          'trips': List.filled(maxTripDays + 1, {'places': []}),
+        },
+        {
+          'trips': [
+            {
+              'places': [null],
+            },
+          ],
+        },
+      ]) {
+        final backup = <String, dynamic>{
+          'format': 'pj_trip_backup',
+          'version': version,
+          'travels': [
+            valid,
+            {...valid, ...invalidField},
+          ],
+        };
+        expect(
+          () => repository.previewBackup(backup),
+          throwsFormatException,
+          reason: '$invalidField',
+        );
+        await expectLater(
+          repository.importBackup(backup),
+          throwsFormatException,
+          reason: '$invalidField',
+        );
+      }
+    }
+    expect((await repository.getTravels()).single.id, savedId);
+  });
+
+  test('윤일과 날짜 변경선을 지나는 여행 경계는 백업에서 복구된다', () async {
+    final backup = <String, dynamic>{
+      'format': 'pj_trip_backup',
+      'version': 2,
+      'travels': [
+        {
+          'travelName': '피지',
+          'lat': -18,
+          'lng': 179,
+          'bounds': {
+            'lowLatitude': -20,
+            'lowLongitude': 177,
+            'highLatitude': -17,
+            'highLongitude': -179,
+          },
+          'startDate': '2028-02-29',
+          'trips': [
+            {'places': []},
+          ],
+        },
+      ],
+    };
+    expect(repository.previewBackup(backup).travelCount, 1);
+    expect(await repository.importBackup(backup), 1);
+    final trip = (await repository.getTravels()).single;
+    expect(trip.startDate, DateTime(2028, 2, 29));
+    expect(trip.bounds!.highLongitude, -179);
   });
 
   test('백업과 공유 텍스트에 API 상호·주소·응답 좌표가 새지 않는다', () async {
@@ -626,7 +884,6 @@ void main() {
       dayLabel: (day) => '$day일차',
       placeLabel: (order) => '장소 $order',
       localeName: 'ko',
-      emptyDayText: '',
     );
 
     for (final candidate in apiResults) {
@@ -973,6 +1230,66 @@ void main() {
     });
   });
 
+  test('v6 일정과 사진을 보존하고 업데이트 후 처음 편집할 때만 수정 시각을 기록한다', () async {
+    final path = 'v6_${DateTime.now().microsecondsSinceEpoch}.db';
+    addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
+    // 이전 앱처럼 수정 시각 열과 트리거가 없는 파일을 열어 실제 업그레이드를 거친다.
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 6,
+        onCreate: (db, _) async {
+          await db.execute('''CREATE TABLE travel(
+            id INTEGER PRIMARY KEY, travelName TEXT, placeName TEXT,
+            lat REAL, lng REAL, startDate TEXT)''');
+          await db.execute(
+            '''CREATE TABLE trip(
+            id INTEGER PRIMARY KEY, travelId INTEGER, tripName TEXT, tripOrder INTEGER)''',
+          );
+          await db.execute('''CREATE TABLE place(
+            id INTEGER PRIMARY KEY, tripId INTEGER, placeOrder INTEGER, provider TEXT,
+            providerPlaceId TEXT, userQuery TEXT, userLabel TEXT, pinLat REAL, pinLng REAL,
+            pinSource TEXT, memo TEXT, visitTime TEXT, userCategory TEXT)''');
+          await db.execute(
+            '''CREATE TABLE photo(
+            id TEXT PRIMARY KEY, trip_id INTEGER REFERENCES trip(id),
+            place_id INTEGER, file_path TEXT, sort_order INTEGER, created_at TEXT)''',
+          );
+          await db.execute(
+            "INSERT INTO travel VALUES(6, '봄 여행', '도쿄', 35.6, 139.7, '2027-03-14')",
+          );
+          await db.execute("INSERT INTO trip VALUES(21, 6, 'Day 1', 1)");
+          await db.execute(
+            '''INSERT INTO place
+            (id, tripId, placeOrder, provider, providerPlaceId, userLabel, memo, visitTime, userCategory)
+            VALUES(43, 21, 0, 'google', 'g-id', '전망대', '예매 완료', '13:00', 'sight')''',
+          );
+          await db.execute(
+            '''INSERT INTO photo
+            VALUES('p1', 21, NULL, 'photos/old.jpg', 0, '2026-12-14T00:00:00Z')''',
+          );
+        },
+      ),
+    );
+    final photos = await legacy.query('photo');
+    final places = await legacy.query('place');
+    await legacy.close();
+
+    final migrated = await AppDatabase.openWith(databaseFactoryFfi, path);
+    addTearDown(migrated.close);
+    expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+    final repo = TravelRepository(migrated);
+    final travel = (await repo.getTravel(6))!;
+    expect(travel.modifiedAt, isNull);
+    expect(travel.startDate, DateTime(2027, 3, 14));
+    expect(travel.trips.single.places.single.userLabel, '전망대');
+    expect(await migrated.query('place'), places);
+    expect(await migrated.query('photo'), photos);
+    await repo.updatePlaceLabel(43, '전망대 입구');
+    expect((await repo.getTravel(6))!.modifiedAt, isNotNull);
+    expect(await migrated.query('photo'), photos);
+  });
+
   test('v4 DB를 v5로 올리면 사진의 장소 연결이 비고, 장소를 옮겨도 사진은 일차에 남는다', () async {
     final path = 'v4_${DateTime.now().microsecondsSinceEpoch}.db';
     await databaseFactoryFfi.deleteDatabase(path);
@@ -1013,10 +1330,10 @@ void main() {
     });
 
     expect(await migrated.getVersion(), AppDatabase.schemaVersion);
-    final triggers = await migrated.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'trigger'",
+    final photoTriggers = await migrated.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND lower(sql) LIKE '%photo%'",
     );
-    expect(triggers, isEmpty);
+    expect(photoTriggers, isEmpty);
     final photo = (await migrated.query('photo')).single;
     expect(photo['place_id'], isNull);
 

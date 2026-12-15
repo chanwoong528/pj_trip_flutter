@@ -43,16 +43,31 @@ class PhotoRepository {
   final Future<Directory> Function() directory;
   final PhotoPlatform platform;
   static final _random = Random.secure();
+  bool _picking = false;
 
   // ---------------------------------------------------------------- 파일
 
   Future<File> file(String relativePath) async =>
       File(path_lib.join((await directory()).path, relativePath));
 
+  /// DB가 더는 가리키지 않는 파일만 정리한다. 이미 저장한 일정 변경은 유지하고
+  /// 지금 지울 수 없는 파일은 다음 실행의 고아 파일 정리에서 다시 처리한다.
   Future<void> removeFiles(Iterable<String> relativePaths) async {
+    if (relativePaths.isEmpty) return;
+    final Directory base;
+    try {
+      base = await directory();
+    } catch (error) {
+      logErrorSafely('Photo directory unavailable during cleanup', error);
+      return;
+    }
     for (final relativePath in relativePaths) {
-      final target = await file(relativePath);
-      if (await target.exists()) await target.delete();
+      try {
+        final target = File(path_lib.join(base.path, relativePath));
+        if (await target.exists()) await target.delete();
+      } on FileSystemException catch (error) {
+        logErrorSafely('Failed to remove an unused photo', error);
+      }
     }
   }
 
@@ -179,14 +194,14 @@ class PhotoRepository {
       sortOrder: now.microsecondsSinceEpoch,
       createdAt: now.toUtc().toIso8601String(),
     );
-    final target = await file(draft.filePath);
     try {
+      final target = await file(draft.filePath);
       await target.parent.create(recursive: true);
       await File(sourcePath).copy(target.path);
       await _database.insert('photo_draft', draft.toMap());
     } catch (_) {
-      await removeFiles([draft.filePath]);
       if (isCamera) await _saveCameraCacheToGallery(sourcePath);
+      await removeFiles([draft.filePath]);
       rethrow;
     }
     if (!isCamera) return draft;
@@ -390,13 +405,15 @@ class PhotoRepository {
   ///
   /// Android가 피커 도중 앱을 종료해도 [recover]가 원래 일차에 붙이도록 대상을 먼저 기록한다.
   Future<PhotoBatchResult> pick(int tripId, {bool review = false}) async {
-    // 지난 실행에서 지우지 못한 행이 있어도 가져오기가 막히지 않게 덮어쓴다.
-    await _database.insert('photo_picker', {
-      'id': _pickerRowId,
-      'trip_id': tripId,
-      'review': review ? 1 : 0,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    // 피커의 복구 기록은 하나다. 다른 화면의 두 번째 요청이 원래 일차를 덮어쓰지 않게 한다.
+    if (_picking) return (succeeded: 0, total: 0);
+    _picking = true;
     try {
+      await _database.insert('photo_picker', {
+        'id': _pickerRowId,
+        'trip_id': tripId,
+        'review': review ? 1 : 0,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       final files = await platform.pick();
       return await _import(
         files.map((picked) => picked.path),
@@ -404,20 +421,23 @@ class PhotoRepository {
         review: review,
       );
     } finally {
-      await _clearPicker();
+      try {
+        await _clearPicker();
+      } finally {
+        _picking = false;
+      }
     }
   }
 
-  /// 시작할 때 한 번: 고아 파일 정리, 사진첩 저장이 끝난 확정 초안 정리,
-  /// Android 피커 결과 복구. 실패해도 피커 기록은 항상 지운다.
+  /// 시작할 때 파일 정리 오류 때문에 이전 실행에서 고른 사진을 놓치지 않게 복구부터 한다.
   Future<void> recover() async {
     try {
-      await _removeOrphanFiles();
-      await _removeSettledSavedDrafts();
       await _recoverLostPick();
     } finally {
       await _clearPicker();
     }
+    await _removeSettledSavedDrafts();
+    await _removeOrphanFiles();
   }
 
   Future<void> _removeOrphanFiles() async {
@@ -456,7 +476,7 @@ class PhotoRepository {
 
   Future<void> _recoverLostPick() async {
     final rows = await _database.query('photo_picker');
-    if (rows.isEmpty || !Platform.isAndroid) return;
+    if (rows.isEmpty) return;
 
     final pickerRow = rows.single;
     final lostFiles = await platform.lost();

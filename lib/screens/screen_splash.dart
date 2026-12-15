@@ -1,12 +1,55 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:pj_trip/constant/app_theme.dart';
+import 'package:pj_trip/screens/launch_record.dart';
+import 'package:pj_trip/screens/screen_startup_failure.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
+/// 스플래시 한 번의 시간 배분: 비행, 끝 장면에서 멈춤, 다음 화면으로 페이드.
+class SplashTiming {
+  const SplashTiming({
+    required this.flight,
+    required this.hold,
+    required this.fade,
+  });
+
+  /// 설치 후 첫 실행: 탑승권을 가르는 전체 비행.
+  static const full = SplashTiming(
+    flight: Duration(milliseconds: 1600),
+    hold: Duration(milliseconds: 200),
+    fade: Duration(milliseconds: 320),
+  );
+
+  /// 그다음 실행: 같은 비행을 빠르게(페이드 포함 0.6초 안팎).
+  /// 시작 준비가 이보다 늦으면 준비가 끝나는 즉시 넘어간다.
+  static const short = SplashTiming(
+    flight: Duration(milliseconds: 440),
+    hold: Duration.zero,
+    fade: Duration(milliseconds: 180),
+  );
+
+  final Duration flight;
+  final Duration hold;
+  final Duration fade;
+
+  Duration get flightWithHold => flight + hold;
+}
+
+/// 앱 시작 화면. 탑승권 애니메이션을 보여 주는 동안 [loadNextScreen]으로 앱을 준비한다.
+///
+/// 준비에 실패하면 [ScreenStartupFailure]를 보여 주고, [다시 시도]를 누르면
+/// [loadNextScreen]을 처음부터 다시 부른다. 오류 상세는 [FlutterError.reportError]로 보고한다.
 class ScreenSplash extends StatefulWidget {
-  const ScreenSplash({super.key, required this.nextScreen});
+  const ScreenSplash({
+    super.key,
+    required this.loadNextScreen,
+    required this.launchRecord,
+  });
 
-  final Future<Widget> nextScreen;
+  final Future<Widget> Function() loadNextScreen;
+  final LaunchRecord launchRecord;
 
   @override
   State<ScreenSplash> createState() => _ScreenSplashState();
@@ -14,40 +57,73 @@ class ScreenSplash extends StatefulWidget {
 
 class _ScreenSplashState extends State<ScreenSplash>
     with TickerProviderStateMixin {
-  static const _flightDuration = Duration(milliseconds: 1600);
-  static const _holdDuration = Duration(milliseconds: 200);
-  static const _fadeDuration = Duration(milliseconds: 320);
+  SplashTiming _timing = SplashTiming.full;
   late final _flight = AnimationController(
     vsync: this,
-    duration: _flightDuration + _holdDuration,
+    duration: _timing.flightWithHold,
   );
-  late final _fade = AnimationController(vsync: this, duration: _fadeDuration);
+  late final _fade = AnimationController(vsync: this, duration: _timing.fade);
   Widget? _next;
   bool _skip = false;
 
   @override
   void initState() {
     super.initState();
-    widget.nextScreen.then(
-      (screen) {
-        if (!mounted) return;
-        setState(() => _next = screen);
-        _startFade();
-      },
-      onError: (Object error, StackTrace stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(exception: error, stack: stack),
-        );
-        if (mounted) setState(() => _next = ErrorWidget(error));
-        _startFade();
-      },
-    );
+    _loadNextScreen();
     _flight.addStatusListener((status) {
       if (status == AnimationStatus.completed) _startFade();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_skip) _flight.forward();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startFlight());
+  }
+
+  /// 첫 실행인지 확인한 뒤 그에 맞는 길이로 비행을 시작한다.
+  /// 확인하는 동안은 네이티브 스플래시와 같은 첫 장면이 그대로 보인다.
+  Future<void> _startFlight() async {
+    final isFirstLaunch = await _readIsFirstLaunch();
+    if (!mounted || _skip) return;
+    _timing = isFirstLaunch ? SplashTiming.full : SplashTiming.short;
+    _flight.duration = _timing.flightWithHold;
+    _fade.duration = _timing.fade;
+    _flight.forward();
+  }
+
+  Future<bool> _readIsFirstLaunch() async {
+    try {
+      return await widget.launchRecord.isFirstLaunch();
+    } catch (error) {
+      logErrorSafely('Failed to read the launch record', error);
+      return false;
+    }
+  }
+
+  Future<void> _rememberLaunch() async {
+    try {
+      await widget.launchRecord.markLaunched();
+    } catch (error) {
+      logErrorSafely('Failed to save the launch record', error);
+    }
+  }
+
+  Future<void> _loadNextScreen() async {
+    try {
+      final screen = await widget.loadNextScreen();
+      if (!mounted) return;
+      setState(() => _next = screen);
+      unawaited(_rememberLaunch());
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'pj_trip startup',
+        ),
+      );
+      if (!mounted) return;
+      setState(
+        () => _next = ScreenStartupFailure(onRetry: _loadNextScreen),
+      );
+    }
+    _startFade();
   }
 
   void _startFade() {
@@ -73,6 +149,14 @@ class _ScreenSplashState extends State<ScreenSplash>
     super.dispose();
   }
 
+  /// 비행 구간만의 진행도(끝 장면에서 멈추는 시간은 1로 고정).
+  double get _flightProgress {
+    final flightMs = _timing.flight.inMilliseconds;
+    if (flightMs == 0) return 1;
+    final elapsedMs = _flight.value * _timing.flightWithHold.inMilliseconds;
+    return (elapsedMs / flightMs).clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
@@ -83,31 +167,23 @@ class _ScreenSplashState extends State<ScreenSplash>
         final next = _next;
         final showNext = next != null && (_skip || _flight.isCompleted);
         final fading = showNext && !_skip && !_fade.isCompleted;
+        final splash = Opacity(
+          opacity: 1 - Curves.easeInOut.transform(_fade.value),
+          child: ColoredBox(
+            color: background,
+            child: CustomPaint(painter: _BoardingPass(_flightProgress, dark)),
+          ),
+        );
         return Stack(
           alignment: Alignment.center,
           fit: StackFit.expand,
           children: [
             if (showNext) next,
-            if (!showNext || fading)
-              BlockSemantics(
-                child: AbsorbPointer(
-                  child: Opacity(
-                    opacity: 1 - Curves.easeInOut.transform(_fade.value),
-                    child: ColoredBox(
-                      color: background,
-                      child: CustomPaint(
-                        painter: _BoardingPass(
-                          (_flight.value *
-                                  _flight.duration!.inMilliseconds /
-                                  _flightDuration.inMilliseconds)
-                              .clamp(0.0, 1.0),
-                          dark,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            // 다음 화면이 준비되면 페이드 중에도 바로 만질 수 있게 한다.
+            if (fading)
+              IgnorePointer(child: ExcludeSemantics(child: splash))
+            else if (!showNext)
+              BlockSemantics(child: AbsorbPointer(child: splash)),
           ],
         );
       },

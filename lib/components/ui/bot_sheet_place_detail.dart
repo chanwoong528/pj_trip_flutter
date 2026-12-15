@@ -169,7 +169,7 @@ class BotSheetPlaceDetail extends HookWidget {
     }
 
     Future<void> onSavePressed() async {
-      if (!canSave) return;
+      if (!canSave || isBusy.value) return;
       final label = labelController.text.trim();
       isBusy.value = true;
       hasFailed.value = false;
@@ -280,7 +280,9 @@ class BotSheetPlaceDetail extends HookWidget {
         return PrimaryButton(
           onPressed: isBusy.value ? null : onRelinkPressed,
           icon: CupertinoIcons.search,
-          label: l10n.relinkPlace,
+          label: view.status == PlaceStatus.nameOnly
+              ? l10n.connectPlace
+              : l10n.relinkPlace,
         );
       }
       return null;
@@ -722,15 +724,15 @@ class _PlaceHeader extends StatelessWidget {
         ],
         if (statusHint != null) ...[
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: AppSpacing.s,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               PlaceStatusChip(status: view.status),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  statusHint,
-                  style: AppTextStyles.caption.copyWith(color: colors.inkMuted),
-                ),
+              Text(
+                statusHint,
+                style: AppTextStyles.caption.copyWith(color: colors.inkMuted),
               ),
             ],
           ),

@@ -36,9 +36,8 @@ class GooglePlaceResolver implements PlaceResolver {
   final GoogleCoordCache _coordCache;
   final DateTime Function() _now;
 
-  final Map<String, Future<PlaceResolution>> _pending = {};
+  final Map<(String, bool, String), Future<PlaceResolution>> _pending = {};
   final Map<String, DateTime> _offlineRetryAt = {};
-  bool _isQuotaExceeded = false;
 
   @override
   Future<PlaceResolution> resolve(ResolveRequest request) {
@@ -47,7 +46,7 @@ class GooglePlaceResolver implements PlaceResolver {
       return Future.value(const NotFound());
     }
 
-    final key = '$placeId|${request.needTitle}|${request.languageCode}';
+    final key = (placeId, request.needTitle, request.languageCode);
     return _pending.putIfAbsent(key, () async {
       try {
         return await _resolve(placeId, request);
@@ -83,7 +82,12 @@ class GooglePlaceResolver implements PlaceResolver {
       );
     }
 
-    if (_isQuotaExceeded) return QuotaExceeded(cachedPoint: cachedPoint);
+    // 상세 조회도 좌표를 돌려준다. 같은 언어의 요청이 이미 있으면 합친다.
+    if (!request.needTitle) {
+      final details = _pending[(placeId, true, languageCode)];
+      if (details != null) return details;
+    }
+
     final retryAt = _offlineRetryAt[placeId];
     if (retryAt != null && _now().isBefore(retryAt)) {
       return Offline(cachedPoint: cachedPoint);
@@ -102,13 +106,33 @@ class GooglePlaceResolver implements PlaceResolver {
     _offlineRetryAt.remove(placeId);
 
     final point = _parsePoint(details['location']);
-    if (point != null) await _writeCachedPoint(placeId, point);
+    if (point == null) return LookupFailed(cachedPoint: cachedPoint);
+    if (!request.needTitle) {
+      // 지도보다 뒤에 열었던 상세가 먼저 도착했으면 그 이름·주소·좌표를 보존한다.
+      final current = _cache.get(
+        PlaceProvider.google,
+        placeId,
+        languageCode: languageCode,
+      );
+      if (current != null && current.point != null) return Resolved(current);
+    }
+    await _writeCachedPoint(placeId, point);
 
-    final displayName = details['displayName'] as Map<String, dynamic>?;
+    final displayName = details['displayName'];
+    final title = displayName is Map ? displayName['text'] : null;
+    final address = details['formattedAddress'];
+    if (request.needTitle && (title is! String || title.trim().isEmpty)) {
+      return LookupFailed(cachedPoint: point);
+    }
+    final latest = _cache.get(
+      PlaceProvider.google,
+      placeId,
+      languageCode: languageCode,
+    );
     final resolved = ResolvedPlace(
-      title: displayName?['text'] as String? ?? cached?.title,
-      address: details['formattedAddress'] as String? ?? cached?.address,
-      point: point ?? cachedPoint,
+      title: title is String ? title : latest?.title,
+      address: address is String ? address : latest?.address,
+      point: point,
       fetchedAt: _now(),
     );
     _cache.put(
@@ -144,6 +168,7 @@ class GooglePlaceResolver implements PlaceResolver {
     final lat = location['latitude'];
     final lng = location['longitude'];
     if (lat is! num || lng is! num) return null;
+    if (!GeoPoint.isValid(lat.toDouble(), lng.toDouble())) return null;
     return GeoPoint(lat.toDouble(), lng.toDouble());
   }
 
@@ -157,7 +182,6 @@ class GooglePlaceResolver implements PlaceResolver {
         _offlineRetryAt[placeId] = _now().add(kOfflineRetryBackoff);
         return Offline(cachedPoint: cachedPoint);
       case SearchFailure.quotaExceeded:
-        _isQuotaExceeded = true;
         return QuotaExceeded(cachedPoint: cachedPoint);
       case SearchFailure.notFound:
         return const NotFound();

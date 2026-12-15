@@ -77,18 +77,52 @@ Path perforationCuts({
   return cuts;
 }
 
+/// 티켓 외곽선을 [side]로 그린다. [seamY]가 주어지면 그 가로줄 위의 직선 구간은
+/// 빼서, 위·아래 조각이 맞닿는 절취선에 선이 그어지지 않게 한다.
+void _paintTicketOutline(
+  Canvas canvas,
+  Path outline,
+  BorderSide side, {
+  double? seamY,
+}) {
+  if (side.style == BorderStyle.none || side.width == 0) return;
+
+  canvas.save();
+  if (seamY != null) {
+    final seamBand = Rect.fromLTRB(
+      outline.getBounds().left - side.width,
+      seamY - side.width,
+      outline.getBounds().right + side.width,
+      seamY + side.width,
+    );
+    canvas.clipPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(outline.getBounds().inflate(side.width)),
+        Path()..addRect(seamBand),
+      ),
+    );
+  }
+  canvas.drawPath(outline, side.toPaint());
+  canvas.restore();
+}
+
 /// 가로 절취선에서 나뉜 티켓 한쪽 조각. 절취선 쪽 가장자리에 노치·구멍의 반이 파인다.
 /// 위·아래 조각을 붙이면 구멍이 온전히 뚫린 티켓 한 장이 된다.
 class TicketHalfBorder extends ShapeBorder {
   const TicketHalfBorder({
     required this.isSeamAtBottom,
     required this.cornerRadius,
+    this.side = BorderSide.none,
     this.style = kTicketPerforation,
   });
 
   /// true면 위 조각(절취선이 아래), false면 아래 조각(절취선이 위).
   final bool isSeamAtBottom;
   final double cornerRadius;
+
+  /// 외곽선. 절취선 직선 구간에는 그리지 않는다.
+  final BorderSide side;
   final PerforationStyle style;
 
   @override
@@ -122,10 +156,33 @@ class TicketHalfBorder extends ShapeBorder {
       getOuterPath(rect, textDirection: textDirection);
 
   @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    _paintTicketOutline(
+      canvas,
+      getOuterPath(rect, textDirection: textDirection),
+      side,
+      seamY: isSeamAtBottom ? rect.bottom : rect.top,
+    );
+  }
 
   @override
-  ShapeBorder scale(double t) => this;
+  ShapeBorder scale(double t) => TicketHalfBorder(
+    isSeamAtBottom: isSeamAtBottom,
+    cornerRadius: cornerRadius * t,
+    side: side.scale(t),
+    style: style,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is TicketHalfBorder &&
+      other.isSeamAtBottom == isSeamAtBottom &&
+      other.cornerRadius == cornerRadius &&
+      other.side == side &&
+      other.style == style;
+
+  @override
+  int get hashCode => Object.hash(isSeamAtBottom, cornerRadius, side, style);
 }
 
 /// 오른쪽에 세로 절취선(구멍 뚫림)이 있는 작은 티켓 한 장.
@@ -133,6 +190,7 @@ class MiniTicketBorder extends ShapeBorder {
   const MiniTicketBorder({
     required this.cornerRadius,
     required this.stubWidth,
+    this.side = BorderSide.none,
     this.style = kMiniTicketPerforation,
   });
 
@@ -140,6 +198,9 @@ class MiniTicketBorder extends ShapeBorder {
 
   /// 오른쪽 끝에서 절취선까지 거리(떼어 내는 조각 폭).
   final double stubWidth;
+
+  /// 외곽선(노치·구멍 둘레 포함).
+  final BorderSide side;
   final PerforationStyle style;
 
   @override
@@ -167,8 +228,30 @@ class MiniTicketBorder extends ShapeBorder {
       getOuterPath(rect, textDirection: textDirection);
 
   @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    _paintTicketOutline(
+      canvas,
+      getOuterPath(rect, textDirection: textDirection),
+      side,
+    );
+  }
 
   @override
-  ShapeBorder scale(double t) => this;
+  ShapeBorder scale(double t) => MiniTicketBorder(
+    cornerRadius: cornerRadius * t,
+    stubWidth: stubWidth * t,
+    side: side.scale(t),
+    style: style,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MiniTicketBorder &&
+      other.cornerRadius == cornerRadius &&
+      other.stubWidth == stubWidth &&
+      other.side == side &&
+      other.style == style;
+
+  @override
+  int get hashCode => Object.hash(cornerRadius, stubWidth, side, style);
 }

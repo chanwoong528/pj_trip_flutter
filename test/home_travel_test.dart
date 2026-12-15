@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:pj_trip/components/ui/start_date_field.dart';
 import 'package:pj_trip/components/ui/travel_card.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -115,6 +116,26 @@ ModelTravel _travel({
 void main() {
   setUpAll(() => initializeDateFormatting('ko'));
 
+  testWidgets('예전 여행과 먼 미래 여행도 기존 시작일로 달력을 열 수 있다', (tester) async {
+    final year = DateTime.now().year;
+    for (final date in [DateTime(year - 5, 2, 10), DateTime(year + 7, 8, 2)]) {
+      await tester.pumpWidget(
+        _app(StartDateField(date: date, onChanged: (_) {})),
+      );
+      await tester.tap(find.byType(StartDateField));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<DatePickerDialog>(find.byType(DatePickerDialog))
+            .initialDate,
+        date,
+      );
+      await tester.tap(find.text('취소'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   group('TravelCreateForm (B2 기간 기본값·스테퍼)', () {
     testWidgets('기간은 1일로 시작하고, 건드리지 않아도 1일로 만든다', (tester) async {
       int? submittedDays;
@@ -206,6 +227,36 @@ void main() {
   });
 
   group('TravelCard (B5)', () {
+    testWidgets('출발 당일과 여행 중인 일차, 지난 여행을 구별한다', (tester) async {
+      final now = DateTime.now();
+      for (final (elapsed, stamp) in [
+        (-1, 'D-1'),
+        (0, 'D-DAY'),
+        (1, 'DAY 02'),
+        (2, 'DAY 03'),
+        (3, 'DONE'),
+      ]) {
+        final start = DateTime(now.year, now.month, now.day - elapsed);
+        final travel = _travel(travelName: '부산 여행', startDate: start);
+        await tester.pumpWidget(
+          _app(
+            TravelCard(
+              travel: travel,
+              onTap: () {},
+              onEdit: () {},
+              onDelete: (_) {},
+              onShare: (_) {},
+            ),
+          ),
+        );
+        expect(find.text(stamp), findsOneWidget);
+        if (elapsed == 1) {
+          expect(travel.dayIndexOn(now), 1);
+          expect(find.bySemanticsLabel(RegExp('2일차')), findsOneWidget);
+        }
+      }
+    });
+
     testWidgets('이름과 여행지가 같으면 한 번만, 기간·장소 수를 보여 준다', (tester) async {
       await tester.pumpWidget(
         _app(
@@ -243,10 +294,7 @@ void main() {
 
       expect(find.text('부산 여행'), findsOneWidget);
       expect(find.text('부산광역시'), findsOneWidget);
-      expect(
-        find.textContaining('2030년 3월 14일 – 2030년 3월 16일'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('2030년 3월 14일 – 16일'), findsOneWidget);
       expect(find.text('2곳'), findsOneWidget);
     });
 

@@ -9,6 +9,7 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/domain/map_pin.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
+import 'package:pj_trip/utils/safe_log.dart';
 
 const String _searchedMarkerId = 'searched_marker';
 const String _routePolylineId = 'route';
@@ -66,14 +67,17 @@ class MapGoogleHook extends HookWidget {
     final latestOnTapPin = useRef(onTapPin);
     latestOnTapPin.value = onTapPin;
 
+    // build에서 꺼내 둔다. useEffect 첫 실행(initHook) 안에서는 InheritedWidget을 읽을 수 없고,
+    // 아이콘을 만드는 await 사이에 context를 쓰지 않기 위해서이기도 하다.
+    final previousDayBadge = AppLocalizations.of(context).previousDayBadge;
+
     Future<void> rebuildPlaceMarkers() async {
       final generation = ++drawGeneration.value;
       final markers = <google_maps.Marker>{};
-      // 아이콘을 만드는 await 사이에 context를 쓰지 않도록 글자를 먼저 꺼내 둔다.
-      final previousDayBadge = AppLocalizations.of(context).previousDayBadge;
 
       try {
         for (final pin in [?previousDayPin, ...pins]) {
+          if (!context.mounted || generation != drawGeneration.value) return;
           final look = categoryLookFor(
             pin.category,
             showsPinIcon: pin.showsPinIcon,
@@ -103,7 +107,7 @@ class MapGoogleHook extends HookWidget {
           );
         }
       } catch (error) {
-        debugPrint('Failed to build Google map markers: $error');
+        logErrorSafely('Failed to build Google map markers', error);
       }
 
       final isLatestRequest = generation == drawGeneration.value;
@@ -114,17 +118,25 @@ class MapGoogleHook extends HookWidget {
     useEffect(() {
       rebuildPlaceMarkers();
       return null;
-    }, [pinsDrawKey(pins, previousDayPin: previousDayPin)]);
+    }, [pinsDrawKey(pins, previousDayPin: previousDayPin), previousDayBadge]);
+
+    Future<void> updateCamera() async {
+      try {
+        await mapController.value?.animateCamera(
+          google_maps.CameraUpdate.newCameraPosition(
+            google_maps.CameraPosition(
+              target: google_maps.LatLng(camera.lat, camera.lng),
+              zoom: camera.zoom,
+            ),
+          ),
+        );
+      } catch (error) {
+        logErrorSafely('Failed to move the Google map camera', error);
+      }
+    }
 
     useEffect(() {
-      mapController.value?.animateCamera(
-        google_maps.CameraUpdate.newCameraPosition(
-          google_maps.CameraPosition(
-            target: google_maps.LatLng(camera.lat, camera.lng),
-            zoom: camera.zoom,
-          ),
-        ),
-      );
+      updateCamera();
       return null;
     }, [mapController.value, camera]);
 
@@ -173,7 +185,9 @@ class MapGoogleHook extends HookWidget {
       ),
       markers: allMarkers,
       polylines: polylines,
-      onMapCreated: (controller) => mapController.value = controller,
+      onMapCreated: (controller) {
+        if (context.mounted) mapController.value = controller;
+      },
       onLongPress: (latLng) =>
           onLongPressMap?.call(latLng.latitude, latLng.longitude),
       onTap: (latLng) => onTapMap?.call(latLng.latitude, latLng.longitude),

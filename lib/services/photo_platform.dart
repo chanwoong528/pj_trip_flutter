@@ -95,6 +95,7 @@ class PhotoPlatform {
       ImagePicker().pickMultiImage(requestFullMetadata: false);
 
   Future<List<XFile>> lost() async {
+    if (!Platform.isAndroid) return const [];
     final response = await ImagePicker().retrieveLostData();
     final exception = response.exception;
     if (exception != null) throw exception;

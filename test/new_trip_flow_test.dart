@@ -1,0 +1,543 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kakao_map_sdk/kakao_map_sdk.dart' as kakao;
+import 'package:pj_trip/components/ui/map_top_bar.dart';
+import 'package:pj_trip/db/app_database.dart';
+import 'package:pj_trip/db/model/model_photo.dart';
+import 'package:pj_trip/db/model/model_place.dart';
+import 'package:pj_trip/db/model/model_travel.dart';
+import 'package:pj_trip/db/model/model_trip.dart';
+import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/new_place.dart';
+import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/main.dart';
+import 'package:pj_trip/screens/screen_manual_pin.dart';
+import 'package:pj_trip/screens/screen_map.dart';
+import 'package:pj_trip/screens/screen_search.dart';
+import 'package:pj_trip/screens/screen_travel.dart';
+import 'package:pj_trip/services/place_resolver/place_resolver.dart';
+import 'package:pj_trip/services/service_search.dart';
+import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/map_sdk.dart';
+import 'package:pj_trip/store/pods_photo.dart';
+import 'package:pj_trip/store/pods_place_view.dart';
+import 'package:pj_trip/store/pods_travel.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const _tokyo = PlaceCandidate(
+  title: '도쿄',
+  address: '일본',
+  lat: 35.6895,
+  lng: 139.6917,
+);
+
+/// 다시 읽기([getTravel])나 만들기를 실패하게 할 수 있는 저장소.
+class _FlakyRepository extends TravelRepository {
+  _FlakyRepository(super.database);
+
+  bool failsRead = false;
+  bool failsCreate = false;
+
+  @override
+  Future<int> createTravel({
+    required String travelName,
+    required PlaceCandidate destination,
+    required int dayCount,
+    DateTime? startDate,
+  }) {
+    if (failsCreate) throw StateError('create failed');
+    return super.createTravel(
+      travelName: travelName,
+      destination: destination,
+      dayCount: dayCount,
+      startDate: startDate,
+    );
+  }
+
+  @override
+  Future<ModelTravel?> getTravel(int travelId) {
+    if (failsRead) throw StateError('read failed');
+    return super.getTravel(travelId);
+  }
+}
+
+/// 네트워크 없이 바로 "찾지 못함"을 돌려주는 해석기.
+class _NotFoundResolver implements PlaceResolver {
+  @override
+  Future<PlaceResolution> resolve(ResolveRequest request) async {
+    return const NotFound();
+  }
+}
+
+class _ItinerarySearch extends ServiceSearch {
+  @override
+  Future<List<PlaceCandidate>> searchKakao(
+    String query, {
+    KakaoSearchOptions options = const KakaoSearchOptions(),
+  }) async => [
+    PlaceCandidate(
+      title: '검색 결과 상호',
+      address: '검색 결과 주소',
+      lat: 35.16,
+      lng: 129.16,
+      provider: PlaceProvider.kakao,
+      providerPlaceId: '123',
+      userQuery: query,
+    ),
+  ];
+}
+
+void main() {
+  testWidgets('홈에서 여행을 만들고 일차를 추가해 장소를 담은 다음 바로 일정을 확인하고 공유한다', (tester) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.localesTestValue = const [Locale('ko')];
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    sqfliteFfiInit();
+    final database = await databaseFactoryFfiNoIsolate.openDatabase(
+      inMemoryDatabasePath,
+      options: AppDatabase.openOptions,
+    );
+    addTearDown(database.close);
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        serviceSearchProvider.overrideWithValue(_ItinerarySearch()),
+        placeResolverProvider.overrideWithValue(_NotFoundResolver()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('새 여행 만들기'));
+    await tap(find.widgetWithText(ActionChip, '부산'));
+    await tap(find.text('여행 만들기'));
+    await tap(find.byTooltip('일차 추가'));
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'DAY 02'))
+          .selected,
+      isTrue,
+    );
+    await tap(find.widgetWithText(FilledButton, '장소 검색'));
+    await tester.enterText(find.byType(TextField), '해운대');
+    await tester.pump();
+    await tap(find.byTooltip('장소 검색'));
+    await tap(find.text('2일차에 담기'));
+    await tester.enterText(find.byType(TextField), '숙소 로비 집합');
+    await tester.pump();
+    await tap(find.text('2일차에 이름만 담기'));
+    await tap(find.text('일정 보기'));
+    expect(find.text('해운대'), findsOneWidget);
+    expect(find.text('숙소 로비 집합'), findsOneWidget);
+    expect(find.text('이름만 저장'), findsOneWidget);
+    expect(find.byType(ScreenSearchHook), findsNothing);
+    await tap(find.text('일정 공유'));
+    final preview = tester
+        .widget<SelectableText>(
+          find.byKey(const ValueKey('share-preview-text')),
+        )
+        .data!;
+    expect(preview.split('\n'), [
+      '부산',
+      startsWith('일정 수정 '),
+      '',
+      '[2일차]',
+      '1. 해운대 https://place.map.kakao.com/123',
+      '2. 숙소 로비 집합',
+    ]);
+    final saved = await container.read(travelRepositoryProvider).getTravels();
+    expect(saved.single.trips.last.places.first.userQuery, '해운대');
+    expect(saved.single.trips.last.places.last.userLabel, '숙소 로비 집합');
+    expect(saved.single.trips.first.places, isEmpty);
+
+    // 미리보기와 지도를 닫은 뒤 여행이 하나여도 저장한 장소로 해당 일차를 찾는다.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(find.byTooltip('내 여행 찾기'));
+    await tester.enterText(find.byType(TextField), '부산 숙소');
+    await tester.pumpAndSettle();
+    await tap(find.text('2일차 · 숙소 로비 집합'));
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'DAY 02'))
+          .selected,
+      isTrue,
+    );
+    expect(find.text('숙소 로비 집합').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('직접 핀 지도에 오류가 나면 입력한 이름을 위치 없이 담을 수 있다', (tester) async {
+    NewPlace? place;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  place = await Navigator.push<NewPlace>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ScreenManualPinHook(
+                        travel: ModelTravel(
+                          id: 1,
+                          travelName: '제주',
+                          placeName: '제주',
+                          lat: 33.5,
+                          lng: 126.5,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('지도 열기'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('지도 열기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  숙소 마당  ');
+    final map = tester.widget<kakao.KakaoMap>(find.byType(kakao.KakaoMap));
+    map.onMapError!(StateError('view unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('지도를 탭해서 위치를 고르세요.'), findsNothing);
+    await tester.tap(find.text('이름만 담기'));
+    await tester.pumpAndSettle();
+    expect(place?.provider, PlaceProvider.unlinked);
+    expect(place?.userLabel, '숙소 마당');
+    expect(place?.pin, isNull);
+  });
+
+  testWidgets('직접 핀 입력은 작은 화면에서 키보드가 떠도 저장할 수 있다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 292);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          locale: Locale('ko'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ScreenManualPinHook(
+            travel: ModelTravel(
+              id: 1,
+              travelName: '제주',
+              placeName: '제주',
+              lat: 33.5,
+              lng: 126.5,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '숙소 앞');
+    await tester.ensureVisible(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('저장').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('저장')).dy, lessThan(276));
+  });
+
+  group('여행 만들기 → 열기', () {
+    late Database database;
+    late _FlakyRepository repository;
+    late ProviderContainer container;
+
+    setUpAll(sqfliteFfiInit);
+
+    setUp(() async {
+      database = await databaseFactoryFfi.openDatabase(
+        inMemoryDatabasePath,
+        options: AppDatabase.openOptions,
+      );
+      repository = _FlakyRepository(database);
+      container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(database),
+          travelRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+    });
+
+    tearDown(() async {
+      container.dispose();
+      await database.close();
+    });
+
+    Future<CreateTravelOutcome> createOrReopen(int? savedTravelId) {
+      return createOrReopenTravel(
+        savedTravelId: savedTravelId,
+        create: () => repository.createTravel(
+          travelName: '도쿄 여행',
+          destination: _tokyo,
+          dayCount: 1,
+        ),
+        open: container.read(currentTravelProvider.notifier).selectById,
+      );
+    }
+
+    test('열기만 실패하면 다시 눌러도 여행이 늘지 않고 같은 여행을 연다', () async {
+      repository.failsRead = true;
+      final first = await createOrReopen(null);
+
+      expect(first, isA<TravelSavedButNotOpened>());
+      final savedId = (first as TravelSavedButNotOpened).travelId;
+      expect(await repository.getTravels(), hasLength(1));
+
+      repository.failsRead = false;
+      final second = await createOrReopen(savedId);
+
+      expect(second, isA<TravelOpened>());
+      expect((second as TravelOpened).travelId, savedId);
+      expect(await repository.getTravels(), hasLength(1));
+      expect(container.read(currentTravelProvider)?.id, savedId);
+    });
+
+    test('열기가 계속 실패해도 다시 누를 때마다 여행을 새로 만들지 않는다', () async {
+      repository.failsRead = true;
+      final first = await createOrReopen(null) as TravelSavedButNotOpened;
+      final second = await createOrReopen(first.travelId);
+
+      expect(second, isA<TravelSavedButNotOpened>());
+      expect(await repository.getTravels(), hasLength(1));
+    });
+
+    test('만들기 자체가 실패하면 일반 실패이고 아무것도 저장되지 않는다', () async {
+      repository.failsCreate = true;
+      final outcome = await createOrReopen(null);
+
+      expect(outcome, isA<TravelCreateFailed>());
+      expect(await repository.getTravels(), isEmpty);
+    });
+  });
+
+  group('지도 화면 접힌 패널의 빈 일차 안내', () {
+    const emptyDay1 = ModelTrip(
+      id: 10,
+      travelId: 1,
+      tripName: 'Day 1',
+      tripOrder: 1,
+    );
+    const emptyDay2 = ModelTrip(
+      id: 12,
+      travelId: 1,
+      tripName: 'Day 2',
+      tripOrder: 2,
+    );
+    const filledDay1 = ModelTrip(
+      id: 11,
+      travelId: 1,
+      tripName: 'Day 1',
+      tripOrder: 1,
+      places: [
+        ModelPlace(
+          id: 100,
+          tripId: 11,
+          placeOrder: 1,
+          provider: PlaceProvider.kakao,
+          providerPlaceId: 'k-tower',
+          userLabel: '남산 타워',
+        ),
+      ],
+    );
+
+    ModelTravel travelOf(List<ModelTrip> trips) {
+      return ModelTravel(
+        id: 1,
+        travelName: '서울 여행',
+        placeName: '서울',
+        lat: 37.5665,
+        lng: 126.9780,
+        trips: trips,
+      );
+    }
+
+    Future<void> pumpMap(
+      WidgetTester tester,
+      ModelTravel travel, {
+      bool withPhoto = false,
+      InitializeMap? retryKakao,
+    }) async {
+      final container = ProviderContainer(
+        overrides: [
+          mapRetryProvider(true).overrideWith((_) => retryKakao),
+          serviceSearchProvider.overrideWithValue(ServiceSearch()),
+          placeResolverProvider.overrideWithValue(_NotFoundResolver()),
+          for (final trip in travel.trips) ...[
+            dayPhotosProvider(trip.id).overrideWith(
+              (ref) async => [
+                if (withPhoto)
+                  ModelPhoto(
+                    id: 'photo',
+                    tripId: trip.id,
+                    filePath: 'photos/photo.jpg',
+                    sortOrder: 0,
+                    createdAt: '2026-01-01',
+                  ),
+              ],
+            ),
+            dayPhotoDraftsProvider(
+              trip.id,
+            ).overrideWith((ref) async => const []),
+            dayUnsavedPhotosProvider(
+              trip.id,
+            ).overrideWith((ref) async => const []),
+          ],
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(currentTravelProvider.notifier).select(travel);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: const Locale('ko'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ScreenMapHook(),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    final hint = find.text('첫 장소를 담아 보세요');
+    final searchButton = find.widgetWithText(FilledButton, '장소 검색');
+
+    testWidgets('지도가 뜨지 않아도 일정을 열 수 있고 지도만 다시 시도한다', (tester) async {
+      final setup = Completer<void>();
+      var attempts = 0;
+      await pumpMap(
+        tester,
+        travelOf(const [emptyDay1]),
+        retryKakao: () {
+          attempts++;
+          return setup.future;
+        },
+      );
+      final error = find.text('지도를 열 수 없어요.');
+      final retry = find.text('다시 시도');
+      expect(error, findsOneWidget);
+      expect(searchButton.hitTestable(), findsOneWidget);
+      expect(find.byType(kakao.KakaoMap), findsNothing);
+      await tester.tap(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      expect(attempts, 1);
+      setup.complete();
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
+      final map = tester.widget<kakao.KakaoMap>(find.byType(kakao.KakaoMap));
+      map.onMapError!(StateError('view unavailable'));
+      await tester.pumpAndSettle();
+      expect(error, findsOneWidget);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.byType(kakao.KakaoMap), findsOneWidget);
+      expect(attempts, 1, reason: '초기화한 SDK는 다시 초기화하지 않는다');
+      expect(hint, findsOneWidget);
+    });
+
+    testWidgets('큰 글씨의 가로 화면에서 제목을 눌러도 사진과 첫 장소를 모두 볼 수 있다', (tester) async {
+      tester.view.physicalSize = const Size(568, 320);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(
+        left: 47,
+        right: 47,
+        bottom: 21,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpMap(tester, travelOf(const [filledDay1]), withPhoto: true);
+      final bar = tester.getRect(find.byType(MapTopBar));
+      expect(bar.left, greaterThanOrEqualTo(47));
+      expect(bar.right, lessThanOrEqualTo(568 - 47));
+      await tester.tap(find.text('서울 여행'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('사진 1 ›').hitTestable(), findsOneWidget);
+      expect(find.text('남산 타워').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('진행 중인 긴 여행을 열면 오늘 일차가 선택되고 화면에 보인다', (tester) async {
+      final now = DateTime.now();
+      final travel = ModelTravel(
+        id: 1,
+        travelName: '서울 여행',
+        placeName: '서울',
+        lat: 37.5665,
+        lng: 126.9780,
+        startDate: DateTime(now.year, now.month, now.day - 20),
+        trips: [
+          for (var i = 1; i <= 30; i++)
+            ModelTrip(id: i, travelId: 1, tripName: 'Day $i', tripOrder: i),
+        ],
+      );
+      await pumpMap(tester, travel);
+      await tester.pumpAndSettle();
+      final chip = find.ancestor(
+        of: find.textContaining('DAY 21'),
+        matching: find.byType(ChoiceChip),
+      );
+      expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      expect(chip.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('빈 일차로 들어오면 접힌 패널에 안내와 [장소 검색]이 바로 보이고, 누르면 검색 화면', (
+      tester,
+    ) async {
+      await pumpMap(tester, travelOf(const [emptyDay1]));
+
+      expect(hint, findsOneWidget);
+      expect(searchButton, findsOneWidget);
+
+      await tester.tap(searchButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ScreenSearchHook), findsOneWidget);
+    });
+
+    testWidgets('장소가 있는 일차는 지금처럼 접힌 채 안내가 없고, 빈 일차로 바꾸면 안내가 보인다', (
+      tester,
+    ) async {
+      await pumpMap(tester, travelOf(const [filledDay1, emptyDay2]));
+
+      expect(hint, findsNothing);
+      expect(searchButton, findsNothing);
+
+      await tester.tap(find.textContaining('DAY 02'));
+      await tester.pumpAndSettle();
+
+      expect(hint, findsOneWidget);
+      expect(searchButton, findsOneWidget);
+    });
+  });
+}

@@ -30,8 +30,13 @@ class ModelPlace {
   /// 카카오 장소 ID 또는 구글 place ID.
   final String? providerPlaceId;
 
-  /// 사용자가 검색창에 직접 친 검색어. 카카오 장소를 다시 찾을 때 쓴다.
+  /// 사용자가 검색창에 직접 친 검색어. 비어 있으면 null.
+  /// 카카오 장소를 다시 찾을 때, 그리고 이름을 정하지 않은 장소의 표시 이름으로 쓴다.
   final String? userQuery;
+
+  /// 앱 밖으로 보낼 때 쓸 이름: 사용자 이름 → 사용자가 친 검색어. 둘 다 없으면 null.
+  /// API 상호는 저장하지 않으므로 여기에 들어오지 않는다.
+  String? get userGivenName => userLabel ?? userQuery;
 
   /// 사용자가 직접 쓴 이름. 비어 있으면 null.
   final String? userLabel;
@@ -57,7 +62,7 @@ class ModelPlace {
       provider:
           PlaceProvider.tryParse(map['provider']) ?? PlaceProvider.unlinked,
       providerPlaceId: map['providerPlaceId'] as String?,
-      userQuery: map['userQuery'] as String?,
+      userQuery: _nonEmpty(map['userQuery'] as String?),
       userLabel: _nonEmpty(map['userLabel'] as String?),
       pin: pinLat == null || pinLng == null
           ? null

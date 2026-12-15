@@ -24,8 +24,6 @@ const double _ticketPlaneSize = 18;
 /// 티켓 배경 사진 진하기. 코드·이름 글자가 또렷하게 읽히도록 옅게 깐다.
 const double _ticketPhotoOpacity = 0.22;
 
-const String _koreanLanguageCode = 'ko';
-
 /// 홈 하단 "DEPARTURES": 도시별 미니 탑승권 2열 격자.
 /// 위 여행 티켓과 같은 종이·절취선(구멍 뚫림)으로 만들고, 누르면 그 도시로 새 여행을 만든다.
 /// 위 탑승권 카드가 주인공이 되도록 가볍게 둔다.
@@ -133,9 +131,7 @@ class _DepartureTicket extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    final isKorean =
-        Localizations.localeOf(context).languageCode == _koreanLanguageCode;
-    final cityName = isKorean ? city.name : city.englishName;
+    final cityName = city.nameFor(Localizations.localeOf(context).languageCode);
     final cityCode = cityCodeOf(city.name, englishName: city.englishName);
 
     return Semantics(
@@ -158,9 +154,10 @@ class _DepartureTicket extends StatelessWidget {
               null => null,
             },
             shadows: AppShadows.ticket,
-            shape: const MiniTicketBorder(
+            shape: MiniTicketBorder(
               cornerRadius: _ticketRadius,
               stubWidth: _ticketStubWidth,
+              side: BorderSide(color: colors.lineStrong),
             ),
           ),
           child: ConstrainedBox(

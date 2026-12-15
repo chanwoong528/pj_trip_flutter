@@ -15,7 +15,14 @@ class NewPlace {
     this.pinSource,
   });
 
-  /// 검색 결과에서 고른 장소. 후보의 상호·주소·좌표는 버리고 ID와 검색어만 남긴다.
+  /// 지도 위치를 모르는 일정. 사용자가 확인한 이름만 담고 나중에 같은 행에 연결한다.
+  factory NewPlace.nameOnly(String name) {
+    final label = _nonEmpty(name);
+    if (label == null) throw ArgumentError('A name is required.');
+    return NewPlace._(provider: PlaceProvider.unlinked, userLabel: label);
+  }
+
+  /// 검색 결과에서 고른 장소. 후보의 상호·주소·좌표는 버리고 ID와 사용자가 친 검색어만 남긴다.
   /// [userLabel]은 사용자가 빈칸에 직접 쓴 이름이다.
   factory NewPlace.fromCandidate(
     PlaceCandidate candidate, {
@@ -38,10 +45,9 @@ class NewPlace {
     return NewPlace._(
       provider: provider!,
       providerPlaceId: placeId,
-      // 구글 장소는 place ID만으로 다시 찾으므로 검색어를 남기지 않는다.
-      userQuery: provider == PlaceProvider.kakao
-          ? _nonEmpty(candidate.userQuery)
-          : null,
+      // 검색어는 사용자 입력이라 공급자와 상관없이 남긴다. 카카오는 다시 찾기에,
+      // 둘 다 사용자가 이름을 정하지 않았을 때 보여 줄 이름으로 쓴다.
+      userQuery: _nonEmpty(candidate.userQuery),
       userLabel: _nonEmpty(userLabel),
     );
   }

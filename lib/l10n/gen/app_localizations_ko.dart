@@ -12,13 +12,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get appTitle => '트립 스케줄러';
 
   @override
-  String get myTrips => '나의 여행';
+  String get myTrips => 'My Trips';
 
   @override
   String get heroTitle => '어디로 떠나볼까요?';
 
   @override
-  String get heroSubtitle => '지도 위에서 하루하루 일정을 짜보세요.';
+  String get heroSubtitle => '장소와 시간을 담아 일행에게 일정을 보내세요.';
+
+  @override
+  String get findTrips => '내 여행 찾기';
+
+  @override
+  String get findTripsHint => '여행, 장소, 연도';
+
+  @override
+  String get noMatchingTrips => '일치하는 여행이 없어요.';
 
   @override
   String get createTrip => '여행 만들기';
@@ -78,7 +87,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get enterTripName => '여행 이름을 입력해주세요.';
 
   @override
-  String get backupAllTrips => '전체 여행 백업';
+  String get backupAllTrips => '전체 일정 백업 · 사진 제외';
 
   @override
   String get importAction => '가져오기';
@@ -116,6 +125,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get whereTo => '어디로 떠나시나요?';
 
   @override
+  String get quickDestinations => '여행지 바로 선택';
+
+  @override
   String get howManyDays => '기간';
 
   @override
@@ -131,16 +143,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get clearDate => '날짜 지우기';
 
   @override
-  String get successCreate => '여행 계획이 생성되었습니다!';
-
-  @override
   String get noTravelInfo => '여행 정보가 없습니다';
 
   @override
-  String get searchPlaceHint => '장소 이름 또는 공유 글 붙여넣기';
+  String get searchPlaceHint => '장소 이름';
 
   @override
-  String get searchResultHere => '검색 결과가 여기에 표시됩니다';
+  String get searchResultHere => '장소 이름을 확인하고 검색해 주세요.';
+
+  @override
+  String get pastePlaceGuide => '지도 앱에서 복사한 글을 붙여넣으면 장소 이름만 남겨요.';
+
+  @override
+  String get pastePlace => '장소 붙여넣기';
+
+  @override
+  String get pastePlaceUnavailable => '붙여넣을 글이 없어요. 장소 이름을 복사하거나 직접 입력해 주세요.';
 
   @override
   String get searchResults => '검색 결과';
@@ -177,6 +195,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get directionsFailed => '지도 앱을 열 수 없습니다.';
+
+  @override
+  String get mapUnavailable => '지도를 열 수 없어요.';
 
   @override
   String get memo => '메모';
@@ -219,6 +240,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get exportBackup => '백업 내보내기';
 
   @override
+  String get exportAction => '내보내기';
+
+  @override
+  String get exportBackupNotice =>
+      '모든 여행의 일정과 개인 메모가 파일에 담겨요. 사진은 제외됩니다. 일행에게 일정만 보내려면 여행 카드의 ‘공유’를 이용하세요.';
+
+  @override
   String get importBackup => '백업 가져오기';
 
   @override
@@ -236,12 +264,29 @@ class AppLocalizationsKo extends AppLocalizations {
   String get more => '더보기';
 
   @override
+  String get homeMenu => '백업 및 데이터 출처';
+
+  @override
   String placeLabel(int order) {
     return '장소 $order';
   }
 
   @override
   String get relinkNeeded => '위치를 다시 연결해 주세요';
+
+  @override
+  String get statusNameOnly => '이름만 저장';
+
+  @override
+  String get statusNameOnlyHint => '위치를 연결하면 지도에 표시하고 길찾기를 쓸 수 있어요.';
+
+  @override
+  String get connectPlace => '지도에 연결';
+
+  @override
+  String addNameOnly(int day) {
+    return '$day일차에 이름만 담기';
+  }
 
   @override
   String get relinkPlace => '다시 검색해 연결';
@@ -292,6 +337,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get manualPinGuide => '지도를 탭해서 위치를 고르세요.';
+
+  @override
+  String get manualPinOfflineGuide => '이름만 먼저 담고 위치는 나중에 연결할 수 있어요.';
+
+  @override
+  String get saveNameOnly => '이름만 담기';
 
   @override
   String get manualPinNameHint => '이 위치의 이름 (예: 숙소 앞 카페)';
@@ -382,6 +433,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get emptyDayTitle => '아직 담은 장소가 없어요';
 
   @override
+  String get firstPlaceHint => '첫 장소를 담아 보세요';
+
+  @override
+  String get travelSavedOpenFailed => '여행은 저장됐어요. 다시 열어 주세요.';
+
+  @override
+  String get reopenTrip => '여행 다시 열기';
+
+  @override
   String get pickOnMap => '지도에서 직접 찍기';
 
   @override
@@ -427,7 +487,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String myTripsCode(int count) {
-    return 'MY TRIPS · $count';
+    return 'BOARDING PASSES · $count';
   }
 
   @override
@@ -495,7 +555,30 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sharePreviewTitle => '보내기 전에 확인';
 
   @override
+  String shareModifiedAt(String dateTime) {
+    return '일정 수정 $dateTime';
+  }
+
+  @override
+  String get shareAllDays => '전체 일정';
+
+  @override
+  String get viewItinerary => '일정 보기';
+
+  @override
+  String get shareCopy => '복사';
+
+  @override
+  String get shareCopied => '복사됨';
+
+  @override
+  String get shareCopyFailed => '복사하지 못했어요. 다시 시도하거나 본문을 길게 눌러 복사해 주세요.';
+
+  @override
   String get shareIncludeMemo => '메모 포함';
+
+  @override
+  String get shareIncludeAppLink => '앱 링크 포함';
 
   @override
   String get shareIncludeMemoHelper => '메모는 나만 볼 내용일 수 있어 기본으로 빼고 보냅니다.';
@@ -703,4 +786,53 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get previousDayBadge => '어제';
+
+  @override
+  String get startupFailedCode => 'DELAYED';
+
+  @override
+  String get startupFailedTitle => '앱을 준비하지 못했어요';
+
+  @override
+  String get startupFailedBody => '저장된 여행을 여는 중에 문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get startupRetry => '다시 시도';
+
+  @override
+  String get shareNothingToSend => '아직 보낼 장소가 없어요. 일차에 장소를 담은 뒤 보내 주세요.';
+
+  @override
+  String shareUnnamedPlaces(int count) {
+    return '이름을 정하지 않은 장소 $count곳';
+  }
+
+  @override
+  String get shareUnnamedPlacesHelper => '적은 이름이 공유 글에 들어가고, 이 장소의 이름으로 저장돼요.';
+
+  @override
+  String shareUnnamedPlaceField(String day, String place) {
+    return '$day · $place';
+  }
+
+  @override
+  String searchScopeNearby(String area) {
+    return '$area 근처 결과';
+  }
+
+  @override
+  String searchScopeWidened(String area) {
+    return '$area 근처 결과가 적어 전국 결과도 함께 보여 줘요';
+  }
+
+  @override
+  String get searchScopeNationwide => '전국 결과';
+
+  @override
+  String get searchNationwide => '전국에서 찾기';
+
+  @override
+  String searchNearbyOnly(String area) {
+    return '$area 근처만';
+  }
 }

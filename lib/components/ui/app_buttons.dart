@@ -79,16 +79,16 @@ class _ButtonLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
-    if (icon == null) return text;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon),
-        const SizedBox(width: 6),
-        Flexible(child: text),
-      ],
+    // 좁은 화면에서도 버튼의 동작을 끝까지 읽을 수 있게 한다.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon), const SizedBox(width: 6)],
+          Text(label, maxLines: 1, softWrap: false),
+        ],
+      ),
     );
   }
 }
@@ -124,7 +124,7 @@ class DialogButtonRow extends StatelessWidget {
           child: TextButton(
             style: AppButtonStyles.neutral(colors),
             onPressed: onCancel,
-            child: Text(cancelLabel),
+            child: _ButtonLabel(label: cancelLabel),
           ),
         ),
         const SizedBox(width: AppSpacing.s),
@@ -132,7 +132,7 @@ class DialogButtonRow extends StatelessWidget {
           child: TextButton(
             style: confirmStyle,
             onPressed: onConfirm,
-            child: Text(confirmLabel),
+            child: _ButtonLabel(label: confirmLabel),
           ),
         ),
       ],

@@ -20,15 +20,24 @@ class CurrentTravel extends _$CurrentTravel {
 
   TravelRepository get _repository => ref.read(travelRepositoryProvider);
 
+  // 선택한 여행이 바뀌거나 더 최근에 시작한 조회가 있으면 이전 응답은 버린다.
+  int _selection = 0;
+  int _refresh = 0;
+
   void select(ModelTravel travel) {
+    _selection++;
     state = travel;
   }
 
   /// DB에서 여행을 다시 읽는다. 홈 목록은 읽기 전에 먼저 무효화해,
   /// 다시 읽기가 실패해도 방금 커밋한 변경이 목록에 반영되게 한다.
   Future<void> selectById(int travelId) async {
+    final selection = ++_selection;
     ref.invalidate(travelListProvider);
-    state = await _repository.getTravel(travelId);
+    final travel = await _repository.getTravel(travelId);
+    if (selection != _selection) return;
+    if (travel == null) throw StateError('Travel does not exist.');
+    select(travel);
   }
 
   Future<void> updateInfo({
@@ -49,7 +58,10 @@ class CurrentTravel extends _$CurrentTravel {
   }
 
   Future<void> deleteTrip(int tripId) {
-    return _mutate((_) => _repository.deleteTrip(tripId));
+    return _mutate((_) async {
+      await _repository.deleteTrip(tripId);
+      invalidatePhotoProviders(ref.invalidate);
+    });
   }
 
   Future<void> addPlace(int tripId, NewPlace place) {
@@ -81,19 +93,8 @@ class CurrentTravel extends _$CurrentTravel {
   ///
   /// INSERT가 커밋되면 이어지는 새로고침이 실패해도 저장 성공으로 보고 ID를 돌려준다.
   /// (실패로 알리면 사용자가 다시 눌러 같은 장소가 두 번 저장되고, 첫 행은 취소할 수 없다.)
-  Future<int> addPlaceReturningId(int tripId, NewPlace place) async {
-    final travel = state;
-    if (travel == null) throw StateError('No travel is selected.');
-
-    final int placeId;
-    try {
-      placeId = await _repository.addPlaceReturningId(tripId, place);
-    } catch (_) {
-      await _refreshSafely(travel.id);
-      rethrow;
-    }
-    await _refreshSafely(travel.id);
-    return placeId;
+  Future<int> addPlaceReturningId(int tripId, NewPlace place) {
+    return _mutate((_) => _repository.addPlaceReturningId(tripId, place));
   }
 
   /// 장소 상세의 변경을 한 번에 저장한다. 실패하면 아무것도 바뀌지 않는다.
@@ -115,6 +116,11 @@ class CurrentTravel extends _$CurrentTravel {
     );
   }
 
+  /// 장소의 사용자 이름만 저장한다(공유 미리보기에서 이름을 정할 때).
+  Future<void> updatePlaceLabel(int placeId, String? userLabel) {
+    return _mutate((_) => _repository.updatePlaceLabel(placeId, userLabel));
+  }
+
   /// 사용자가 고른 분류를 저장한다. null이면 자동 분류로 되돌린다.
   Future<void> updatePlaceCategory(int placeId, PlaceCategory? userCategory) {
     return _mutate(
@@ -132,45 +138,63 @@ class CurrentTravel extends _$CurrentTravel {
 
   /// 드래그 직후 목록이 튀지 않도록 화면 상태를 먼저 바꾸고 DB에 저장한다.
   Future<void> reorderPlaces(int tripId, int oldIndex, int newIndex) {
-    return _mutate((travel) {
+    return _mutate((travel) async {
       final trip = travel.trips.firstWhere((trip) => trip.id == tripId);
       final reorderedPlaces = [...trip.places];
       final movedPlace = reorderedPlaces.removeAt(oldIndex);
       reorderedPlaces.insert(newIndex, movedPlace);
 
-      state = travel.copyWith(
+      final optimistic = travel.copyWith(
         trips: [
           for (final each in travel.trips)
             each.id == tripId ? each.copyWith(places: reorderedPlaces) : each,
         ],
       );
 
-      return _repository.reorderPlaces(
-        reorderedPlaces.map((place) => place.id).toList(),
-      );
+      state = optimistic;
+      try {
+        await _repository.reorderPlaces(
+          reorderedPlaces.map((place) => place.id).toList(),
+        );
+      } catch (_) {
+        if (identical(state, optimistic)) state = travel;
+        rethrow;
+      }
     });
   }
 
-  /// 다시 읽기만 한다. 실패해도 이미 커밋된 쓰기를 실패로 만들지 않도록 기록만 남긴다.
-  Future<void> _refreshSafely(int travelId) async {
+  /// 쓰기가 끝난 뒤의 조회 실패는 저장 실패로 알리지 않는다. 재시도 시 중복 저장될 수 있다.
+  Future<void> _refreshSafely(int travelId, int selection) async {
+    final refresh = ++_refresh;
+    bool isCurrent() => selection == _selection && refresh == _refresh;
+    ModelTravel? next;
     try {
-      await selectById(travelId);
+      next = await _repository.getTravel(travelId);
     } catch (error) {
       logErrorSafely('Failed to refresh the current travel', error);
+      if (!isCurrent()) return;
+      // 단건 조회가 실패해도 홈에서 새로 읽는 여행 목록에 저장 결과가 있을 수 있다.
+      try {
+        final travels = await ref.read(travelListProvider.future);
+        next = travels.where((travel) => travel.id == travelId).firstOrNull;
+      } catch (error) {
+        logErrorSafely('Failed to refresh the travel list', error);
+        return;
+      }
     }
+    if (isCurrent()) state = next;
   }
 
-  Future<void> _mutate(Future<void> Function(ModelTravel travel) write) async {
+  Future<T> _mutate<T>(Future<T> Function(ModelTravel travel) write) async {
     final travel = state;
-    if (travel == null) return;
+    if (travel == null) throw StateError('No travel is selected.');
+    final selection = _selection;
 
     try {
-      await write(travel);
+      return await write(travel);
     } finally {
-      // 장소 이동·삭제, 일차 삭제는 사진의 일차·장소도 바꾼다.
-      invalidatePhotoProviders(ref.invalidate);
-      // 쓰기가 실패해도 화면이 DB와 어긋나지 않도록 항상 다시 읽는다.
-      await selectById(travel.id);
+      ref.invalidate(travelListProvider);
+      if (selection == _selection) await _refreshSafely(travel.id, selection);
     }
   }
 }

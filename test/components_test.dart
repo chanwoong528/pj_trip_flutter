@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pj_trip/components/ui/bot_sheet_place_detail.dart';
 import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
-import 'package:pj_trip/components/ui/bot_sheet_share_preview.dart';
 import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/components/ui/day_pill_row.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
@@ -81,69 +80,32 @@ Widget _app(Widget child) {
 }
 
 void main() {
-  testWidgets('공유 미리보기: 메모는 기본으로 빠지고, 켜면 보이는 본문 그대로 보낸다', (tester) async {
-    String buildText({required bool includeMemo}) =>
-        includeMemo ? '1. 타워\n   전망대 예약' : '1. 타워';
-    String? sentText;
-    var isClosed = false;
-    await tester.pumpWidget(
-      _app(
-        Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              sentText = await showSharePreview(
-                context,
-                buildText: buildText,
-                hasMemo: true,
-              );
-              isClosed = true;
-            },
-            child: const Text('open'),
-          ),
-        ),
-      ),
+  testWidgets('사진첩에 저장하지 않은 사진 수를 알 수 없으면 삭제를 중단한다', (tester) async {
+    await tester.pumpWidget(_app(const Text('원래 여행')));
+    final context = tester.element(find.text('원래 여행'));
+    final confirmed = await showDeleteConfirmDialog(
+      context,
+      message: '여행 삭제',
+      countUnsavedPhotos: () async => throw StateError('read failed'),
     );
-    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-
-    final preview = find.byKey(const ValueKey('share-preview-text'));
-    expect(tester.widget<SelectableText>(preview).data, '1. 타워');
-
-    await tester.tap(find.text('메모 포함'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<SelectableText>(preview).data, '1. 타워\n   전망대 예약');
-
-    await tester.tap(find.text('보내기'));
-    await tester.pumpAndSettle();
-    expect(isClosed, isTrue);
-    expect(sentText, '1. 타워\n   전망대 예약');
+    expect(confirmed, isFalse);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('다시 시도'), findsOneWidget);
   });
 
-  testWidgets('공유 미리보기: 메모가 없으면 스위치를 숨기고, 닫으면 보내지 않는다', (tester) async {
-    String? sentText = 'unset';
-    await tester.pumpWidget(
-      _app(
-        Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              sentText = await showSharePreview(
-                context,
-                buildText: ({required includeMemo}) => '1. 타워',
-                hasMemo: false,
-              );
-            },
-            child: const Text('open'),
-          ),
-        ),
-      ),
+  testWidgets('삭제 확인에 사라지는 사진 수가 표시되고 취소할 수 있다', (tester) async {
+    await tester.pumpWidget(_app(const Text('원래 여행')));
+    final result = showDeleteConfirmDialog(
+      tester.element(find.text('원래 여행')),
+      message: '여행 삭제',
+      countUnsavedPhotos: () async => 3,
     );
-    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('메모 포함'), findsNothing);
-
-    await tester.tapAt(const Offset(10, 10));
+    expect(find.textContaining('사진 3장'), findsOneWidget);
+    await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
-    expect(sentText, isNull);
+    expect(await result, isFalse);
   });
 
   testWidgets('ListPlaces: 빈 일차는 검색·직접 핀 버튼, 행에는 삭제 버튼이 없다(A1·A8)', (
@@ -298,6 +260,8 @@ void main() {
   ) async {
     String? savedLabel = 'unset';
     int? savedTripId;
+    var saveCount = 0;
+    final saving = Completer<void>();
     await tester.pumpWidget(
       _app(
         Builder(
@@ -319,6 +283,8 @@ void main() {
                 initialTripId: 10,
                 tripLabelOf: (trip) => '${trip.tripOrder}일차',
                 onSave: (label, tripId) async {
+                  saveCount++;
+                  await saving.future;
                   savedLabel = label;
                   savedTripId = tripId;
                 },
@@ -350,6 +316,11 @@ void main() {
     expect(find.text('2일차에 추가'), findsOneWidget);
 
     await tester.tap(find.text('2일차에 추가'));
+    await tester.tap(find.text('2일차에 추가'));
+    await tester.pump();
+    expect(saveCount, 1, reason: '버튼을 연달아 눌러도 한 번만 저장한다');
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    saving.complete();
     await tester.pumpAndSettle();
     expect(savedLabel, isNull, reason: '빈칸이면 이름 없이 저장한다');
     expect(savedTripId, 11);
@@ -534,33 +505,44 @@ void main() {
     expect(find.text('open'), findsOneWidget, reason: '시트만 닫히고 아래 화면은 남는다');
   });
 
-  testWidgets('DayChoiceChips: 선택된 일차가 화면 밖이면 처음부터 보이도록 스크롤한다', (tester) async {
+  testWidgets('DayChoiceChips: 처음 열 때와 너비가 바뀔 때만 선택한 일차를 다시 보여준다', (
+    tester,
+  ) async {
     final manyTrips = [
       for (var order = 1; order <= 30; order++)
         ModelTrip(id: order, travelId: 1, tripName: '', tripOrder: order),
     ];
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: SizedBox(
-            width: 320,
-            child: DayChoiceChips(
-              trips: manyTrips,
-              selectedTripId: 30,
-              tripLabelOf: (trip) => '${trip.tripOrder}일차',
-              onSelected: (_) {},
+    Future<void> showDays(double width) async {
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: SizedBox(
+              width: width,
+              child: DayChoiceChips(
+                trips: manyTrips,
+                selectedTripId: 30,
+                tripLabelOf: (trip) => '${trip.tripOrder}일차',
+                onSelected: (_) {},
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+    }
 
+    await showDays(600);
     // 선택 칩은 체크 표시가 있어 탭이 글자가 아니라 칩 전체로 간다. 칩 단위로 확인한다.
     Finder chipOf(String label) =>
         find.ancestor(of: find.text(label), matching: find.byType(ChoiceChip));
     expect(chipOf('30일차').hitTestable(), findsOneWidget);
     expect(chipOf('1일차').hitTestable(), findsNothing);
+    await showDays(300);
+    expect(chipOf('30일차').hitTestable(), findsOneWidget);
+    await tester.drag(find.byType(DayChoiceChips), const Offset(250, 0));
+    await tester.pumpAndSettle();
+    await showDays(300);
+    expect(chipOf('30일차').hitTestable(), findsNothing);
   });
 
   testWidgets('BotSheetPlaceDetail: 주 행동은 길찾기, 연결 안 된 장소는 다시 검색해 연결(A9)', (

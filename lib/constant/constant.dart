@@ -18,10 +18,13 @@ class RepresentativeCity {
   /// 미니 티켓 배경에 옅게 까는 사진(assets/images). 없으면 종이색만.
   final String? image;
 
-  PlaceCandidate toPlaceCandidate() {
+  String nameFor(String languageCode) =>
+      languageCode == 'ko' ? name : englishName;
+
+  PlaceCandidate toPlaceCandidate({String languageCode = 'ko'}) {
     return PlaceCandidate(
-      title: name,
-      address: englishName,
+      title: nameFor(languageCode),
+      address: languageCode == 'ko' ? englishName : '',
       lat: lat,
       lng: lng,
     );

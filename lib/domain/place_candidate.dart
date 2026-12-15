@@ -110,21 +110,29 @@ class PlaceCandidate {
   }
 
   /// Nominatim: `lat` / `lon` (문자열), `boundingbox` = [남, 북, 서, 동].
+  ///
+  /// 제목은 사용자가 고른 바로 그 장소의 이름(`name`)을 먼저 쓰고, 없으면 주소의 가장 작은
+  /// 행정 구역부터 찾는다(군 단위만 있는 "양양군"도 이름이 나온다).
+  /// 보조 줄은 "도·주, 국가"다. 같은 이름의 도시(런던, 영국 / 런던, 캐나다)를 가르는 데 쓴다.
   factory PlaceCandidate.fromNominatim(Map<String, dynamic> json) {
     final address = json['address'] as Map<String, dynamic>? ?? const {};
     final boundingBox = json['boundingbox'] as List<dynamic>?;
     final title =
-        address['city'] ??
-        address['town'] ??
-        address['province'] ??
-        address['state'] ??
-        address['country'] ??
-        json['name'] ??
+        _firstNonEmpty([
+          json['name'],
+          for (final key in _nominatimPlaceKeys) address[key],
+        ]) ??
         '';
+    final region = _firstNonEmpty([address['state'], address['province']]);
+    final country = _firstNonEmpty([address['country']]);
+    final subtitle = [
+      if (region != null && region != title) region,
+      if (country != null && country != title) country,
+    ].join(', ');
 
     return PlaceCandidate(
-      title: title as String,
-      address: address['country'] as String? ?? '',
+      title: title,
+      address: subtitle,
       lat: double.parse(json['lat'] as String),
       lng: double.parse(json['lon'] as String),
       bounds: boundingBox == null
@@ -137,4 +145,27 @@ class PlaceCandidate {
             ),
     );
   }
+}
+
+/// Nominatim 주소에서 장소 이름으로 쓸 행정 구역 키. 작은 단위부터.
+const List<String> _nominatimPlaceKeys = [
+  'city',
+  'town',
+  'village',
+  'municipality',
+  'county',
+  'state_district',
+  'province',
+  'state',
+  'region',
+  'country',
+];
+
+String? _firstNonEmpty(Iterable<Object?> values) {
+  for (final value in values) {
+    if (value is! String) continue;
+    final trimmed = value.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+  }
+  return null;
 }

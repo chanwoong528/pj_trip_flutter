@@ -28,6 +28,10 @@ class PlaceStatusChip extends StatelessWidget {
         CupertinoIcons.hourglass,
       ),
       PlaceStatus.unlinked => (l10n.statusUnlinked, Icons.link_off_rounded),
+      PlaceStatus.nameOnly => (
+        l10n.statusNameOnly,
+        CupertinoIcons.text_alignleft,
+      ),
       PlaceStatus.failed => (
         l10n.statusFailed,
         CupertinoIcons.exclamationmark_circle,
@@ -38,6 +42,7 @@ class PlaceStatusChip extends StatelessWidget {
 
     return Semantics(
       label: label,
+      excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
@@ -49,9 +54,11 @@ class PlaceStatusChip extends StatelessWidget {
           children: [
             Icon(icon, size: 12, color: colors.inkMuted),
             const SizedBox(width: AppSpacing.xs),
-            Text(
-              label,
-              style: AppTextStyles.micro.copyWith(color: colors.inkMuted),
+            Flexible(
+              child: Text(
+                label,
+                style: AppTextStyles.micro.copyWith(color: colors.inkMuted),
+              ),
             ),
           ],
         ),
@@ -67,6 +74,7 @@ String? placeStatusHint(PlaceStatus status, AppLocalizations l10n) {
     PlaceStatus.notFound => l10n.statusNotFoundHint,
     PlaceStatus.quotaExceeded => l10n.statusQuotaExceededHint,
     PlaceStatus.unlinked => l10n.relinkNeeded,
+    PlaceStatus.nameOnly => l10n.statusNameOnlyHint,
     PlaceStatus.failed => l10n.statusFailedHint,
     PlaceStatus.loading || PlaceStatus.ready => null,
   };

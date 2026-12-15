@@ -38,6 +38,26 @@ abstract final class AppPalette {
   static const Color categoryShop = Color(0xFFB23A6B);
   static const Color categoryMove = Color(0xFF2E7D4F);
   static const Color categoryEtc = Color(0xFF5B6475);
+
+  // 여행 티켓 머리 띠 색. 겹쳐 쌓인 티켓을 구분하도록 ink와 같은 깊고 차분한 계열에서 색조만 바꾼다.
+  // 라이트는 진한 색 위에 밝은 글자(onInk = paper), 다크는 옅은 색 위에 어두운 글자(onInk = 다크 bg).
+  // 모두 그 글자색과 대비 4.5:1 이상이다.
+  static const List<Color> ticketHeadersLight = [
+    ink, // 남색
+    Color(0xFF1F4E5A), // 청록
+    Color(0xFF45325E), // 자주
+    Color(0xFF2B4B3B), // 숲
+    Color(0xFF5E2B37), // 버건디
+    Color(0xFF2F4068), // 슬레이트 블루
+  ];
+  static const List<Color> ticketHeadersDark = [
+    Color(0xFFF3EEE3), // 크림
+    Color(0xFFD5E7EA), // 옅은 청록
+    Color(0xFFE3DAF0), // 옅은 자주
+    Color(0xFFD8E8DB), // 옅은 숲
+    Color(0xFFF1D9DC), // 옅은 버건디
+    Color(0xFFD9E1F2), // 옅은 슬레이트 블루
+  ];
 }
 
 /// 밝기별 색 토큰. `AppColors.of(context)`로 읽는다.
@@ -427,9 +447,17 @@ abstract final class AppSizes {
 }
 
 abstract final class AppShadows {
-  /// 티켓 카드 바닥 한 줄 그림자: 0 1 0 rgba(28,39,64,.08).
+  /// 베이지 바닥 위에 놓인 종이 티켓: 맞닿는 그림자 0 1 2 rgba(28,39,64,.16)와
+  /// 아래로만 번지는 들뜬 그림자 0 6 16 -4 rgba(28,39,64,.20).
+  /// 음수 퍼짐으로 위쪽 번짐을 줄여, 절취선 아래 조각의 그림자가 위 조각을 덮지 않게 한다.
   static const List<BoxShadow> ticket = [
-    BoxShadow(color: Color(0x141C2740), offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x291C2740), offset: Offset(0, 1), blurRadius: 2),
+    BoxShadow(
+      color: Color(0x331C2740),
+      offset: Offset(0, 6),
+      blurRadius: 16,
+      spreadRadius: -4,
+    ),
   ];
 
   /// 지도 위에 떠 있는 것(검색 바, 후보 카드): 0 4 14 rgba(28,39,64,.12).

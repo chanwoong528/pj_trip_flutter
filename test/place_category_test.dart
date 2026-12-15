@@ -434,7 +434,7 @@ void main() {
       expect(place.visitTime, '15:00');
     });
 
-    test('v5 DB를 v6로 올리면 userCategory 열이 생기고 기존 장소는 자동(null)이다', () async {
+    test('v5 DB를 업그레이드하면 userCategory 열이 생기고 기존 장소는 자동(null)이다', () async {
       final path = 'v5_${DateTime.now().microsecondsSinceEpoch}.db';
       await databaseFactoryFfi.deleteDatabase(path);
       final legacy = await AppDatabase.openWith(databaseFactoryFfi, path);
@@ -466,8 +466,7 @@ void main() {
         await databaseFactoryFfi.deleteDatabase(path);
       });
 
-      expect(AppDatabase.schemaVersion, 6);
-      expect(await migrated.getVersion(), 6);
+      expect(await migrated.getVersion(), AppDatabase.schemaVersion);
       expect(await _columnsOf(migrated, 'place'), contains('userCategory'));
       final place = (await TravelRepository(
         migrated,

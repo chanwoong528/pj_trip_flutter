@@ -24,6 +24,12 @@ const String _backupFormat = 'pj_trip_backup';
 const int _legacyBackupVersion = 1;
 const int _backupVersion = 2;
 
+typedef _BackupTravel = ({
+  Map<String, Object?> values,
+  List<List<Map<String, Object?>>> days,
+  int? modifiedAtSeconds,
+});
+
 /// 여행지(도시) 정보는 Nominatim(OpenStreetMap)에서 왔다.
 const List<String> _backupAttribution = ['© OpenStreetMap contributors (ODbL)'];
 
@@ -40,16 +46,40 @@ class TravelRepository {
 
   // ---------------------------------------------------------------- 조회
 
-  Future<List<ModelTravel>> getTravels() async {
-    final travelRows = await _database.query('travel', orderBy: 'id DESC');
-    final tripRows = await _database.query(
-      'trip',
-      orderBy: 'tripOrder ASC, id ASC',
-    );
-    final placeRows = await _database.query(
-      'place',
-      orderBy: 'placeOrder ASC, id ASC',
-    );
+  Future<List<ModelTravel>> getTravels() => _readTravels();
+
+  Future<ModelTravel?> getTravel(int travelId) async {
+    return (await _readTravels(travelId: travelId)).firstOrNull;
+  }
+
+  /// 여행과 일차, 장소를 같은 시점에 읽는다. 일정 편집 중에는 해당 여행만 다시 읽는다.
+  Future<List<ModelTravel>> _readTravels({int? travelId}) async {
+    final args = travelId == null ? null : [travelId];
+    final (travelRows, tripRows, placeRows) = await _database.transaction((
+      txn,
+    ) async {
+      final travels = await txn.query(
+        'travel',
+        where: travelId == null ? null : 'id = ?',
+        whereArgs: args,
+        orderBy: 'id DESC',
+      );
+      final trips = await txn.query(
+        'trip',
+        where: travelId == null ? null : 'travelId = ?',
+        whereArgs: args,
+        orderBy: 'tripOrder ASC, id ASC',
+      );
+      final places = await txn.query(
+        'place',
+        where: travelId == null
+            ? null
+            : 'tripId IN (SELECT id FROM trip WHERE travelId = ?)',
+        whereArgs: args,
+        orderBy: 'placeOrder ASC, id ASC',
+      );
+      return (travels, trips, places);
+    });
 
     final placesByTripId = <int, List<ModelPlace>>{};
     for (final row in placeRows) {
@@ -74,11 +104,6 @@ class TravelRepository {
           ),
         )
         .toList();
-  }
-
-  Future<ModelTravel?> getTravel(int travelId) async {
-    final travels = await getTravels();
-    return travels.where((travel) => travel.id == travelId).firstOrNull;
   }
 
   // ---------------------------------------------------------------- 여행
@@ -268,6 +293,17 @@ class TravelRepository {
     );
   }
 
+  /// 사용자가 쓴 이름만 바꾼다. 비어 있으면 이름을 지운다(null).
+  Future<void> updatePlaceLabel(int placeId, String? userLabel) async {
+    final trimmedLabel = userLabel?.trim() ?? '';
+    await _database.update(
+      'place',
+      {'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel},
+      where: 'id = ?',
+      whereArgs: [placeId],
+    );
+  }
+
   /// 사용자가 고른 분류만 저장한다. null이면 자동(카카오 실시간 분류)으로 되돌린다.
   Future<void> updatePlaceCategory(
     int placeId,
@@ -406,106 +442,143 @@ class TravelRepository {
   ///
   /// v1 백업의 장소는 모두 위치 재연결이 필요하므로 [BackupPreview.legacyPlaceCount]로 센다.
   BackupPreview previewBackup(Map<String, dynamic> backup) {
-    if (backup['format'] != _backupFormat) {
-      throw const FormatException('Not a trip backup file.');
-    }
-    final version = backup['version'];
-    final isSupportedVersion =
-        version == _legacyBackupVersion || version == _backupVersion;
-    if (!isSupportedVersion) {
-      throw const FormatException('Unsupported backup version.');
-    }
-
-    try {
-      final travels = (backup['travels'] as List).cast<Map<String, dynamic>>();
-      int placeCount = 0;
-      for (final travel in travels) {
-        final trips = (travel['trips'] as List).cast<Map<String, dynamic>>();
-        for (final trip in trips) {
-          placeCount += (trip['places'] as List).length;
-        }
-      }
-      return BackupPreview(
-        travelCount: travels.length,
-        legacyPlaceCount: version == _legacyBackupVersion ? placeCount : 0,
-      );
-    } on TypeError {
-      throw const FormatException('Backup file is corrupted.');
-    }
-  }
-
-  /// 백업의 여행들을 기존 데이터에 "추가"한다(덮어쓰지 않음). 가져온 여행 수를 반환.
-  /// 형식이 맞지 않으면 [FormatException]을 던지고 아무것도 저장하지 않는다.
-  ///
-  /// v1 백업의 장소는 상호·주소·좌표를 버리고 'unlinked'로 가져온다(메모·시각·순서는 유지).
-  Future<int> importBackup(Map<String, dynamic> backup) async {
-    if (backup['format'] != _backupFormat) {
-      throw const FormatException('Not a trip backup file.');
-    }
-    final version = backup['version'];
-    final isSupportedVersion =
-        version == _legacyBackupVersion || version == _backupVersion;
-    if (!isSupportedVersion) {
-      throw const FormatException('Unsupported backup version.');
-    }
-
-    try {
-      final travels = (backup['travels'] as List).cast<Map<String, dynamic>>();
-      await _database.transaction((txn) async {
-        for (final travel in travels) {
-          await _insertBackupTravel(txn, travel, version: version as int);
-        }
-      });
-      return travels.length;
-    } on TypeError {
-      throw const FormatException('Backup file is corrupted.');
-    }
-  }
-
-  Future<void> _insertBackupTravel(
-    Transaction txn,
-    Map<String, dynamic> travel, {
-    required int version,
-  }) async {
-    final travelLat = (travel['lat'] as num).toDouble();
-    final travelLng = (travel['lng'] as num).toDouble();
-    final isKoreaTravel = isInKorea(travelLat, travelLng);
-    final travelId = await txn.insert(
-      'travel',
-      _travelValues(
-        travelName: travel['travelName'] as String,
-        placeName: travel['placeName'] as String? ?? '',
-        lat: travelLat,
-        lng: travelLng,
-        bounds: GeoBounds.fromJson(travel['bounds'] as Map<String, dynamic>?),
-        startDate: parseDateKey(travel['startDate'] as String?),
-      ),
+    final travels = _readBackup(backup);
+    final isLegacy = backup['version'] == _legacyBackupVersion;
+    return BackupPreview(
+      travelCount: travels.length,
+      legacyPlaceCount: isLegacy
+          ? travels
+                .expand((travel) => travel.days)
+                .fold<int>(0, (count, day) => count + day.length)
+          : 0,
     );
+  }
 
-    final trips = (travel['trips'] as List).cast<Map<String, dynamic>>();
-    for (final (tripIndex, trip) in trips.indexed) {
-      final tripId = await txn.insert(
-        'trip',
-        _tripValues(travelId, tripIndex + 1),
-      );
-
-      final places = (trip['places'] as List).cast<Map<String, dynamic>>();
-      for (final (placeIndex, place) in places.indexed) {
-        await txn.insert('place', {
-          'tripId': tripId,
-          'placeOrder': placeIndex,
-          ...(version == _legacyBackupVersion
-              ? _legacyBackupPlaceLinkValues()
-              : _backupPlaceLinkValues(place, isKoreaTravel: isKoreaTravel)),
-          'memo': place['memo'] as String? ?? '',
-          'visitTime': _parseVisitTime(place['visitTime']),
-          // 이 필드가 없던 백업과 모르는 값은 자동 분류(null)로 가져온다.
-          'userCategory': PlaceCategory.tryParse(
-            place['userCategory'],
-          )?.dbValue,
-        });
+  /// 검증을 마친 여행을 기존 데이터에 추가한다. 중간에 실패하면 모두 롤백한다.
+  Future<int> importBackup(Map<String, dynamic> backup) async {
+    final travels = _readBackup(backup);
+    await _database.transaction((txn) async {
+      for (final travel in travels) {
+        final travelId = await txn.insert('travel', travel.values);
+        for (final (index, places) in travel.days.indexed) {
+          final tripId = await txn.insert(
+            'trip',
+            _tripValues(travelId, index + 1),
+          );
+          for (final (order, place) in places.indexed) {
+            await txn.insert('place', {
+              'tripId': tripId,
+              'placeOrder': order,
+              ...place,
+            });
+          }
+        }
+        // 가져온 시각은 수정 시각이 아니다. 삽입 트리거가 기록한 값 대신 원본을 유지한다.
+        await txn.update(
+          'travel',
+          {'modifiedAtSeconds': travel.modifiedAtSeconds},
+          where: 'id = ?',
+          whereArgs: [travelId],
+        );
       }
+    });
+    return travels.length;
+  }
+
+  /// 미리보기와 실제 가져오기 모두 같은 검사를 거쳐 저장 가능한 필드만 남긴다.
+  List<_BackupTravel> _readBackup(Map<String, dynamic> backup) {
+    if (backup['format'] != _backupFormat) {
+      throw const FormatException('Not a trip backup file.');
     }
+    final version = backup['version'];
+    if (version is! int ||
+        (version != _legacyBackupVersion && version != _backupVersion)) {
+      throw const FormatException('Unsupported backup version.');
+    }
+
+    try {
+      final travels = (backup['travels'] as List).cast<Map<String, dynamic>>();
+      return [
+        for (final travel in travels)
+          _readBackupTravel(travel, isLegacy: version == _legacyBackupVersion),
+      ];
+    } on TypeError {
+      throw const FormatException('Backup file is corrupted.');
+    }
+  }
+
+  _BackupTravel _readBackupTravel(
+    Map<String, dynamic> travel, {
+    required bool isLegacy,
+  }) {
+    final name = travel['travelName'] as String;
+    final trips = (travel['trips'] as List).cast<Map<String, dynamic>>();
+    if (name.trim().isEmpty ||
+        trips.length < minTripDays ||
+        trips.length > maxTripDays) {
+      throw const FormatException('Invalid travel name or day count.');
+    }
+
+    final lat = (travel['lat'] as num).toDouble();
+    final lng = (travel['lng'] as num).toDouble();
+    if (!GeoPoint.isValid(lat, lng)) {
+      throw const FormatException('Invalid destination.');
+    }
+    final bounds = GeoBounds.fromJson(
+      travel['bounds'] as Map<String, dynamic>?,
+    );
+    if (bounds != null && !bounds.isValid) {
+      throw const FormatException('Invalid destination bounds.');
+    }
+    final dateKey = travel['startDate'] as String?;
+    final startDate = parseDateKey(dateKey);
+    // DateTime.tryParse는 2월 30일을 3월로 넘기므로 원본 날짜와 다시 대조한다.
+    if (dateKey != null &&
+        dateKey.isNotEmpty &&
+        toDateKey(startDate) != dateKey) {
+      throw const FormatException('Invalid travel date.');
+    }
+
+    final modified = travel['modifiedAtSeconds'] as int?;
+    if (modified != null &&
+        (modified < 0 ||
+            modified >=
+                DateTime.utc(10000).millisecondsSinceEpoch ~/
+                    Duration.millisecondsPerSecond)) {
+      throw const FormatException('Invalid itinerary modification time.');
+    }
+    final isKoreaTravel = isInKorea(lat, lng);
+    return (
+      modifiedAtSeconds: modified,
+      values: _travelValues(
+        travelName: name,
+        placeName: travel['placeName'] as String? ?? '',
+        lat: lat,
+        lng: lng,
+        bounds: bounds,
+        startDate: startDate,
+      ),
+      days: [
+        for (final trip in trips)
+          [
+            for (final place
+                in (trip['places'] as List).cast<Map<String, dynamic>>())
+              {
+                ...(isLegacy
+                    ? _legacyBackupPlaceLinkValues()
+                    : _backupPlaceLinkValues(
+                        place,
+                        isKoreaTravel: isKoreaTravel,
+                      )),
+                'memo': place['memo'] as String? ?? '',
+                'visitTime': _parseVisitTime(place['visitTime']),
+                'userCategory': PlaceCategory.tryParse(
+                  place['userCategory'],
+                )?.dbValue,
+              },
+          ],
+      ],
+    );
   }
 
   /// v1 장소: 상호·주소·좌표는 API 응답이라 가져오지 않는다.
@@ -531,7 +604,7 @@ class TravelRepository {
         ? null
         : userLabel;
 
-    final providerPlaceId = place['providerPlaceId'] as String?;
+    final providerPlaceId = (place['providerPlaceId'] as String?)?.trim();
     final needsPlaceId =
         provider == PlaceProvider.kakao || provider == PlaceProvider.google;
     if (needsPlaceId && (providerPlaceId == null || providerPlaceId.isEmpty)) {
@@ -571,9 +644,10 @@ class TravelRepository {
     return {
       'provider': provider.dbValue,
       'providerPlaceId': needsPlaceId ? providerPlaceId : null,
-      'userQuery': provider == PlaceProvider.kakao
-          ? place['userQuery'] as String?
-          : null,
+      // 사용자가 친 검색어는 카카오·구글 모두 남긴다(핀은 검색어가 없다).
+      'userQuery': provider == PlaceProvider.pin
+          ? null
+          : place['userQuery'] as String?,
       'userLabel': cleanLabel,
       'pinLat': pinLat,
       'pinLng': pinLng,

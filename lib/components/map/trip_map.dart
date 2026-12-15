@@ -1,13 +1,19 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'package:pj_trip/components/map/map_google.dart';
 import 'package:pj_trip/components/map/map_kakao.dart';
+import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/domain/map_pin.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
+import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/store/map_sdk.dart';
 
 /// 지역에 맞는 지도(한국: 카카오, 그 외: 구글)를 고른다.
 /// 두 지도는 같은 입력(카메라·핀·임시 마커)을 받아 같은 모습으로 그린다.
-class TripMap extends StatelessWidget {
+class TripMap extends HookConsumerWidget {
   const TripMap({
     super.key,
     required this.isKorea,
@@ -18,6 +24,8 @@ class TripMap extends StatelessWidget {
     this.onTapMap,
     this.previousDayPin,
     this.onTapPin,
+    this.onViewErrorChanged,
+    this.unavailablePadding = EdgeInsets.zero,
   });
 
   final bool isKorea;
@@ -40,9 +48,44 @@ class TripMap extends StatelessWidget {
 
   /// 장소 마커(어제 핀 포함)를 눌렀을 때.
   final ValueChanged<MapPin>? onTapPin;
+  final ValueChanged<bool>? onViewErrorChanged;
+
+  /// 지도 위에 뜨는 검색창 등이 오류 안내와 재시도 버튼을 가리지 않게 비워 둘 영역.
+  final EdgeInsets unavailablePadding;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = mapRetryProvider(isKorea);
+    final retry = ref.watch(provider);
+    final failedKakaoView = useState(false);
+    final isRetrying = useState(false);
+
+    void setViewError(bool failed) {
+      if (!context.mounted || failed == failedKakaoView.value) return;
+      failedKakaoView.value = failed;
+      onViewErrorChanged?.call(failed);
+    }
+
+    Future<void> retryMap() async {
+      if (isRetrying.value) return;
+      if (retry == null) {
+        // SDK 준비는 끝났지만 이 지도 뷰를 열지 못했으면 뷰만 다시 만든다.
+        setViewError(false);
+        return;
+      }
+      isRetrying.value = true;
+      final next = await initializeMapOrRetry(retry);
+      if (!context.mounted) return;
+      isRetrying.value = false;
+      if (next == null) ref.read(provider.notifier).state = null;
+    }
+
+    if (retry != null || (isKorea && failedKakaoView.value)) {
+      return _UnavailableMap(
+        padding: unavailablePadding,
+        onRetry: isRetrying.value ? null : retryMap,
+      );
+    }
     if (isKorea) {
       return MapKakaoHook(
         camera: camera,
@@ -52,6 +95,7 @@ class TripMap extends StatelessWidget {
         onTapMap: onTapMap,
         previousDayPin: previousDayPin,
         onTapPin: onTapPin,
+        onMapError: () => setViewError(true),
       );
     }
 
@@ -63,6 +107,58 @@ class TripMap extends StatelessWidget {
       onTapMap: onTapMap,
       previousDayPin: previousDayPin,
       onTapPin: onTapPin,
+    );
+  }
+}
+
+class _UnavailableMap extends StatelessWidget {
+  const _UnavailableMap({required this.onRetry, required this.padding});
+
+  final VoidCallback? onRetry;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final message = Text(
+      l10n.mapUnavailable,
+      textAlign: TextAlign.center,
+      style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+    );
+    final retry = TextButton.icon(
+      onPressed: onRetry,
+      icon: onRetry == null
+          ? const CupertinoActivityIndicator()
+          : const Icon(CupertinoIcons.refresh),
+      label: Text(l10n.retry),
+    );
+    return ColoredBox(
+      color: colors.bg,
+      child: Padding(
+        padding: padding + const EdgeInsets.symmetric(horizontal: AppSpacing.l),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact =
+                constraints.maxHeight < 100 && constraints.maxWidth >= 360;
+            return Center(
+              child: SingleChildScrollView(
+                child: compact
+                    ? Row(
+                        children: [
+                          Flexible(child: message),
+                          retry,
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [message, retry],
+                      ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

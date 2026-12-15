@@ -26,7 +26,6 @@ class KakaoPlaceResolver implements PlaceResolver {
 
   final Map<String, Future<KakaoSearchPage>> _pendingPages = {};
   final Map<String, DateTime> _offlineRetryAt = {};
-  bool _isQuotaExceeded = false;
 
   @override
   Future<PlaceResolution> resolve(ResolveRequest request) async {
@@ -44,14 +43,17 @@ class KakaoPlaceResolver implements PlaceResolver {
     final query = request.userQuery ?? request.userLabel;
     if (query == null || query.isEmpty) return const NotFound();
 
-    if (_isQuotaExceeded) return const QuotaExceeded();
     final retryAt = _offlineRetryAt[query];
     if (retryAt != null && _now().isBefore(retryAt)) return const Offline();
 
-    for (var page = 1; page <= kKakaoMaxResolvePages; page++) {
+    // 검색 화면에서 근처 결과가 적으면 전국 결과까지 이어서 보여 준다.
+    // 재조회도 같은 검색어로 범위를 넓히되 두 범위를 합쳐 요청 수를 제한한다.
+    GeoPoint? center = request.center;
+    var page = 1;
+    for (var attempt = 0; attempt < kKakaoMaxResolvePages; attempt++) {
       final KakaoSearchPage result;
       try {
-        result = await _fetchPage(query, request.center, page);
+        result = await _fetchPage(query, center, page);
       } on SearchException catch (error) {
         return _resolutionForFailure(error, query);
       }
@@ -65,21 +67,27 @@ class KakaoPlaceResolver implements PlaceResolver {
         languageCode: request.languageCode,
       );
       if (match != null) return Resolved(match);
-      if (result.isEnd) break;
+      if (result.isEnd) {
+        if (center == null) break;
+        center = null;
+        page = 1;
+      } else {
+        page++;
+      }
     }
     return const NotFound();
   }
 
-  Future<KakaoSearchPage> _fetchPage(String query, GeoPoint center, int page) {
-    final key = '$query|${center.lat},${center.lng}|$page';
+  Future<KakaoSearchPage> _fetchPage(String query, GeoPoint? center, int page) {
+    final key = '$query|${center?.lat},${center?.lng}|$page';
     return _pendingPages.putIfAbsent(key, () async {
       try {
         return await _search.searchKakaoPage(
           query,
           options: KakaoSearchOptions(
-            centerLat: center.lat,
-            centerLng: center.lng,
-            radiusMeters: kKakaoResolveRadiusMeters,
+            centerLat: center?.lat,
+            centerLng: center?.lng,
+            radiusMeters: center == null ? null : kKakaoResolveRadiusMeters,
             page: page,
             size: kKakaoResolvePageSize,
           ),
@@ -116,7 +124,6 @@ class KakaoPlaceResolver implements PlaceResolver {
         _offlineRetryAt[query] = _now().add(kOfflineRetryBackoff);
         return const Offline();
       case SearchFailure.quotaExceeded:
-        _isQuotaExceeded = true;
         return const QuotaExceeded();
       case SearchFailure.notFound:
         return const NotFound();

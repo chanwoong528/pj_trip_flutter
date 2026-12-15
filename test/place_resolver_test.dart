@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pj_trip/db/google_coord_cache.dart';
+import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/services/place_resolver/google_place_resolver.dart';
@@ -143,6 +145,32 @@ void main() {
       ]);
     });
 
+    test('근처에 일치하는 ID가 없으면 같은 검색어로 전국에서 담은 장소도 찾는다', () async {
+      final requests = <http.Request>[];
+      final resolver = resolverWith(
+        MockClient((request) async {
+          requests.add(request);
+          final isNearby = request.url.queryParameters.containsKey('radius');
+          return _json({
+            'documents': [_kakaoDocument(isNearby ? 'local' : 'far', '같은 이름')],
+            'meta': {'is_end': true},
+          });
+        }),
+      );
+
+      final result = await resolver.resolve(
+        _kakaoRequest('far', query: '여행 중 들를 곳'),
+      );
+      expect(result, isA<Resolved>());
+      expect(requests, hasLength(2));
+      final nationwide = requests.last.url.queryParameters;
+      expect(nationwide['query'], '여행 중 들를 곳');
+      expect(nationwide['page'], '1');
+      expect(nationwide.keys, isNot(contains('radius')));
+      expect(nationwide.keys, isNot(contains('x')));
+      expect(nationwide.keys, isNot(contains('y')));
+    });
+
     test('마지막 페이지까지 없으면 NotFound, 최대 3페이지에서 멈춘다', () async {
       final requests = <http.Request>[];
       final endless = {
@@ -168,13 +196,24 @@ void main() {
       expect(requests, isEmpty);
     });
 
-    test('429면 QuotaExceeded, 그 세션에서는 더 호출하지 않는다', () async {
+    test('429 후에는 대기 시간이 끝나야 같은 앱에서 조회를 재개한다', () async {
+      var now = DateTime(2026, 12, 15);
       var callCount = 0;
-      final resolver = resolverWith(
-        MockClient((request) async {
-          callCount++;
-          return _json({'errorType': 'RequestThrottled'}, status: 429);
-        }),
+      final resolver = KakaoPlaceResolver(
+        cache: cache,
+        search: ServiceSearch(
+          kakaoRestApiKey: 'test-key',
+          now: () => now,
+          client: MockClient((request) async {
+            callCount++;
+            if (callCount == 1) {
+              return _json({'errorType': 'RequestThrottled'}, status: 429);
+            }
+            return _json({
+              'documents': [_kakaoDocument('2', '광안리')],
+            });
+          }),
+        ),
       );
 
       expect(await resolver.resolve(_kakaoRequest('1')), isA<QuotaExceeded>());
@@ -183,6 +222,12 @@ void main() {
         isA<QuotaExceeded>(),
       );
       expect(callCount, 1);
+      now = now.add(kQuotaCooldown);
+      expect(
+        await resolver.resolve(_kakaoRequest('2', query: '광안리')),
+        isA<Resolved>(),
+      );
+      expect(callCount, 2);
     });
 
     test('연결이 없으면 Offline, 잠시 같은 검색어를 다시 시도하지 않는다', () async {
@@ -223,6 +268,102 @@ void main() {
         now: () => now,
       );
     }
+
+    test('구글 장소의 검색어가 있으면 목록은 캐시를 쓰고 상세를 열 때만 상호를 요청한다', () async {
+      const place = ModelPlace(
+        id: 1,
+        tripId: 1,
+        placeOrder: 0,
+        provider: PlaceProvider.google,
+        providerPlaceId: 'g1',
+        userQuery: '도쿄 타워',
+      );
+      ResolveRequest query({bool? needTitle}) => ResolveRequest.of(
+        place,
+        center: _tokyo,
+        languageCode: 'ko',
+        needTitle: needTitle,
+      );
+      await coordCache.put('g1', _tokyo);
+      final masks = <String?>[];
+      final resolver = resolverWith(
+        MockClient((request) async {
+          masks.add(request.headers['X-Goog-FieldMask']);
+          return _json({
+            'displayName': {'text': '도쿄타워'},
+            'location': {'latitude': 35.6, 'longitude': 139.7},
+          });
+        }),
+      );
+      expect((await resolver.resolve(query())).point, _tokyo);
+      expect(masks, isEmpty);
+      await resolver.resolve(query(needTitle: true));
+      expect(masks, ['displayName,formattedAddress,location']);
+      await resolver.resolve(query());
+      expect(masks, hasLength(1));
+    });
+
+    test('동일 장소 상세를 이미 요청했으면 목록용 좌표를 따로 요청하지 않는다', () async {
+      final received = Completer<void>();
+      final response = Completer<http.Response>();
+      var calls = 0;
+      final resolver = resolverWith(
+        MockClient((request) async {
+          calls++;
+          if (!received.isCompleted) received.complete();
+          return response.future;
+        }),
+      );
+      final detail = resolver.resolve(_googleRequest('g1', needTitle: true));
+      await received.future;
+      final map = resolver.resolve(_googleRequest('g1', needTitle: false));
+      // 지도 쪽 캐시 읽기가 끝날 때까지 상세 응답을 보류한다.
+      await coordCache.get('g1');
+      response.complete(
+        _json({
+          'displayName': {'text': '전망대'},
+          'location': {'latitude': 35.6, 'longitude': 139.7},
+        }),
+      );
+      expect((await map).point, (await detail).point);
+      expect(calls, 1);
+    });
+
+    test('늦은 좌표 응답이 먼저 받은 상세 결과나 좌표 캐시를 덮어쓰지 않는다', () async {
+      final received = Completer<void>();
+      final pointOnly = Completer<http.Response>();
+      var calls = 0;
+      final resolver = resolverWith(
+        MockClient((request) async {
+          calls++;
+          if (request.headers['X-Goog-FieldMask'] == 'location') {
+            received.complete();
+            return pointOnly.future;
+          }
+          return _json({
+            'displayName': {'text': '전망대'},
+            'formattedAddress': '도쿄',
+            'location': {'latitude': 35.6, 'longitude': 139.7},
+          });
+        }),
+      );
+      final map = resolver.resolve(_googleRequest('g1', needTitle: false));
+      await received.future;
+      final details = _googleRequest('g1', needTitle: true);
+      await resolver.resolve(details);
+      pointOnly.complete(
+        _json({
+          'location': {'latitude': 1, 'longitude': 2},
+        }),
+      );
+      expect((await map).point, const GeoPoint(35.6, 139.7));
+      expect(await coordCache.get('g1'), const GeoPoint(35.6, 139.7));
+      expect(
+        ((await resolver.resolve(details)) as Resolved).place.title,
+        '전망대',
+      );
+      expect(calls, 2);
+    });
 
     test('이름이 필요 없고 유효한 좌표 캐시가 있으면 호출하지 않는다', () async {
       await coordCache.put('g1', const GeoPoint(35.6586, 139.7454));
@@ -288,6 +429,43 @@ void main() {
         requests.single.headers['X-Goog-FieldMask'],
         'displayName,formattedAddress,location',
       );
+    });
+
+    test('상세 조회의 범위 밖 좌표는 캐시를 오염시키지 않고 기존 위치를 남긴다', () async {
+      await coordCache.put('g1', _tokyo);
+      final resolver = resolverWith(
+        MockClient(
+          (_) async => _json({
+            'displayName': {'text': '잘못된 좌표'},
+            'location': {'latitude': 137, 'longitude': 139},
+          }),
+        ),
+      );
+      final result = await resolver.resolve(
+        _googleRequest('g1', needTitle: true),
+      );
+      expect(result, isA<LookupFailed>());
+      expect(result.point, _tokyo);
+      expect(await coordCache.get('g1'), _tokyo);
+      await coordCache.put('g1', const GeoPoint(32, -250));
+      expect(await coordCache.get('g1'), _tokyo);
+    });
+
+    test('상세 이름의 형식이 잘못돼도 유효한 위치는 지도에 쓸 수 있다', () async {
+      final resolver = resolverWith(
+        MockClient(
+          (_) async => _json({
+            'displayName': 'invalid',
+            'location': {'latitude': _tokyo.lat, 'longitude': _tokyo.lng},
+          }),
+        ),
+      );
+      final result = await resolver.resolve(
+        _googleRequest('g1', needTitle: true),
+      );
+      expect(result, isA<LookupFailed>());
+      expect(result.point, _tokyo);
+      expect(await coordCache.get('g1'), _tokyo);
     });
 
     test('404면 NotFound', () async {

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
-import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
 import 'package:pj_trip/components/ui/day_choice_chips.dart';
 import 'package:pj_trip/components/ui/google_attribution.dart';
@@ -55,6 +54,7 @@ class BotSheetSavePlace extends HookWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final isSaving = useState(false);
+    final saveFailed = useState(false);
     final labelController = useTextEditingController();
     final selectedTripId = useState(initialTripId);
     final selectedTrip =
@@ -62,16 +62,20 @@ class BotSheetSavePlace extends HookWidget {
         trips.first;
 
     Future<void> onSavePressed() async {
+      if (isSaving.value) return;
       isSaving.value = true;
+      saveFailed.value = false;
       final label = labelController.text.trim();
       try {
         await onSave(label.isEmpty ? null : label, selectedTrip.id);
-        if (context.mounted) Navigator.pop(context);
+        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context);
+        }
       } catch (error) {
         logErrorSafely('Failed to save place', error);
         if (!context.mounted) return;
         isSaving.value = false;
-        showAppSnackBar(context, l10n.errorOccurred, isError: true);
+        saveFailed.value = true;
       }
     }
 
@@ -126,22 +130,35 @@ class BotSheetSavePlace extends HookWidget {
                 selectedTripId: selectedTrip.id,
                 tripLabelOf: tripLabelOf,
                 chipLabelOf: tripChipLabelOf,
-                onSelected: (tripId) => selectedTripId.value = tripId,
+                onSelected: (tripId) {
+                  if (!isSaving.value) selectedTripId.value = tripId;
+                },
               ),
               const SizedBox(height: AppSpacing.l),
               _SavableFields(
                 hintTitle: candidate.title,
                 labelController: labelController,
+                enabled: !isSaving.value,
               ),
             ] else
               _NoticeText(text: l10n.longPressKoreaNotice),
             const SizedBox(height: AppSpacing.xxl),
+            if (saveFailed.value) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  l10n.errorOccurred,
+                  style: AppTextStyles.caption.copyWith(color: colors.danger),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s),
+            ],
             // 화면을 끝내는 행동(담기)은 주 버튼, 길찾기는 부가 행동이라 글자 버튼이다.
             saveButton,
             if (onDirections != null)
               Center(
                 child: TextButton.icon(
-                  onPressed: onDirections,
+                  onPressed: isSaving.value ? null : onDirections,
                   icon: const Icon(CupertinoIcons.arrow_turn_up_right),
                   label: Text(l10n.directions),
                 ),
@@ -157,10 +174,12 @@ class _SavableFields extends StatelessWidget {
   const _SavableFields({
     required this.hintTitle,
     required this.labelController,
+    required this.enabled,
   });
 
   final String hintTitle;
   final TextEditingController labelController;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +193,7 @@ class _SavableFields extends StatelessWidget {
         FieldLabel(
           label: l10n.myLabel,
           child: TextField(
+            enabled: enabled,
             controller: labelController,
             maxLength: _labelMaxLength,
             textInputAction: TextInputAction.done,

@@ -16,6 +16,7 @@ class CustomTextField extends StatelessWidget {
     this.onChanged,
     this.onSubmitted,
     this.isFilled = true,
+    this.enabled = true,
     this.focusNode,
   });
 
@@ -28,6 +29,7 @@ class CustomTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool isFilled;
+  final bool enabled;
   final FocusNode? focusNode;
 
   @override
@@ -37,6 +39,7 @@ class CustomTextField extends StatelessWidget {
 
     return TextField(
       controller: controller,
+      enabled: enabled,
       focusNode: focusNode,
       keyboardType: keyboardType,
       textInputAction: textInputAction,

@@ -10,6 +10,7 @@ import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/custom_text_field.dart';
 import 'package:pj_trip/components/ui/start_date_field.dart';
 import 'package:pj_trip/constant/app_theme.dart';
+import 'package:pj_trip/constant/constant.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
@@ -18,6 +19,7 @@ import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/screens/screen_map.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/camera_math.dart';
 import 'package:pj_trip/utils/geo.dart';
@@ -36,6 +38,57 @@ const double _stepperValueMinWidth = 56;
 /// 기간을 건드리지 않아도 만들 수 있도록 1일로 시작한다. 지도에서 일차를 쉽게 늘릴 수 있다.
 const int defaultTripDays = 1;
 
+/// [createOrReopenTravel]의 결과.
+sealed class CreateTravelOutcome {
+  const CreateTravelOutcome();
+}
+
+/// 저장하고 열었다.
+class TravelOpened extends CreateTravelOutcome {
+  const TravelOpened(this.travelId);
+
+  final int travelId;
+}
+
+/// 저장은 됐지만 열지 못했다. 다시 시도할 때는 이 ID를 연다.
+class TravelSavedButNotOpened extends CreateTravelOutcome {
+  const TravelSavedButNotOpened(this.travelId);
+
+  final int travelId;
+}
+
+/// 저장 자체가 실패했다. 아무것도 만들어지지 않았다.
+class TravelCreateFailed extends CreateTravelOutcome {
+  const TravelCreateFailed();
+}
+
+/// 여행을 만들고 연다. [savedTravelId]가 있으면 새로 만들지 않고 그 여행을 다시 연다.
+///
+/// 만들기와 열기의 실패를 나눠, 열기만 실패했을 때 다시 눌러 같은 여행이 두 번 생기지 않게 한다.
+Future<CreateTravelOutcome> createOrReopenTravel({
+  required int? savedTravelId,
+  required Future<int> Function() create,
+  required Future<void> Function(int travelId) open,
+}) async {
+  var travelId = savedTravelId;
+  if (travelId == null) {
+    try {
+      travelId = await create();
+    } catch (error) {
+      logErrorSafely('Failed to create travel', error);
+      return const TravelCreateFailed();
+    }
+  }
+
+  try {
+    await open(travelId);
+    return TravelOpened(travelId);
+  } catch (error) {
+    logErrorSafely('Failed to open the created travel', error);
+    return TravelSavedButNotOpened(travelId);
+  }
+}
+
 /// 여행 만들기: 여행지(도시)를 검색해 고르고, 이름·기간·시작일을 입력한다.
 /// 이름은 고른 도시명으로 채우고, 기간은 1일이 기본이며 시작일은 선택이다.
 class ScreenTravelHook extends HookConsumerWidget {
@@ -48,10 +101,17 @@ class ScreenTravelHook extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    final serviceSearch = useMemoized(ServiceSearch.new);
+    final serviceSearch = ref.watch(serviceSearchProvider);
+    final languageCode = Localizations.localeOf(context).languageCode;
 
     final destination = useState<PlaceCandidate?>(presetDestination);
     final searchController = useTextEditingController();
+    final searchFocus = useFocusNode();
+    final query = useListenableSelector(
+      searchController,
+      () => searchController.text.trim(),
+    );
+    final latestRequestId = useRef(0);
     final travelNameController = useTextEditingController(
       text: presetDestination?.title ?? '',
     );
@@ -62,37 +122,56 @@ class ScreenTravelHook extends HookConsumerWidget {
     final searchResults = useState<List<PlaceCandidate>>([]);
     final isSearching = useState(false);
     final isSaving = useState(false);
+    // 저장은 됐지만 열지 못한 여행. 있으면 만들기 버튼이 새로 만들지 않고 이 여행을 연다.
+    final savedTravelId = useState<int?>(null);
+    final canEdit = !isSaving.value && savedTravelId.value == null;
 
     void showMessage(String message, {bool isError = false}) {
       showAppSnackBar(context, message, isError: isError);
     }
 
-    // Nominatim 정책상 타이핑마다가 아니라 검색을 제출했을 때만 호출한다.
+    void resetSearch() {
+      latestRequestId.value++;
+      isSearching.value = false;
+      searchResults.value = const [];
+    }
+
+    // 사용자가 검색을 제출할 때만 호출하고, 입력을 바꾸면 이전 응답을 무시한다.
     Future<void> onSearchCity() async {
-      final query = searchController.text.trim();
-      if (query.isEmpty) return;
+      final submittedQuery = searchController.text.trim();
+      if (isSearching.value || !canEdit) return;
+      if (submittedQuery.isEmpty) {
+        searchFocus.requestFocus();
+        return;
+      }
+      final requestId = ++latestRequestId.value;
+      bool isLatest() => context.mounted && latestRequestId.value == requestId;
 
       FocusManager.instance.primaryFocus?.unfocus();
       isSearching.value = true;
+      searchResults.value = const [];
       try {
         final results = await serviceSearch.searchCity(
-          query,
-          languageCode: Localizations.localeOf(context).languageCode,
+          submittedQuery,
+          languageCode: languageCode,
         );
-        if (!context.mounted) return;
+        if (!isLatest()) return;
         searchResults.value = results;
         if (results.isEmpty) showMessage(l10n.noSearchResults);
       } on SearchException catch (error) {
-        debugPrint('City search failed: $error');
+        if (!isLatest()) return;
+        logErrorSafely('City search failed', error);
         showMessage(searchErrorMessage(l10n, error), isError: true);
       } finally {
-        if (context.mounted) isSearching.value = false;
+        if (isLatest()) isSearching.value = false;
       }
     }
 
     void onSelectCity(PlaceCandidate city) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      resetSearch();
+      searchController.clear();
       destination.value = city;
-      searchResults.value = [];
       if (!isNameEditedByUser.value) travelNameController.text = city.title;
     }
 
@@ -103,7 +182,7 @@ class ScreenTravelHook extends HookConsumerWidget {
 
     Future<void> onCreateTravel() async {
       final selectedDestination = destination.value;
-      if (selectedDestination == null) return;
+      if (selectedDestination == null || isSaving.value) return;
 
       final travelName = travelNameController.text.trim();
       if (travelName.isEmpty) {
@@ -114,27 +193,37 @@ class ScreenTravelHook extends HookConsumerWidget {
       // await 뒤에는 화면이 이미 닫혔을 수 있으므로 ref는 미리 읽어 둔다.
       final repository = ref.read(travelRepositoryProvider);
       final currentTravel = ref.read(currentTravelProvider.notifier);
+      FocusManager.instance.primaryFocus?.unfocus();
       isSaving.value = true;
-      try {
-        final travelId = await repository.createTravel(
+      final outcome = await createOrReopenTravel(
+        savedTravelId: savedTravelId.value,
+        create: () => repository.createTravel(
           travelName: travelName,
           destination: selectedDestination,
           dayCount: dayCount.value,
           startDate: startDate.value,
-        );
+        ),
         // 화면이 닫혔어도 홈 목록은 갱신되도록 커밋 직후 바로 다시 읽는다(목록 무효화 포함).
-        await currentTravel.selectById(travelId);
-        if (!context.mounted) return;
+        open: currentTravel.selectById,
+      );
+      if (!context.mounted) return;
 
-        showMessage(l10n.successCreate);
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const ScreenMapHook()),
-        );
-      } catch (error) {
-        logErrorSafely('Failed to create travel', error);
-        showMessage(l10n.errorOccurred, isError: true);
-        if (context.mounted) isSaving.value = false;
+      switch (outcome) {
+        case TravelOpened():
+          // 이전 안내가 지도 하단의 첫 장소 검색 버튼을 가리지 않게 한다.
+          ScaffoldMessenger.of(context).clearSnackBars();
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const ScreenMapHook()),
+          );
+        case TravelSavedButNotOpened(:final travelId):
+          // 다시 누르면 새로 만들지 않고 이 여행을 다시 연다.
+          savedTravelId.value = travelId;
+          isSaving.value = false;
+          showMessage(l10n.travelSavedOpenFailed, isError: true);
+        case TravelCreateFailed():
+          isSaving.value = false;
+          showMessage(l10n.errorOccurred, isError: true);
       }
     }
 
@@ -166,7 +255,26 @@ class ScreenTravelHook extends HookConsumerWidget {
           Expanded(
             child: CustomTextField(
               controller: searchController,
+              focusNode: searchFocus,
               hintText: l10n.whereTo,
+              enabled: canEdit,
+              onChanged: (_) => resetSearch(),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).deleteButtonTooltip,
+                      icon: const Icon(
+                        CupertinoIcons.xmark_circle_fill,
+                        size: 18,
+                      ),
+                      onPressed: () {
+                        searchController.clear();
+                        resetSearch();
+                        searchFocus.requestFocus();
+                      },
+                    ),
               isFilled: false,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => onSearchCity(),
@@ -179,7 +287,7 @@ class ScreenTravelHook extends HookConsumerWidget {
             )
           else
             IconButton(
-              onPressed: onSearchCity,
+              onPressed: canEdit ? onSearchCity : null,
               tooltip: l10n.whereTo,
               icon: Icon(CupertinoIcons.search, color: colors.inkSub),
             ),
@@ -188,6 +296,14 @@ class ScreenTravelHook extends HookConsumerWidget {
       ),
     );
 
+    // 기본 여행지는 기기에 있어 통신이 끊겨도 선택할 수 있다.
+    final quickCities = representativeCities
+        .where(
+          (city) =>
+              city.name.contains(query) ||
+              city.englishName.toLowerCase().contains(query.toLowerCase()),
+        )
+        .toList();
     final searchResultList = ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _searchResultsMaxHeight),
       child: FloatingSurface(
@@ -266,7 +382,7 @@ class ScreenTravelHook extends HookConsumerWidget {
                   Expanded(
                     child: Stack(
                       children: [
-                        if (selectedDestination != null)
+                        if (selectedDestination != null && query.isEmpty)
                           Align(
                             alignment: Alignment.bottomCenter,
                             child: _FormSheet(
@@ -281,17 +397,46 @@ class ScreenTravelHook extends HookConsumerWidget {
                                 onStartDateChanged: (date) =>
                                     startDate.value = date,
                                 isSaving: isSaving.value,
+                                isSavedButNotOpened:
+                                    savedTravelId.value != null,
                                 onSubmit: onCreateTravel,
                               ),
                             ),
                           ),
-                        // 검색 결과는 입력 시트 위에 뜬다.
+                        if ((selectedDestination == null || query.isNotEmpty) &&
+                            searchResults.value.isEmpty &&
+                            quickCities.isNotEmpty)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: _FormSheet(
+                              child: FieldLabel(
+                                label: l10n.quickDestinations,
+                                child: Wrap(
+                                  spacing: AppSpacing.s,
+                                  children: [
+                                    for (final city in quickCities)
+                                      ActionChip(
+                                        label: Text(city.nameFor(languageCode)),
+                                        onPressed: () => onSelectCity(
+                                          city.toPlaceCandidate(
+                                            languageCode: languageCode,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         if (searchResults.value.isNotEmpty)
-                          Positioned(
-                            top: 0,
-                            left: _searchSidePadding,
-                            right: _searchSidePadding,
-                            child: searchResultList,
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: _searchSidePadding,
+                              ),
+                              child: searchResultList,
+                            ),
                           ),
                       ],
                     ),
@@ -351,6 +496,7 @@ class TravelCreateForm extends HookWidget {
     required this.startDate,
     required this.onStartDateChanged,
     required this.isSaving,
+    this.isSavedButNotOpened = false,
     required this.onSubmit,
   });
 
@@ -364,6 +510,9 @@ class TravelCreateForm extends HookWidget {
   final DateTime? startDate;
   final ValueChanged<DateTime?> onStartDateChanged;
   final bool isSaving;
+
+  /// 여행은 저장됐지만 열지 못했을 때. 버튼이 "다시 열기"로 바뀐다.
+  final bool isSavedButNotOpened;
   final VoidCallback onSubmit;
 
   @override
@@ -371,6 +520,7 @@ class TravelCreateForm extends HookWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final isStartDateExpanded = useState(startDate != null);
+    final canEdit = !isSaving && !isSavedButNotOpened;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -400,34 +550,53 @@ class TravelCreateForm extends HookWidget {
           label: l10n.tripNameLabel,
           child: TextField(
             controller: nameController,
+            enabled: canEdit,
             onChanged: onNameChanged,
             textInputAction: TextInputAction.done,
             style: AppTextStyles.body.copyWith(color: colors.ink),
           ),
         ),
         const SizedBox(height: AppSpacing.l),
-        TripDaysStepper(dayCount: dayCount, onChanged: onDayCountChanged),
+        TripDaysStepper(
+          dayCount: dayCount,
+          onChanged: canEdit ? onDayCountChanged : null,
+        ),
         const SizedBox(height: AppSpacing.s),
         if (isStartDateExpanded.value)
-          StartDateField(
-            date: startDate,
-            dayCount: dayCount,
-            onChanged: onStartDateChanged,
+          IgnorePointer(
+            ignoring: !canEdit,
+            child: StartDateField(
+              date: startDate,
+              dayCount: dayCount,
+              onChanged: onStartDateChanged,
+            ),
           )
         else
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               style: TextButton.styleFrom(padding: EdgeInsets.zero),
-              onPressed: () => isStartDateExpanded.value = true,
+              onPressed: canEdit
+                  ? () => isStartDateExpanded.value = true
+                  : null,
               child: Text(l10n.setStartDate),
             ),
           ),
         const SizedBox(height: AppSpacing.l),
+        if (isSavedButNotOpened) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              l10n.travelSavedOpenFailed,
+              style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s),
+        ],
         PrimaryButton(
           onPressed: onSubmit,
           isLoading: isSaving,
-          label: l10n.createTrip,
+          label: isSavedButNotOpened ? l10n.reopenTrip : l10n.createTrip,
         ),
       ],
     );
@@ -443,14 +612,14 @@ class TripDaysStepper extends StatelessWidget {
   });
 
   final int dayCount;
-  final ValueChanged<int> onChanged;
+  final ValueChanged<int>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    final canDecrease = dayCount > minTripDays;
-    final canIncrease = dayCount < maxTripDays;
+    final canDecrease = onChanged != null && dayCount > minTripDays;
+    final canIncrease = onChanged != null && dayCount < maxTripDays;
     final dayCountText = l10n.tripDayCount(dayCount);
 
     return Row(
@@ -462,7 +631,7 @@ class TripDaysStepper extends StatelessWidget {
           ),
         ),
         CircleIconButton(
-          onPressed: canDecrease ? () => onChanged(dayCount - 1) : null,
+          onPressed: canDecrease ? () => onChanged!(dayCount - 1) : null,
           tooltip: l10n.decreaseDay,
           icon: Icons.remove_rounded,
         ),
@@ -480,7 +649,7 @@ class TripDaysStepper extends StatelessWidget {
           ),
         ),
         CircleIconButton(
-          onPressed: canIncrease ? () => onChanged(dayCount + 1) : null,
+          onPressed: canIncrease ? () => onChanged!(dayCount + 1) : null,
           tooltip: l10n.increaseDay,
           icon: Icons.add_rounded,
         ),

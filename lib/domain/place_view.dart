@@ -11,6 +11,7 @@ enum PlaceStatus {
   offline,
   notFound,
   quotaExceeded,
+  nameOnly,
   unlinked,
   failed,
 }
@@ -52,16 +53,21 @@ class PlaceView {
   bool get showsPinIcon =>
       isCategoryAutomatic && place.provider == PlaceProvider.pin;
 
-  /// 사용자 이름 → 실시간 상호 → "장소 N".
+  /// 사용자 이름 → 실시간 상호 → 사용자가 친 검색어 → "장소 N".
+  /// 실시간 상호는 화면 표시에만 쓰고 저장하지 않는다.
   String displayTitle(String Function(int order) placeLabel) {
-    return place.userLabel ?? liveTitle ?? placeLabel(order);
+    return place.userLabel ?? liveTitle ?? place.userQuery ?? placeLabel(order);
   }
 
   /// 지도에 그릴 좌표: 사용자 핀 → 실시간 좌표 → 허용된 캐시 좌표.
   GeoPoint? get mapPoint => place.pin ?? resolution?.point;
 
   PlaceStatus get status {
-    if (place.provider == PlaceProvider.unlinked) return PlaceStatus.unlinked;
+    if (place.provider == PlaceProvider.unlinked) {
+      return place.userLabel == null
+          ? PlaceStatus.unlinked
+          : PlaceStatus.nameOnly;
+    }
     return switch (resolution) {
       null => PlaceStatus.loading,
       Resolved() || LocalOnly() => PlaceStatus.ready,
@@ -75,7 +81,9 @@ class PlaceView {
 
   /// 위치를 다시 연결하라고 안내해야 하는 상태.
   bool get needsRelink =>
-      status == PlaceStatus.unlinked || status == PlaceStatus.notFound;
+      status == PlaceStatus.nameOnly ||
+      status == PlaceStatus.unlinked ||
+      status == PlaceStatus.notFound;
 }
 
 String? _nonEmpty(String? value) {

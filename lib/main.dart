@@ -11,6 +11,7 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/app_database.dart';
 import 'package:pj_trip/db/google_coord_cache.dart';
 import 'package:pj_trip/db/photo_repository.dart';
+import 'package:pj_trip/db/planning_store.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/launch_record.dart';
 import 'package:pj_trip/screens/screen_home.dart';
@@ -74,6 +75,7 @@ Future<Widget> initializeApp({
   return ProviderScope(
     overrides: [
       databaseProvider.overrideWithValue(database),
+      planningStoreProvider.overrideWithValue(PlanningStore(database)),
       googleCoordCacheProvider.overrideWithValue(coordCache),
       mapRetryProvider(true).overrideWith((_) => kakaoRetry),
       mapRetryProvider(false).overrideWith((_) => googleRetry),

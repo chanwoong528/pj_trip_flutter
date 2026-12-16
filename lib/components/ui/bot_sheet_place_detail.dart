@@ -409,9 +409,18 @@ class BotSheetPlaceDetail extends HookWidget {
                     children: [
                       Expanded(
                         child: FieldLabel(
-                          label: l10n.visitTime,
+                          label:
+                              place.timeEstimated &&
+                                  place.visitTime == visitTime.value
+                              ? l10n.paceEstimateLabel
+                              : l10n.visitTime,
                           child: _VisitTimeField(
-                            visitTime: visitTime.value,
+                            visitTime:
+                                place.timeEstimated &&
+                                    place.visitTime == visitTime.value &&
+                                    selectedTripId.value != place.tripId
+                                ? null
+                                : visitTime.value,
                             isEnabled: isEditable,
                             onPick: onPickTime,
                             onClear: () => visitTime.value = null,
@@ -458,6 +467,15 @@ class BotSheetPlaceDetail extends HookWidget {
                       ),
                     ],
                   ),
+                  if (place.timeEstimated &&
+                      place.visitTime == visitTime.value &&
+                      selectedTripId.value != place.tripId)
+                    Text(
+                      l10n.pacePlaceShift,
+                      style: AppTextStyles.caption.copyWith(
+                        color: colors.inkSub,
+                      ),
+                    ),
                   if (place.timeLocked) ...[
                     const SizedBox(height: AppSpacing.s),
                     Row(

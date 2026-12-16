@@ -15,6 +15,7 @@ import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/l10n/gen/app_localizations_en.dart';
 import 'package:pj_trip/l10n/gen/app_localizations_ko.dart';
 import 'package:pj_trip/services/service_share.dart';
+import 'package:pj_trip/services/course_reader.dart';
 
 const _travel = ModelTravel(
   id: 1,
@@ -131,6 +132,8 @@ Future<void> _open(
   bool english = false,
   ModelTravel travel = _travel,
   RenamePlace? rename,
+  bool editTime = false,
+  int? initialDayId,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -146,8 +149,27 @@ Future<void> _open(
                 await showSharePreview(
                   context,
                   travel: travel,
+                  onSchedule: editTime
+                      ? (before, after) async {
+                          expect(before.id, after.id);
+                          expect(after.places.first.visitTime, isNull);
+                        }
+                      : null,
+                  onSaveTimes: editTime
+                      ? ({
+                          required travelId,
+                          required tripId,
+                          required expected,
+                          required changes,
+                          required expectedLocks,
+                          required lockChanges,
+                          required expectedEstimates,
+                          required estimates,
+                        }) async => fail('계산 설정 지원 경로에서 일차 단위 저장을 사용한다')
+                      : null,
                   onRenamePlace: rename ?? (_, _) async {},
                   appShareUrl: '',
+                  initialDayId: initialDayId,
                 ),
               );
             },
@@ -163,6 +185,49 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets('지도에서 연 공유는 선택한 일차와 길찾기로 시작하고 사용자가 안내를 선택할 수 있다', (t) async {
+    await _open(t, (_) {}, initialDayId: 1);
+    expect(_preview(t), contains('[1일차]'));
+    expect(_preview(t), isNot(contains('[2일차]')));
+    expect(_preview(t), contains('https://map.kakao.com/link/to/145'));
+    expect(_preview(t), isNot(contains('트립 스케줄러')));
+    expect(_preview(t), isNot(contains('개인 예약 번호')));
+    final guide = find.text('코스 받는 법 함께 보내기');
+    await t.ensureVisible(guide);
+    await t.pumpAndSettle();
+    await t.tap(guide);
+    await t.pumpAndSettle();
+    final text = _preview(t);
+    expect(text, contains('코스 받기'));
+    expect(readSharedCourse(text).stops.length, 4);
+    final all = find.text(AppLocalizationsKo().shareAllDays);
+    await t.ensureVisible(all);
+    await t.pumpAndSettle();
+    await t.tap(all);
+    await t.pumpAndSettle();
+    expect(_preview(t), contains('[2일차]'));
+  });
+
+  testWidgets('빈 일차의 공유 버튼이 다른 날 일정을 몰래 선택하지 않는다', (t) async {
+    final empty = _travel.copyWith(
+      trips: [
+        _travel.trips.first,
+        _travel.trips.last.copyWith(places: []),
+      ],
+    );
+    await _open(t, (_) {}, initialDayId: 2, travel: empty);
+    expect(find.byKey(const ValueKey('share-preview-text')), findsNothing);
+    expect(find.text(AppLocalizationsKo().shareCurrentEmpty), findsOneWidget);
+    await t.tap(find.text(AppLocalizationsKo().shareAllDays));
+    await t.pumpAndSettle();
+    expect(_preview(t), contains('[1일차]'));
+  });
+  testWidgets('이미 사라진 일차를 요청하면 전체 여행을 대신 전송하지 않는다', (t) async {
+    await _open(t, (_) {}, initialDayId: 9876);
+    expect(find.text(AppLocalizationsKo().routeStale), findsOneWidget);
+    expect(find.byKey(const ValueKey('share-preview-text')), findsNothing);
+    expect(find.text(AppLocalizationsKo().shareSend), findsNothing);
+  });
   final ko = AppLocalizationsKo();
 
   test('본문의 실제 지도 링크를 기준으로 빠진 번호와 사용자 이름을 수집한다', () {
@@ -220,6 +285,66 @@ void main() {
     }
   });
 
+  test('간결한 일정은 장소 목록 뒤에 선택한 길찾기만 붙이고 수신 시 같은 행에만 연결한다', () {
+    for (final locale in ['ko', 'en']) {
+      final l = locale == 'ko' ? AppLocalizationsKo() : AppLocalizationsEn();
+      final short = buildItineraryText(
+        travel: _travel,
+        dayLabel: l.dayLabel,
+        placeLabel: l.placeLabel,
+        localeName: locale,
+        onlyDirectionsId: 3,
+      );
+      expect('https://'.allMatches(short), hasLength(1));
+      final heading = '[${l.directions}]';
+      expect(short.indexOf(heading), greaterThan(short.indexOf('숙소 로비')));
+      final previous = readSharedCourse(short.replaceFirst(heading, '📍'));
+      expect(previous.stops.where((e) => e.linked).single.name, '해변, 입구');
+      expect(short, isNot(contains('개인 예약 번호')));
+      expect(short, isNot(contains('나만의 일기')));
+      final received = readSharedCourse(short);
+      expect(received.stops, hasLength(6));
+      expect(received.stops.where((e) => e.linked).single.name, '해변, 입구');
+      expect(received.stops.first.time, '09:30');
+      expect(
+        () => readSharedCourse(short.replaceFirst('· 3. 해변', '· 2. 해변')),
+        throwsA(isA<CourseInputError>()),
+      );
+    }
+  });
+  testWidgets('공유 중 일차 저장 후 미리보기의 시각과 수정일을 함께 갱신한다', (t) async {
+    final original = _travel.copyWith(modifiedAt: DateTime(2020, 4, 3));
+    await _open(t, (_) {}, initialDayId: 1, travel: original, editTime: true);
+    expect(_preview(t), contains('2020'));
+    Future<void> press(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await press(find.text('시간표'));
+    await press(find.byKey(const ValueKey('timing-clear-1')));
+    await press(find.text('1곳 시간 저장'));
+    await press(find.text('완료'));
+    expect(_preview(t), isNot(contains('2020')));
+    expect(_preview(t), contains('일정 수정'));
+    expect(_preview(t), isNot(contains('09:30')));
+  });
+  testWidgets('한 곳만 공유할 때 고른 범위 밖의 링크는 포함되지 않는다', (t) async {
+    String? sent;
+    await _open(t, (v) => sent = v);
+    await t.tap(find.text('한 곳만'));
+    await t.pumpAndSettle();
+    expect('https://'.allMatches(_preview(t)), hasLength(1));
+    expect(_preview(t), contains('[길찾기] 1일차 · 1. 약속 장소'));
+    await t.tap(find.text('2일차'));
+    await t.pumpAndSettle();
+    expect(_preview(t), isNot(contains('https://')));
+    await t.tap(find.text('보내기'));
+    await t.pumpAndSettle();
+    expect(sent, isNot(contains('약속 장소')));
+  });
   testWidgets('장소 보기에서 길찾기로 바꾸면 확인한 본문 그대로 복사하고 보낸다', (tester) async {
     String? copied;
     String? sent;

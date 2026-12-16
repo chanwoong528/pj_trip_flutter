@@ -8,6 +8,7 @@ import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/day_plan.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/domain/place_view.dart';
@@ -24,6 +25,7 @@ typedef _Write = ({ModelTrip expected, List<int> ids, ModelTrip result});
 
 Future<List<_Write>> _open(
   WidgetTester tester, {
+  ModelTrip? example,
   bool secondTimed = false,
   bool missing = false,
   bool outdated = false,
@@ -37,33 +39,35 @@ Future<List<_Write>> _open(
       : const Size(440, 1100);
   addTearDown(tester.view.reset);
   final writes = <_Write>[];
-  final trip = ModelTrip(
-    id: 36,
-    travelId: 8,
-    tripOrder: 3,
-    tripName: '',
-    journal: '개인 일기',
-    places: [
-      for (final (i, id) in _ids.indexed)
-        ModelPlace(
-          id: id,
-          tripId: 36,
-          placeOrder: i,
-          userLabel: _names[i],
-          provider: missing && i == 1
-              ? PlaceProvider.unlinked
-              : PlaceProvider.pin,
-          pin: missing && i == 1
-              ? null
-              : GeoPoint(37 + _positions[i] * .001, 127),
-          pinSource: missing && i == 1 ? null : PinSource.manualPin,
-          visitTime: i == 2
-              ? '14:00'
-              : (i == 1 && secondTimed ? '11:00' : null),
-          memo: '개인 예약번호',
-        ),
-    ],
-  );
+  final trip =
+      example ??
+      ModelTrip(
+        id: 36,
+        travelId: 8,
+        tripOrder: 3,
+        tripName: '',
+        journal: '개인 일기',
+        places: [
+          for (final (i, id) in _ids.indexed)
+            ModelPlace(
+              id: id,
+              tripId: 36,
+              placeOrder: i,
+              userLabel: _names[i],
+              provider: missing && i == 1
+                  ? PlaceProvider.unlinked
+                  : PlaceProvider.pin,
+              pin: missing && i == 1
+                  ? null
+                  : GeoPoint(37 + _positions[i] * .001, 127),
+              pinSource: missing && i == 1 ? null : PinSource.manualPin,
+              visitTime: i == 2
+                  ? '14:00'
+                  : (i == 1 && secondTimed ? '11:00' : null),
+              memo: '개인 예약번호',
+            ),
+        ],
+      );
   final travel = ModelTravel(
     id: 8,
     travelName: '봄나들이',
@@ -137,6 +141,42 @@ List<String> _displayed(WidgetTester tester) {
 void main() {
   final l = AppLocalizationsKo();
 
+  testWidgets('예약 시각을 지키고 다시 비교한 순서를 저장해도 다음에는 예약이 기본 고정이다', (tester) async {
+    const lng = [129.110, 129.120, 129.112, 129.111, 129.123];
+    const stays = [10, 10, 15, 90, 60];
+    final trip = ModelTrip(
+      id: 36,
+      travelId: 8,
+      tripOrder: 3,
+      tripName: '',
+      places: [
+        for (final (i, x) in lng.indexed)
+          ModelPlace(
+            id: i + 1,
+            tripId: 36,
+            placeOrder: i,
+            provider: PlaceProvider.pin,
+            pin: GeoPoint(35.16, x),
+            pinSource: PinSource.manualPin,
+            userLabel: '장소 $i',
+            visitTime: const {0: '09:00', 2: '10:00', 4: '13:00'}[i],
+          ),
+      ],
+      plan: DayPlan(
+        stops: {for (final (i, n) in stays.indexed) i + 1: StopPlan(stay: n)},
+      ),
+    );
+    final writes = await _open(tester, example: trip);
+    await _tap(tester, l.timedRelease);
+    expect(writes, isEmpty);
+    await _tap(tester, l.routeApply);
+    expect(writes.single.ids, [1, 3, 4, 2, 5]);
+    final saved = writes.single.result.places;
+    expect(saved[1].appointment, '10:00');
+    expect(saved[1].routeLocked, isNull);
+    expect(saved.last.routeLocked, isNull);
+  });
+
   testWidgets('출발지와 시각이 있는 곳을 고정하고, 두 순서를 비교하거나 닫아도 저장하지 않는다', (tester) async {
     final writes = await _open(tester);
     expect(_locked(tester, l.routeLockStart), isTrue);
@@ -158,7 +198,8 @@ void main() {
     await _tap(tester, l.routeSuggested);
     await _tap(tester, l.routeLockEnd);
     expect(_locked(tester, l.routeLockEnd), isTrue);
-    expect(find.text(l.routeNoChange), findsOneWidget);
+    expect(find.text(l.routeOneSlot), findsOneWidget);
+    expect(find.text(l.routeNoChange), findsNothing);
     expect(find.text(l.routeApply), findsNothing);
     expect(_displayed(tester), _names);
     await _tap(tester, l.routeLockStart);
@@ -187,25 +228,23 @@ void main() {
     expect(find.text(l.routeRestored), findsOneWidget);
   });
 
-  testWidgets('시간 고정을 풀어 순서가 뒤집히면 취소할 수 있고 확인한 뒤에만 바꾼다', (tester) async {
+  testWidgets('순서 고정을 풀어도 14시 다음에 11시 예약을 추천하지 않는다', (tester) async {
     final writes = await _open(tester, secondTimed: true);
-    expect(find.text(l.routeNoChange), findsOneWidget);
+    expect(find.text(l.routeOneSlot), findsOneWidget);
     await _tap(tester, l.routeLockTimes);
     expect(_locked(tester, l.routeLockTimes), isFalse);
-    await _tap(tester, l.routeApply);
-    expect(find.text(l.timingConflict), findsOneWidget);
+    expect(_displayed(tester), ['기차역', '산책로', '전망대', '예약 식당']);
+    await _tap(tester, l.routeCurrent);
+    expect(_displayed(tester), _names);
+    await _tap(tester, l.routeSuggested);
     expect(writes, isEmpty);
-    await _tap(tester, l.cancel);
-    expect(writes, isEmpty);
     await _tap(tester, l.routeApply);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text(l.routeApply),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(writes.single.ids, _shorter);
+    expect(find.text(l.timingConflict), findsNothing);
+    expect(writes.single.ids, [41, 56, 17, 93]);
+    expect(writes.single.result.places.map((p) => p.visitTime).nonNulls, [
+      '11:00',
+      '14:00',
+    ]);
     expect(writes.single.expected.places[1].visitTime, '11:00');
     expect(writes.single.expected.places[2].visitTime, '14:00');
   });
@@ -288,7 +327,11 @@ void main() {
     final writes = await _open(tester, narrow: true);
     expect(tester.takeException(), isNull);
     expect(find.text(l.routeApply).hitTestable(), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.scrollUntilVisible(
+      find.text('전망대'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('전망대'), findsOneWidget);
     expect(tester.takeException(), isNull);

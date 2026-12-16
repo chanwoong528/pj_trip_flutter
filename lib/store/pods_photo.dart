@@ -32,13 +32,7 @@ final journalPhotosProvider =
       final grouped = <int, List<ModelPhoto>>{};
       try {
         final db = ref.watch(databaseProvider);
-        final rows = await db.query(
-          'photo',
-          columns: ['id', 'trip_id', 'file_path', 'sort_order', 'created_at'],
-          orderBy: 'trip_id, sort_order, id',
-        );
-        for (final row in rows) {
-          final photo = ModelPhoto.fromMap(row);
+        for (final photo in await PhotoRepository.readPhotos(db)) {
           (grouped[photo.tripId] ??= []).add(photo);
         }
       } on UnimplementedError {

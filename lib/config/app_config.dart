@@ -19,4 +19,12 @@ abstract final class AppConfig {
 
   /// 실제 배포 주소가 준비된 빌드에서만 공유 미리보기에 앱 링크 선택을 제공한다.
   static const String appShareUrl = String.fromEnvironment('APP_SHARE_URL');
+
+  // 이동 시간 조회는 별도로 설정한 빌드에서만 명시적인 사용자 요청으로 실행한다.
+  static const kakaoMobilityKey = String.fromEnvironment(
+    'KAKAO_MOBILITY_API_KEY',
+  );
+  static const googleRoutesKey = String.fromEnvironment(
+    'GOOGLE_ROUTES_API_KEY',
+  );
 }

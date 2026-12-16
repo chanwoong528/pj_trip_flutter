@@ -16,16 +16,18 @@ const double _searchLabelWidth = 94;
 /// 검색창 영역과 [일정 공유] 사이 간격. 검색 실행 버튼으로 읽히지 않게 띄운다.
 const double _searchToShareGap = AppSpacing.m;
 
-enum _MapMenuAction { editTravel, deleteDay }
+enum _MapMenuAction { travelMode, wishlist, editTravel, deleteDay }
 
 /// 지도 위 떠 있는 바: `‹` / 장소 검색 / [일정 공유] / `⋯`.
-/// `⋯` 메뉴에는 여행 정보 수정과 현재 일차 삭제만 둔다.
+/// `⋯` 메뉴에서도 여행 모드와 여행 편집에 접근한다.
 class MapTopBar extends StatelessWidget {
   const MapTopBar({
     super.key,
     required this.onBack,
     required this.onSearch,
     required this.onShare,
+    this.onTravelMode,
+    this.onWishlist,
     required this.onEditTravel,
     required this.onDeleteDay,
   });
@@ -33,6 +35,7 @@ class MapTopBar extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onSearch;
   final VoidCallback onShare;
+  final VoidCallback? onTravelMode, onWishlist;
   final VoidCallback onEditTravel;
 
   /// 일차를 더 줄일 수 없으면 null(메뉴 항목이 비활성).
@@ -46,6 +49,10 @@ class MapTopBar extends StatelessWidget {
 
     void onSelectMenu(_MapMenuAction action) {
       switch (action) {
+        case _MapMenuAction.travelMode:
+          onTravelMode?.call();
+        case _MapMenuAction.wishlist:
+          onWishlist?.call();
         case _MapMenuAction.editTravel:
           onEditTravel();
         case _MapMenuAction.deleteDay:
@@ -70,6 +77,16 @@ class MapTopBar extends StatelessWidget {
             icon: Icon(CupertinoIcons.ellipsis, color: colors.ink),
             onSelected: onSelectMenu,
             itemBuilder: (context) => [
+              if (onTravelMode != null)
+                PopupMenuItem(
+                  value: _MapMenuAction.travelMode,
+                  child: Text(l10n.goMode),
+                ),
+              if (onWishlist != null)
+                PopupMenuItem(
+                  value: _MapMenuAction.wishlist,
+                  child: Text(l10n.wishTitle),
+                ),
               PopupMenuItem(
                 value: _MapMenuAction.editTravel,
                 child: Text(l10n.editTravel),

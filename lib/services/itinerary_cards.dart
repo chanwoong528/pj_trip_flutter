@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:pj_trip/components/ui/ticket_shape.dart';
@@ -8,7 +7,10 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/domain/visit_time.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/services/ticket_raster.dart';
 import 'package:pj_trip/utils/trip_label.dart';
+
+export 'package:pj_trip/services/ticket_raster.dart' show RenderedCard;
 
 typedef CardStop = ({int number, String name, String? time});
 
@@ -46,7 +48,9 @@ List<ItineraryCardPage> buildItineraryCards({
           name: typed.isNotEmpty
               ? typed
               : place.userGivenName ?? l10n.placeLabel(i + 1),
-          time: visitMinutes(place.visitTime) == null ? null : place.visitTime,
+          time: visitMinutes(place.visitTime) == null
+              ? null
+              : place.displayTime,
         ));
       }
       pages.add((
@@ -61,8 +65,6 @@ List<ItineraryCardPage> buildItineraryCards({
   }
   return pages;
 }
-
-typedef RenderedCard = ({ui.Image image, Uint8List png});
 
 /// 미리 본 장은 그대로 재사용하고 나머지는 차례대로 그려 원본 비트맵을 바로 해제한다.
 /// 선택한 일차와 장소 순서를 그대로 유지한다.
@@ -91,29 +93,7 @@ Stream<({String name, Uint8List png})> itineraryAttachments({
 Future<RenderedCard> renderItineraryCard(
   ItineraryCardPage page,
   AppLocalizations l10n,
-) async {
-  const scale = 3;
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder)..scale(scale.toDouble());
-  final height = _paintTicket(canvas, page, l10n);
-  final picture = recorder.endRecording();
-  try {
-    final image = await picture.toImage(360 * scale, height * scale);
-    try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw StateError('PNG encoding failed');
-      return (
-        image: image,
-        png: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      );
-    } catch (_) {
-      image.dispose();
-      rethrow;
-    }
-  } finally {
-    picture.dispose();
-  }
-}
+) => renderTicketBitmap((canvas) => _paintTicket(canvas, page, l10n));
 
 // 다크 모드에서도 받는 사람에게는 같은 색의 종이 탑승권을 보낸다.
 const _colors = AppColors.light;
@@ -139,7 +119,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
     const Rect.fromLTWH(32, 32, 4, 14),
     paint..color = _colors.coral,
   );
-  _text(
+  paintTicketText(
     canvas,
     l10n.dayChip(padDayNumber(page.day)),
     44,
@@ -150,7 +130,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
   if (page.date case final date?) {
     final stamp =
         '${date.year}.${padDayNumber(date.month)}.${padDayNumber(date.day)}';
-    _text(
+    paintTicketText(
       canvas,
       stamp,
       175,
@@ -160,7 +140,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
       align: TextAlign.right,
     );
   }
-  _text(
+  paintTicketText(
     canvas,
     page.title,
     32,
@@ -197,7 +177,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
       );
     }
     canvas.drawCircle(Offset(48, center), 17, paint..color = _colors.ink);
-    _text(
+    paintTicketText(
       canvas,
       padDayNumber(stop.number),
       33,
@@ -206,7 +186,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
       AppTextStyles.badgeNumber.copyWith(color: _colors.ticket),
       align: TextAlign.center,
     );
-    final nameTop = _text(
+    final nameTop = paintTicketText(
       canvas,
       stop.name,
       80,
@@ -221,7 +201,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
       maxHeight: rowHeight - (stop.time == null ? 16 : 32),
     );
     if (stop.time case final time?) {
-      _text(
+      paintTicketText(
         canvas,
         time,
         80,
@@ -241,7 +221,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
     paint..color = _colors.bgDeep,
   );
   final bottom = seam + 31;
-  _text(
+  paintTicketText(
     canvas,
     '${l10n.ticketStops}  ${padDayNumber(count)}',
     32,
@@ -250,7 +230,7 @@ int _paintTicket(Canvas canvas, ItineraryCardPage page, AppLocalizations l10n) {
     AppTextStyles.monoChip.copyWith(color: _colors.inkSub),
   );
   if (page.parts > 1) {
-    _text(
+    paintTicketText(
       canvas,
       '${l10n.dayChip(padDayNumber(page.day))}  ${page.part}/${page.parts}',
       118,
@@ -321,40 +301,4 @@ void _flightLine(Canvas canvas) {
     ..lineTo(188, 133)
     ..close();
   canvas.drawPath(plane, paint..color = _colors.coral);
-}
-
-/// 긴 한글 이름은 줄바꿈 후 크기를 줄이고, 매우 긴 검색어만 말줄임한다.
-double _text(
-  Canvas canvas,
-  String text,
-  double x,
-  double y,
-  double width,
-  TextStyle style, {
-  int lines = 1,
-  double maxHeight = 26,
-  TextAlign align = TextAlign.left,
-}) {
-  final painter = TextPainter(
-    textDirection: TextDirection.ltr,
-    textAlign: align,
-    maxLines: lines,
-    ellipsis: '…',
-  );
-  try {
-    final label = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    for (double size = style.fontSize!; size >= 10; size--) {
-      painter.text = TextSpan(
-        text: label,
-        style: style.copyWith(fontSize: size),
-      );
-      painter.layout(minWidth: width, maxWidth: width);
-      if (!painter.didExceedMaxLines && painter.height <= maxHeight) break;
-    }
-    final top = y - painter.height / 2;
-    painter.paint(canvas, Offset(x, top));
-    return top;
-  } finally {
-    painter.dispose();
-  }
 }

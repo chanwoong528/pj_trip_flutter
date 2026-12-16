@@ -111,6 +111,9 @@ class ServiceSearch {
   final String _googlePlacesApiKey;
   final DateTime Function() _now;
 
+  bool configuredFor({required bool korea}) =>
+      (korea ? _kakaoRestApiKey : _googlePlacesApiKey).trim().isNotEmpty;
+
   /// 공급자별로 한도 초과 뒤 다시 호출해도 되는 시각.
   final Map<_Api, DateTime> _quotaBlockedUntil = {};
 

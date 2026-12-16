@@ -51,9 +51,8 @@
 		<true/>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
 		<true/>
-		<!-- 앱은 위치를 요청하지 않지만, 지도 SDK가 위치 API를 참조하므로 심사용 문구를 둔다. -->
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>지도에서 현재 위치를 표시하는 데 사용됩니다.</string>
+		<string>현재 위치부터 남은 여행지까지의 동선을 다시 짤 때 위치를 한 번 사용해요. 위치는 저장하거나 공유하지 않아요.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
 	</dict>

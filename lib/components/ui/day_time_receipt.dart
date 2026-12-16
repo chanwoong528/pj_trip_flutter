@@ -22,6 +22,7 @@ class DayTimeReceipt extends HookWidget {
     required this.trip,
     required this.changes,
     this.lockChanges = const {},
+    this.settingsChanged = false,
     required this.labelOverrides,
     required this.onRevert,
     required this.onDone,
@@ -31,6 +32,7 @@ class DayTimeReceipt extends HookWidget {
   final ModelTrip trip;
   final Map<int, String?> changes;
   final Map<int, bool> lockChanges;
+  final bool settingsChanged;
   final Map<int, String> labelOverrides;
   final Future<void> Function() onRevert;
   final VoidCallback onDone;
@@ -161,7 +163,22 @@ class DayTimeReceipt extends HookWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _NoticeTicket(text: text, locks: locks),
+                      _NoticeTicket(
+                        text: text,
+                        locks: locks,
+                        settingsChanged: settingsChanged,
+                      ),
+                      if (settingsChanged &&
+                          (text.isNotEmpty || locks.isNotEmpty))
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.m),
+                          child: Text(
+                            l.paceSettingsSaved,
+                            style: AppTextStyles.subStrong.copyWith(
+                              color: colors.inkSub,
+                            ),
+                          ),
+                        ),
                       if (error.value != null)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.m),
@@ -203,7 +220,9 @@ class DayTimeReceipt extends HookWidget {
                       TextButton(
                         onPressed: busy.value ? null : revert,
                         child: Text(
-                          locks.isEmpty ? l.timingRevert : l.timingRestoreAll,
+                          locks.isEmpty && !settingsChanged
+                              ? l.timingRevert
+                              : l.timingRestoreAll,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -220,7 +239,12 @@ class DayTimeReceipt extends HookWidget {
 }
 
 class _NoticeTicket extends StatelessWidget {
-  const _NoticeTicket({required this.text, required this.locks});
+  const _NoticeTicket({
+    required this.text,
+    required this.locks,
+    required this.settingsChanged,
+  });
+  final bool settingsChanged;
   final String text;
   final List<({String label, bool locked, String? time})> locks;
 
@@ -248,7 +272,9 @@ class _NoticeTicket extends StatelessWidget {
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    text.isEmpty && locks.isNotEmpty
+                    text.isEmpty && locks.isEmpty && settingsChanged
+                        ? l.paceSavedOnly
+                        : text.isEmpty && locks.isNotEmpty
                         ? l.timingLockSaved
                         : l.timingSaved,
                     style: AppTextStyles.title.copyWith(color: colors.onInk),
@@ -295,7 +321,9 @@ class _NoticeTicket extends StatelessWidget {
                     ],
                   ),
                 ),
-              if (text.isNotEmpty || locks.isEmpty) ...[
+              if (text.isEmpty && locks.isEmpty && settingsChanged)
+                Text(l.paceSettingsSaved, style: AppTextStyles.subStrong)
+              else if (text.isNotEmpty || locks.isEmpty) ...[
                 if (locks.isNotEmpty)
                   Divider(color: colors.line, height: AppSpacing.xl),
                 TicketCodeLabel(l.sharePreviewTitle),

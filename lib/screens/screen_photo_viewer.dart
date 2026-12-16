@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
 import 'package:pj_trip/components/ui/photo/photo_actions.dart';
 import 'package:pj_trip/components/ui/photo/photo_day.dart';
 import 'package:pj_trip/components/ui/photo/photo_file_image.dart';
@@ -15,7 +16,7 @@ import 'package:pj_trip/utils/safe_log.dart';
 
 /// 사진을 좌우로 넘기며 보고, 공유·일차에서 제거를 한다.
 /// 상단은 `‹` / "1일차 · 2/6" / [사진 공유] / [일차에서 제거](휴지통).
-/// 사진은 일차에만 속하므로 장소는 보여 주지 않는다.
+/// 사진은 일차에 속하고, 같은 날의 장소를 개인 검색용으로 연결할 수 있다.
 class ScreenPhotoViewer extends ConsumerStatefulWidget {
   const ScreenPhotoViewer({
     super.key,
@@ -70,6 +71,71 @@ class _ScreenPhotoViewerState extends ConsumerState<ScreenPhotoViewer> {
     }
   }
 
+  String _name(int index) {
+    final label = widget.day.trip.places[index].userGivenName?.trim() ?? '';
+    return label.isEmpty
+        ? AppLocalizations.of(context).placeLabel(index + 1)
+        : label;
+  }
+
+  Future<void> _pickPlace() => _runExclusively(() async {
+    final photo = _currentPhoto;
+    final index = _currentIndex;
+    final l = AppLocalizations.of(context);
+    final places = widget.day.trip.places;
+    final result = await showModalBottomSheet<({int? id})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => BotSheetFrame(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.l,
+            AppSpacing.screen,
+            AppSpacing.l,
+          ),
+          shrinkWrap: true,
+          children: [
+            Text(l.photoLinkPlace, style: AppTextStyles.title),
+            const SizedBox(height: AppSpacing.s),
+            Text(
+              l.photoPlaceHint,
+              style: AppTextStyles.subRegular.copyWith(
+                color: AppColors.of(sheet).inkSub,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.m),
+            for (final (i, place) in places.indexed)
+              ListTile(
+                key: ValueKey('photo-tag-${place.id}'),
+                contentPadding: EdgeInsets.zero,
+                selected: photo.placeId == place.id,
+                leading: Text('${i + 1}', style: AppTextStyles.headline),
+                title: Text(_name(i)),
+                trailing: photo.placeId == place.id
+                    ? const Icon(CupertinoIcons.check_mark)
+                    : null,
+                onTap: () => Navigator.pop(sheet, (id: place.id)),
+              ),
+            if (photo.placeId != null)
+              TextButton(
+                key: const ValueKey('photo-untag'),
+                onPressed: () => Navigator.pop(sheet, (id: null)),
+                child: Text(l.photoUnlinkPlace),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null || result.id == photo.placeId) return;
+    final next = await ref
+        .read(photoRepositoryProvider)
+        .label(photo, result.id);
+    if (mounted) setState(() => _photos[index] = next);
+  });
+
   Future<void> _onShare() {
     return _runExclusively(() async {
       await sharePhotoSelection(context, widget.day, [_currentPhoto]);
@@ -123,8 +189,37 @@ class _ScreenPhotoViewerState extends ConsumerState<ScreenPhotoViewer> {
     if (_photos.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final day = widget.day;
+    final labelIndex = day.trip.places.indexWhere(
+      (p) => p.id == _currentPhoto.placeId,
+    );
 
     return Scaffold(
+      bottomNavigationBar: day.trip.places.isEmpty
+          ? null
+          : SafeArea(
+              top: false,
+              minimum: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screen,
+                vertical: AppSpacing.s,
+              ),
+              child: TextButton.icon(
+                key: const ValueKey('photo-tag'),
+                onPressed: _isBusy ? null : _pickPlace,
+                icon: Icon(
+                  labelIndex < 0
+                      ? CupertinoIcons.tag
+                      : CupertinoIcons.location_solid,
+                  size: 18,
+                ),
+                label: Text(
+                  labelIndex < 0
+                      ? l10n.photoLinkPlace
+                      : l10n.photoPlaceNamed(_name(labelIndex)),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
       appBar: AppBar(
         title: Text(
           l10n.photoViewerTitle(

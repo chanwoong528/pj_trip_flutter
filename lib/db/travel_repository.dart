@@ -1,6 +1,9 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'package:pj_trip/db/photo_repository.dart';
+import 'package:pj_trip/db/plan_store.dart';
+import 'package:pj_trip/db/planning_store.dart';
+import 'package:pj_trip/domain/day_plan.dart';
 
 import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/db/model/model_place.dart';
@@ -12,6 +15,8 @@ import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_category.dart';
 import 'package:pj_trip/domain/place_provider.dart';
+import 'package:pj_trip/domain/travel_course.dart';
+import 'package:pj_trip/domain/trip_pace.dart';
 import 'package:pj_trip/utils/date_key.dart';
 import 'package:pj_trip/utils/geo.dart';
 
@@ -28,11 +33,17 @@ const int _backupVersion = 2;
 const _moods = {'happy', 'calm', 'excited', 'tired', 'wistful'};
 
 /// 사진 백업을 복원할 때 새로 만든 파일만 등록한다. 경로는 외부 입력에서 받지 않는다.
-typedef RestoredPhoto = ({String id, String createdAt, bool cover});
+typedef RestoredPhoto = ({
+  String id,
+  String createdAt,
+  bool cover,
+  int? placeIndex,
+});
 
 typedef _BackupDay = ({
   String journal,
   String? mood,
+  DayPlan plan,
   List<Map<String, Object?>> places,
 });
 
@@ -80,41 +91,40 @@ class TravelRepository {
     Map<int, List<ModelPhoto>>? confirmedPhotos,
   }) async {
     final args = travelId == null ? null : [travelId];
-    final (travelRows, tripRows, placeRows) = await _database.transaction((
-      txn,
-    ) async {
-      final travels = await txn.query(
-        'travel',
-        where: travelId == null ? null : 'id = ?',
-        whereArgs: args,
-        orderBy: 'id DESC',
-      );
-      final trips = await txn.query(
-        'trip',
-        where: travelId == null ? null : 'travelId = ?',
-        whereArgs: args,
-        orderBy: 'tripOrder ASC, id ASC',
-      );
-      final places = await txn.query(
-        'place',
-        where: travelId == null
-            ? null
-            : 'tripId IN (SELECT id FROM trip WHERE travelId = ?)',
-        whereArgs: args,
-        orderBy: 'placeOrder ASC, id ASC',
-      );
-      if (confirmedPhotos != null) {
-        final rows = await txn.query(
-          'photo',
-          orderBy: 'trip_id, sort_order, id',
-        );
-        for (final row in rows) {
-          final photo = ModelPhoto.fromMap(row);
-          (confirmedPhotos[photo.tripId] ??= []).add(photo);
-        }
-      }
-      return (travels, trips, places);
-    });
+    final (travelRows, tripRows, placeRows, plans) = await _database
+        .transaction((txn) async {
+          final travels = await txn.query(
+            'travel',
+            where: travelId == null ? null : 'id = ?',
+            whereArgs: args,
+            orderBy: 'id DESC',
+          );
+          final trips = await txn.query(
+            'trip',
+            where: travelId == null ? null : 'travelId = ?',
+            whereArgs: args,
+            orderBy: 'tripOrder ASC, id ASC',
+          );
+          final places = await txn.query(
+            'place',
+            where: travelId == null
+                ? null
+                : 'tripId IN (SELECT id FROM trip WHERE travelId = ?)',
+            whereArgs: args,
+            orderBy: 'placeOrder ASC, id ASC',
+          );
+          if (confirmedPhotos != null) {
+            for (final photo in await PhotoRepository.readPhotos(txn)) {
+              (confirmedPhotos[photo.tripId] ??= []).add(photo);
+            }
+          }
+          return (
+            travels,
+            trips,
+            places,
+            await PlanStore.read(txn, travelId: travelId),
+          );
+        });
 
     final placesByTripId = <int, List<ModelPlace>>{};
     for (final row in placeRows) {
@@ -127,6 +137,7 @@ class TravelRepository {
       final trip = ModelTrip.fromMap(
         row,
         places: placesByTripId[row['id']] ?? const [],
+        plan: plans[row['id']] ?? const DayPlan.empty(),
       );
       tripsByTravelId.putIfAbsent(trip.travelId, () => []).add(trip);
     }
@@ -148,8 +159,57 @@ class TravelRepository {
     required PlaceCandidate destination,
     required int dayCount,
     DateTime? startDate,
+    String? draftKey,
+    TravelCourse? heldCourse,
+  }) => _createTravel(
+    heldCourse: heldCourse,
+    draftKey: draftKey,
+    travelName: travelName,
+    destination: destination,
+    dayCount: dayCount,
+    startDate: startDate,
+  );
+
+  /// 공유받은 일차 하나는 1일차로 시작한다. 여러 일차면 중간의 빈 날을 유지한다.
+  /// 여행과 장소를 하나의 트랜잭션에서 저장해 실패한 사본을 남기지 않는다.
+  Future<int> createFromCourse({
+    required String travelName,
+    required PlaceCandidate destination,
+    required TravelCourse course,
+    int? dayCount,
+    DateTime? startDate,
+    String? draftKey,
+  }) => _createTravel(
+    draftKey: draftKey,
+    travelName: travelName,
+    destination: destination,
+    dayCount: dayCount ?? course.duration,
+    startDate: startDate,
+    course: course,
+  );
+
+  Future<int> _createTravel({
+    required String travelName,
+    required PlaceCandidate destination,
+    required int dayCount,
+    required DateTime? startDate,
+    TravelCourse? course,
+    TravelCourse? heldCourse,
+    String? draftKey,
   }) {
     _assertValidDayCount(dayCount);
+    if (course != null && course.duration > dayCount) {
+      throw ArgumentError('The selected days must fit in the trip.');
+    }
+    if (course != null &&
+        !course.compatibleWith(isInKorea(destination.lat, destination.lng))) {
+      throw ArgumentError('Unexpected map provider for destination.');
+    }
+    final planned = {
+      if (course != null)
+        for (final day in course.days)
+          day.number - course.days.first.number + 1: day,
+    };
 
     return _database.transaction((txn) async {
       final travelId = await txn.insert(
@@ -164,10 +224,150 @@ class TravelRepository {
         ),
       );
       for (int tripOrder = 1; tripOrder <= dayCount; tripOrder++) {
-        await txn.insert('trip', _tripValues(travelId, tripOrder));
+        final id = await txn.insert('trip', _tripValues(travelId, tripOrder));
+        final day = planned[tripOrder];
+        if (day != null) await _insertCourseDay(txn, id, day, 0, newDay: true);
+      }
+      if (heldCourse != null) {
+        await PlanningStore.carryOver(txn, travelId, heldCourse);
+      }
+      if (draftKey != null) {
+        await txn.delete(
+          'planning_draft',
+          where: 'name=? AND travelId IS NULL',
+          whereArgs: [draftKey],
+        );
       }
       return travelId;
     });
+  }
+
+  Future<void> appendCourseDay({
+    required int travelId,
+    required int tripId,
+    required CourseDay day,
+  }) => _database.transaction((txn) async {
+    final rows = await txn.rawQuery(
+      'SELECT t.lat,t.lng FROM travel t JOIN trip d ON d.travelId=t.id '
+      'WHERE t.id=? AND d.id=?',
+      [travelId, tripId],
+    );
+    if (rows.isEmpty) throw StateError('Day no longer belongs to this travel.');
+    final row = rows.single;
+    final local = isInKorea(
+      (row['lat'] as num).toDouble(),
+      (row['lng'] as num).toDouble(),
+    );
+    if (day.stops.any((entry) => !entry.compatibleWith(local))) {
+      throw ArgumentError('Unexpected map provider for destination.');
+    }
+    await _insertCourseDay(
+      txn,
+      tripId,
+      day,
+      await _nextPlaceOrder(txn, tripId, count: day.stops.length),
+    );
+  });
+
+  /// 후보 여러 개를 일차별로 나눠 넣을 때 중간 일차만 저장되지 않도록 한다.
+  Future<void> appendPlannedDays(
+    ModelTravel travel,
+    int firstDayId,
+    TravelCourse course,
+  ) async {
+    final start = travel.trips.indexWhere((d) => d.id == firstDayId);
+    if (start < 0 ||
+        start + course.duration > travel.trips.length ||
+        !course.compatibleWith(travel.isInKorea)) {
+      throw const StaleDayRoute();
+    }
+    await _database.transaction((txn) async {
+      final rows = await txn.query(
+        'travel',
+        where: 'id=?',
+        whereArgs: [travel.id],
+      );
+      if (rows.isEmpty ||
+          rows.single['startDate'] != toDateKey(travel.startDate)) {
+        throw const StaleDayRoute();
+      }
+      for (final add in course.days) {
+        final day = travel.trips[start + add.number - course.days.first.number];
+        final current = await txn.query(
+          'trip',
+          where: 'id=? AND travelId=? AND tripOrder=?',
+          whereArgs: [day.id, travel.id, day.tripOrder],
+        );
+        if (current.isEmpty) throw const StaleDayRoute();
+        final places = await txn.query(
+          'place',
+          where: 'tripId=?',
+          whereArgs: [day.id],
+          orderBy: 'placeOrder,id',
+        );
+        if (!day.sameRoute(
+          day.copyWith(
+            places: places.map(ModelPlace.fromMap).toList(),
+            plan: await PlanStore.day(txn, day.id),
+          ),
+        )) {
+          throw const StaleDayRoute();
+        }
+        await _insertCourseDay(
+          txn,
+          day.id,
+          add,
+          await _nextPlaceOrder(txn, day.id, count: add.stops.length),
+        );
+      }
+    });
+  }
+
+  Future<void> _insertCourseDay(
+    Transaction txn,
+    int tripId,
+    CourseDay day,
+    int start, {
+    bool newDay = false,
+  }) async {
+    final batch = txn.batch();
+    for (final (offset, entry) in day.stops.indexed) {
+      batch.insert('place', {
+        'tripId': tripId,
+        'placeOrder': start + offset,
+        ...entry.place.toLinkColumns(),
+        'userLabel': entry.place.userLabel,
+        'visitTime': _parseVisitTime(entry.time),
+        if (entry.estimated) 'timeEstimated': 1,
+      });
+    }
+    final hasPlan =
+        !day.schedule.isEmpty || day.stops.any((s) => !s.plan.isEmpty);
+    final ids = await batch.commit(noResult: !hasPlan);
+    if (hasPlan) {
+      final schedule = day.schedule.rekey({
+        for (final (i, id) in ids.indexed) i: id as int,
+      }, includeStops: false);
+      if (newDay && schedule.hasDaySettings) {
+        await txn.insert('plan_day', {'tripId': tripId, ...schedule.settings});
+      }
+      for (final e in schedule.legs.entries) {
+        await txn.insert('plan_leg', {
+          'origin': e.key.$1,
+          'destination': e.key.$2,
+          'mode': e.value.mode.name,
+          'minutes': e.value.minutes,
+        });
+      }
+      for (final (i, s) in day.stops.indexed) {
+        if (!s.plan.isEmpty) {
+          await txn.insert('plan_stop', {
+            'placeId': ids[i],
+            ...s.plan.toJson(),
+          });
+        }
+      }
+    }
   }
 
   Future<void> updateTravel(
@@ -290,6 +490,34 @@ class TravelRepository {
     if (count != 1) throw StateError('Place not found in this day.');
   }
 
+  /// 시간표와 계산 조건을 한 번에 저장하거나 함께 되돌린다.
+  Future<void> saveSchedule(ModelTrip before, ModelTrip after) {
+    if (before.id != after.id ||
+        before.travelId != after.travelId ||
+        before.places.length != after.places.length ||
+        before.places.indexed.any((e) => e.$2.id != after.places[e.$1].id)) {
+      throw const StaleDayTimes();
+    }
+    return updateDayTimes(
+      travelId: before.travelId,
+      tripId: before.id,
+      expected: {for (final p in before.places) p.id: p.visitTime},
+      changes: {for (final p in after.places) p.id: p.visitTime},
+      expectedLocks: {for (final p in before.places) p.id: p.timeLocked},
+      lockChanges: {for (final p in after.places) p.id: p.timeLocked},
+      expectedEstimates: {
+        for (final p in before.places)
+          if (p.timeEstimated) p.id,
+      },
+      estimates: {
+        for (final p in after.places)
+          if (p.timeEstimated) p.id,
+      },
+      expectedDay: before,
+      plan: after.plan,
+    );
+  }
+
   /// [expected]는 편집을 시작할 때의 일차 전체를 표시 순서대로 담는다.
   /// 되돌릴 때도 저장 직후의 목록·시각·고정 여부가 모두 같아야 한다.
   /// [expectedLocks]에서 생략한 장소는 고정하지 않은 것으로 본다.
@@ -301,35 +529,60 @@ class TravelRepository {
     required Map<int, String?> changes,
     Map<int, bool> expectedLocks = const {},
     Map<int, bool> lockChanges = const {},
+    Set<int>? expectedEstimates,
+    Set<int>? estimates,
+    ModelTrip? expectedDay,
+    DayPlan? plan,
   }) async {
+    if ((expectedDay == null) != (plan == null)) {
+      throw ArgumentError('Missing day plan snapshot.');
+    }
     // DB 작업을 기다리는 동안 호출자가 편집 중인 Map을 바꿔도 영향을 받지 않는다.
     final before = Map.of(expected);
     final beforeLocks = Map.of(expectedLocks);
-    final ids = {...changes.keys, ...lockChanges.keys};
+    final priorEstimated = expectedEstimates?.toSet();
+    final targetEstimated = estimates?.toSet();
+    if ((targetEstimated == null) != (priorEstimated == null)) {
+      throw ArgumentError('Both sets of estimated times are required.');
+    }
+    final ids = {
+      ...changes.keys,
+      ...lockChanges.keys,
+      ...?priorEstimated,
+      ...?targetEstimated,
+    };
     if (!ids.every(before.containsKey) ||
         !beforeLocks.keys.every(before.containsKey)) {
       throw ArgumentError('Changed place is missing from the expected day.');
     }
-    final updates = <int, ({String? time, bool locked})>{};
+    final updates = <int, ({String? time, bool locked, bool estimated})>{};
     for (final id in ids) {
       final time = changes.containsKey(id)
           ? _parseVisitTime(changes[id])
           : before[id];
       final wasLocked = beforeLocks[id] ?? false;
       final locked = lockChanges[id] ?? wasLocked;
-      if (time == before[id] && wasLocked == locked) continue;
+      final estimated = targetEstimated?.contains(id) ?? false;
+      if (estimated && (time == null || locked)) {
+        throw ArgumentError('Estimated times must be set and adjustable.');
+      }
+      if (time == before[id] &&
+          wasLocked == locked &&
+          estimated == (priorEstimated?.contains(id) ?? false)) {
+        continue;
+      }
       if (wasLocked && !lockChanges.containsKey(id)) {
         throw ArgumentError('Unlock the place before changing its time.');
       }
       if (locked && time == null) {
         throw ArgumentError('Cannot lock an unset visit time.');
       }
-      updates[id] = (time: time, locked: locked);
+      updates[id] = (time: time, locked: locked, estimated: estimated);
     }
 
     await _database.transaction((txn) async {
       final day = await txn.rawQuery(
-        'SELECT 1 FROM trip JOIN travel ON travel.id = trip.travelId '
+        'SELECT trip.tripOrder FROM trip JOIN travel ON travel.id = trip.travelId '
         'WHERE travel.id = ? AND trip.id = ?',
         [travelId, tripId],
       );
@@ -337,7 +590,9 @@ class TravelRepository {
 
       final rows = await txn.query(
         'place',
-        columns: ['id', 'visitTime', 'timeLocked'],
+        columns: expectedDay != null
+            ? null
+            : ['id', 'visitTime', 'timeLocked', 'timeEstimated'],
         where: 'tripId = ?',
         whereArgs: [tripId],
         orderBy: 'placeOrder ASC, id ASC',
@@ -347,8 +602,33 @@ class TravelRepository {
         final row = rows[index];
         if (row['id'] != entry.key ||
             row['visitTime'] != entry.value ||
+            (priorEstimated != null &&
+                (row['timeEstimated'] == 1) !=
+                    priorEstimated.contains(entry.key)) ||
             (row['timeLocked'] == 1) != (beforeLocks[entry.key] ?? false)) {
           throw const StaleDayTimes();
+        }
+      }
+      if (expectedDay != null && plan != null) {
+        final existing = await PlanStore.day(txn, tripId);
+        if (expectedDay.id != tripId ||
+            expectedDay.travelId != travelId ||
+            expectedDay.tripOrder != day.single['tripOrder'] ||
+            !expectedDay.sameRoute(
+              expectedDay.copyWith(
+                places: rows.map(ModelPlace.fromMap).toList(),
+                plan: existing,
+              ),
+            ) ||
+            rows.indexed.any(
+              (e) =>
+                  expectedDay.places[e.$1].userCategory?.dbValue !=
+                  e.$2['userCategory'],
+            )) {
+          throw const StaleDayTimes();
+        }
+        if (existing != plan) {
+          await PlanStore.write(txn, tripId, plan, before.keys.toList());
         }
       }
       if (updates.isEmpty) return;
@@ -361,8 +641,15 @@ class TravelRepository {
             (entry) => 'WHEN ${entry.key} THEN ${entry.value.locked ? 1 : 0}',
           )
           .join(' ');
+      final estimateCases = updates.entries
+          .map(
+            (entry) =>
+                'WHEN ${entry.key} THEN ${entry.value.estimated ? 1 : 0}',
+          )
+          .join(' ');
       final count = await txn.rawUpdate(
         'UPDATE place SET visitTime = CASE id $cases END, '
+        'timeEstimated = CASE id $estimateCases END, '
         'timeLocked = CASE id $lockCases END '
         'WHERE tripId = ? AND id IN (${updates.keys.join(',')})',
         [for (final update in updates.values) update.time, tripId],
@@ -414,7 +701,7 @@ class TravelRepository {
 
   // ---------------------------------------------------------------- 장소
 
-  /// 장소를 일차 맨 뒤에 추가한다. [NewPlace]가 허용한 필드만 저장된다.
+  /// 장소를 일차 끝에 추가한다. 도착 마감이 있으면 해당 목적지 바로 앞에 넣는다. [NewPlace]가 허용한 필드만 저장된다.
   Future<void> addPlace(int tripId, NewPlace place) {
     return _database.transaction((txn) async {
       await txn.insert('place', {
@@ -426,18 +713,88 @@ class TravelRepository {
     });
   }
 
-  /// 저장한 장소의 위치 연결만 바꾼다. 메모·시각·순서·이름은 그대로 둔다.
+  /// 이전 경로에서 계산한 뒤쪽의 예상 시각만 비운다. 예약과 방문한 장소는 보존한다.
+  Future<void> _invalidatePace(Transaction txn, int placeId) async {
+    await txn.rawUpdate(
+      'UPDATE place SET visitTime=NULL, timeEstimated=0 '
+      'WHERE timeEstimated=1 AND visited=0 AND '
+      'tripId=(SELECT tripId FROM place WHERE id=?) AND '
+      'placeOrder>=(SELECT placeOrder FROM place WHERE id=?)',
+      [placeId, placeId],
+    );
+  }
+
+  /// 저장한 장소의 위치 연결만 바꾼다. 메모·약속·순서·이름은 그대로 둔다.
   /// 새 연결에 사용자 이름이 있으면 그것으로 바꾼다.
   Future<void> relinkPlace(int placeId, NewPlace place) async {
-    await _database.update(
-      'place',
-      {
-        ...place.toLinkColumns(),
-        if (place.userLabel != null) 'userLabel': place.userLabel,
-      },
-      where: 'id = ?',
-      whereArgs: [placeId],
-    );
+    await _database.transaction((txn) async {
+      await _invalidatePace(txn, placeId);
+      await PlanStore.unlink(txn, placeId);
+      await txn.update(
+        'place',
+        {
+          ...place.toLinkColumns(),
+          if (place.userLabel != null) 'userLabel': place.userLabel,
+        },
+        where: 'id = ?',
+        whereArgs: [placeId],
+      );
+    });
+  }
+
+  /// 검토 중 다른 화면에서 위치나 이름이 바뀌면 일괄 연결 전체를 중단한다.
+  /// 메모, 사진, 방문/예약 표시, 순서는 갱신 대상에 포함하지 않는다.
+  Future<void> connectMissingPlaces({
+    required int travelId,
+    required ModelTrip expected,
+    required Map<int, NewPlace> links,
+  }) async {
+    final edits = Map.of(links);
+    final old = {for (final p in expected.places) p.id: p};
+    await _database.transaction((txn) async {
+      final day = await txn.rawQuery(
+        'SELECT t.lat,t.lng FROM travel t JOIN trip d ON d.travelId=t.id '
+        'WHERE t.id=? AND d.id=?',
+        [travelId, expected.id],
+      );
+      if (day.isEmpty || expected.travelId != travelId) {
+        throw const StaleDayRoute();
+      }
+      final domestic = isInKorea(
+        (day.single['lat'] as num).toDouble(),
+        (day.single['lng'] as num).toDouble(),
+      );
+      for (final entry in edits.entries) {
+        final p = old[entry.key];
+        final link = entry.value;
+        if (p == null ||
+            p.tripId != expected.id ||
+            p.provider != PlaceProvider.unlinked ||
+            link.provider == PlaceProvider.unlinked ||
+            link.provider == PlaceProvider.google && domestic ||
+            link.provider == PlaceProvider.kakao && !domestic) {
+          throw const StaleDayRoute();
+        }
+        final n = await txn.update(
+          'place',
+          link.toLinkColumns(),
+          where:
+              'id=? AND tripId=? AND provider=? AND '
+              'userLabel IS ${p.userLabel == null ? "NULL" : "?"} AND '
+              'userQuery IS ${p.userQuery == null ? "NULL" : "?"}',
+          whereArgs: [
+            p.id,
+            expected.id,
+            PlaceProvider.unlinked.dbValue,
+            if (p.userLabel != null) p.userLabel,
+            if (p.userQuery != null) p.userQuery,
+          ],
+        );
+        if (n != 1) throw const StaleDayRoute();
+        await _invalidatePace(txn, p.id);
+        await PlanStore.unlink(txn, p.id);
+      }
+    });
   }
 
   Future<void> updatePlaceDetail(
@@ -447,16 +804,20 @@ class TravelRepository {
     required String? userLabel,
   }) async {
     final trimmedLabel = userLabel?.trim() ?? '';
-    await _database.update(
-      'place',
-      {
-        'memo': memo,
-        'visitTime': _parseVisitTime(visitTime),
-        if (visitTime == null) 'timeLocked': 0,
-        'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel,
-      },
-      where: 'id = ?',
-      whereArgs: [placeId],
+    final time = _parseVisitTime(visitTime);
+    await _database.rawUpdate(
+      'UPDATE place SET memo = ?, visitTime = ?, '
+      'timeLocked = CASE WHEN ? IS NULL THEN 0 ELSE timeLocked END, '
+      'timeEstimated = CASE WHEN visitTime IS ? THEN timeEstimated ELSE 0 END, '
+      'userLabel = ? WHERE id = ?',
+      [
+        memo,
+        time,
+        time,
+        time,
+        trimmedLabel.isEmpty ? null : trimmedLabel,
+        placeId,
+      ],
     );
   }
 
@@ -486,6 +847,7 @@ class TravelRepository {
 
   Future<void> deletePlace(int placeId) async {
     await _database.transaction((txn) async {
+      await _invalidatePace(txn, placeId);
       if (Sqflite.firstIntValue(await txn.rawQuery('PRAGMA foreign_keys')) !=
           1) {
         for (final table in ['photo', 'photo_draft', 'photo_picker']) {
@@ -508,11 +870,14 @@ class TravelRepository {
     required ModelTrip expected,
     required List<int> orderedIds,
     Map<int, bool?> locks = const {},
+    Map<int, String>? estimates,
   }) async {
     final before = List.of(expected.places);
     final order = List.of(orderedIds);
     final ids = order.toSet();
+    final targetTimes = estimates == null ? null : Map.of(estimates);
     if (!ids.containsAll(locks.keys) ||
+        (targetTimes != null && !ids.containsAll(targetTimes.keys)) ||
         order.length != before.length ||
         ids.length != before.length ||
         !before.every((place) => ids.contains(place.id))) {
@@ -527,7 +892,8 @@ class TravelRepository {
       );
       if (expected.travelId != travelId ||
           day.isEmpty ||
-          (day.single['tripOrder'] ?? 1) != expected.tripOrder) {
+          (day.single['tripOrder'] ?? 1) != expected.tripOrder ||
+          await PlanStore.day(txn, expected.id) != expected.plan) {
         throw const StaleDayRoute();
       }
       final rows = await txn.query(
@@ -543,6 +909,10 @@ class TravelRepository {
         if (place.id != prior.id ||
             place.tripId != prior.tripId ||
             place.visitTime != prior.visitTime ||
+            place.userCategory != prior.userCategory ||
+            place.timeLocked != prior.timeLocked ||
+            place.timeEstimated != prior.timeEstimated ||
+            (targetTimes != null && place.visited != prior.visited) ||
             place.routeLocked != prior.routeLocked ||
             place.provider != prior.provider ||
             place.providerPlaceId != prior.providerPlaceId ||
@@ -552,6 +922,25 @@ class TravelRepository {
           throw const StaleDayRoute();
         }
         if (order[index] != place.id) changed = true;
+        if (targetTimes != null) {
+          final estimated = _parseVisitTime(targetTimes[place.id]);
+          if (estimated != null &&
+              (place.appointment != null || place.timeLocked)) {
+            throw const StaleDayRoute();
+          }
+          if ((place.timeEstimated || estimated != null) &&
+              estimated != place.visitTime) {
+            await txn.update(
+              'place',
+              {
+                'visitTime': estimated,
+                'timeEstimated': estimated == null ? 0 : 1,
+              },
+              where: 'id = ? AND tripId = ?',
+              whereArgs: [place.id, expected.id],
+            );
+          }
+        }
         if (locks.containsKey(place.id) &&
             locks[place.id] != place.routeLocked) {
           final locked = locks[place.id];
@@ -569,15 +958,33 @@ class TravelRepository {
           );
         }
       }
-      if (changed) await _writePlaceOrder(txn, order, tripId: expected.id);
+      if (changed) {
+        if (targetTimes == null && before.isNotEmpty) {
+          await _invalidatePace(txn, before.first.id);
+        }
+        await _writePlaceOrder(txn, order, tripId: expected.id);
+      }
     });
   }
 
   /// [placeIdsInOrder] 순서대로 placeOrder를 0부터 다시 매긴다.
   Future<void> reorderPlaces(List<int> placeIdsInOrder) {
-    return _database.transaction(
-      (txn) => _writePlaceOrder(txn, placeIdsInOrder),
-    );
+    final order = List.of(placeIdsInOrder);
+    return _database.transaction((txn) async {
+      if (order.isEmpty) return;
+      final before = await txn.rawQuery(
+        'SELECT id FROM place WHERE tripId=(SELECT tripId FROM place WHERE id=?) ORDER BY placeOrder,id',
+        [order.first],
+      );
+      if (before.length != order.length ||
+          !order.toSet().containsAll(before.map((r) => r['id'] as int))) {
+        throw const StaleDayRoute();
+      }
+      if (before.indexed.any((e) => e.$2['id'] != order[e.$1])) {
+        await _invalidatePace(txn, before.first['id'] as int);
+      }
+      await _writePlaceOrder(txn, order);
+    });
   }
 
   Future<void> _writePlaceOrder(
@@ -596,9 +1003,105 @@ class TravelRepository {
     }
   }
 
-  /// 장소를 다른 일차의 맨 뒤로 옮긴다.
+  /// 두 일차를 같은 트랜잭션에서 확인한 뒤 장소의 소속·순서·예상 시각만 변경한다.
+  /// 메모, 사진, 장소 연결, 사용자가 정한 예약과 방문 기록은 다시 쓰지 않는다.
+  Future<void> applyPaceMove(PaceMove move, {required bool undo}) async {
+    final expected = undo
+        ? [move.adjusted, move.tomorrow]
+        : [move.from, move.next];
+    final result = undo
+        ? [move.from, move.next]
+        : [move.adjusted, move.tomorrow];
+    await _database.transaction((txn) async {
+      final original = <int, ModelPlace>{};
+      for (final day in expected) {
+        final found = await txn.query(
+          'trip',
+          columns: ['id'],
+          where: 'id=? AND travelId=? AND tripOrder=?',
+          whereArgs: [day.id, day.travelId, day.tripOrder],
+        );
+        if (found.length != 1) throw const StaleDayRoute();
+        final rows = await txn.query(
+          'place',
+          where: 'tripId=?',
+          whereArgs: [day.id],
+          orderBy: 'placeOrder,id',
+        );
+        final actual = day.copyWith(
+          places: rows.map(ModelPlace.fromMap).toList(),
+          plan: await PlanStore.day(txn, day.id),
+        );
+        for (final p in actual.places) {
+          original[p.id] = p;
+        }
+        if (!day.sameRoute(actual) ||
+            actual.places.indexed.any(
+              (e) =>
+                  e.$2.userLabel != day.places[e.$1].userLabel ||
+                  e.$2.userCategory != day.places[e.$1].userCategory,
+            )) {
+          throw const StaleDayRoute();
+        }
+      }
+      for (final day in result) {
+        for (final (i, p) in day.places.indexed) {
+          final old = original[p.id]!;
+          final moving = old.tripId != day.id;
+          final changed =
+              old.visitTime != p.visitTime ||
+              old.timeEstimated != p.timeEstimated;
+          if (!moving && !changed && old.placeOrder == i) continue;
+          if ((moving && p.id != move.place.id) ||
+              (changed &&
+                  (old.appointment != null || old.visited || old.timeLocked))) {
+            throw const StaleDayRoute();
+          }
+          final count = await txn.update(
+            'place',
+            {
+              if (moving) 'tripId': day.id,
+              'placeOrder': i,
+              if (changed) ...{
+                'visitTime': p.visitTime,
+                'timeEstimated': p.timeEstimated ? 1 : 0,
+              },
+            },
+            where: 'id=? AND tripId=?',
+            whereArgs: [p.id, old.tripId],
+          );
+          if (count != 1) throw const StaleDayRoute();
+        }
+      }
+      await PlanStore.unlink(txn, move.place.id);
+      for (final day in result) {
+        await PlanStore.write(
+          txn,
+          day.id,
+          day.plan,
+          day.places.map((p) => p.id).toList(),
+        );
+      }
+    });
+  }
+
+  /// 장소를 다른 일차의 끝으로 옮기고 도착 마감이 있는 목적지는 그대로 둔다.
   Future<void> movePlace(int placeId, int toTripId) {
     return _database.transaction((txn) async {
+      final from = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT tripId FROM place WHERE id=?', [placeId]),
+      );
+      if (from == toTripId) return;
+      if (from == null ||
+          !await _isTripInSameTravel(
+            txn,
+            fromTripId: from,
+            toTripId: toTripId,
+          )) {
+        throw const StaleDayRoute();
+      }
+      await _invalidatePace(txn, placeId);
+      await PlanStore.unlink(txn, placeId);
       await txn.update(
         'place',
         {
@@ -638,7 +1141,7 @@ class TravelRepository {
     return _database.transaction((txn) async {
       final placeRows = await txn.query(
         'place',
-        columns: ['tripId'],
+        columns: ['tripId', 'visitTime', 'timeEstimated'],
         where: 'id = ?',
         whereArgs: [placeId],
       );
@@ -650,6 +1153,7 @@ class TravelRepository {
         {
           'memo': memo,
           'visitTime': _parseVisitTime(visitTime),
+          if (placeRows.first['visitTime'] != visitTime) 'timeEstimated': 0,
           if (visitTime == null) 'timeLocked': 0,
           'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel,
         },
@@ -664,6 +1168,8 @@ class TravelRepository {
         toTripId: tripId,
       );
       if (!isSameTravel) throw StateError('Target day is not in this travel.');
+      await _invalidatePace(txn, placeId);
+      await PlanStore.unlink(txn, placeId);
       await txn.update(
         'place',
         {'tripId': tripId, 'placeOrder': await _nextPlaceOrder(txn, tripId)},
@@ -705,6 +1211,12 @@ class TravelRepository {
               if (photo.id == day.coverPhotoId) 'cover': true,
             },
         ];
+        final keys = {for (final (i, p) in day.places.indexed) p.id: i};
+        final labels = [
+          for (final (n, photo) in pictures.indexed)
+            if (keys[photo.placeId] case final int k) {'photo': n, 'place': k},
+        ];
+        if (labels.isNotEmpty) jsonDay['photoPlaces'] = labels;
         files.addAll(pictures);
       }
     }
@@ -748,12 +1260,23 @@ class TravelRepository {
             'journal': day.journal,
             'mood': day.mood,
           });
+          final ids = <int>[];
           for (final (order, place) in day.places.indexed) {
-            await txn.insert('place', {
-              'tripId': tripId,
-              'placeOrder': order,
-              ...place,
-            });
+            ids.add(
+              await txn.insert('place', {
+                'tripId': tripId,
+                'placeOrder': order,
+                ...place,
+              }),
+            );
+          }
+          if (!day.plan.isEmpty) {
+            await PlanStore.write(
+              txn,
+              tripId,
+              day.plan.rekey({for (final (i, id) in ids.indexed) i: id}),
+              ids,
+            );
           }
           final photos = restored[(travelIndex, index)];
           if (photos == null) continue;
@@ -768,6 +1291,15 @@ class TravelRepository {
               'file_path': 'photos/${photo.id}.jpg',
               'created_at': photo.createdAt,
             });
+            if (photo.placeIndex case final int placeIndex) {
+              if (placeIndex < 0 || placeIndex >= ids.length) {
+                throw const FormatException('Invalid photo place.');
+              }
+              await txn.insert('photo_label', {
+                'photoId': photo.id,
+                'placeId': ids[placeIndex],
+              });
+            }
             if (photo.cover) {
               await txn.update(
                 'trip',
@@ -870,6 +1402,12 @@ class TravelRepository {
           (
             journal: isLegacy ? '' : trip['journal'] as String? ?? '',
             mood: isLegacy ? null : _backupMood(trip['mood'] as String?),
+            plan: isLegacy
+                ? const DayPlan.empty()
+                : DayPlan.fromBackup(
+                    trip['plan'] as Map<String, Object?>?,
+                    List.generate((trip['places'] as List).length, (i) => i),
+                  ),
             places: [
               for (final place
                   in (trip['places'] as List).cast<Map<String, dynamic>>())
@@ -906,7 +1444,15 @@ class TravelRepository {
     if (locked && time == null) {
       throw const FormatException('Cannot lock an unset visit time.');
     }
-    return {'visitTime': time, if (locked) 'timeLocked': 1};
+    final estimated = !isLegacy && (place['timeEstimated'] as bool? ?? false);
+    if (estimated && (time == null || locked)) {
+      throw const FormatException('Invalid estimated visit time.');
+    }
+    return {
+      'visitTime': time,
+      if (locked) 'timeLocked': 1,
+      if (estimated) 'timeEstimated': 1,
+    };
   }
 
   String? _backupMood(String? mood) {
@@ -1058,12 +1604,32 @@ class TravelRepository {
     return (Sqflite.firstIntValue(rows) ?? 0) > 0;
   }
 
-  Future<int> _nextPlaceOrder(Transaction txn, int tripId) async {
+  /// 마지막으로 도착하기로 한 역·공항이 새로 담은 장소로 바뀌지 않게 한다.
+  /// 같은 트랜잭션에서 자리를 비워 추가가 실패하면 원래 순서와 시각도 돌아온다.
+  Future<int> _nextPlaceOrder(
+    Transaction txn,
+    int tripId, {
+    int count = 1,
+  }) async {
     final rows = await txn.rawQuery(
-      'SELECT COALESCE(MAX(placeOrder), -1) + 1 FROM place WHERE tripId = ?',
+      'SELECT p.id, p.placeOrder, p.visited, d.end AS deadline FROM place p '
+      'LEFT JOIN plan_day d ON d.tripId = p.tripId WHERE p.tripId=? '
+      'ORDER BY p.placeOrder DESC,p.id DESC LIMIT 1',
       [tripId],
     );
-    return Sqflite.firstIntValue(rows) ?? 0;
+    if (rows.isEmpty) return 0;
+    final last = rows.single;
+    final order = (last['placeOrder'] as num?)?.toInt() ?? 0;
+    if (last['deadline'] == null || last['visited'] == 1) return order + 1;
+    final id = last['id'] as int;
+    await _invalidatePace(txn, id);
+    await txn.update(
+      'place',
+      {'placeOrder': order + count},
+      where: 'id=?',
+      whereArgs: [id],
+    );
+    return order;
   }
 }
 

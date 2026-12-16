@@ -115,12 +115,13 @@ class ModelTravel {
     int tripId,
     Map<int, String?> changes, {
     Map<int, bool> locks = const {},
+    Set<int>? estimates,
   }) => copyWith(
     modifiedAt: changes.isEmpty ? modifiedAt : DateTime.now(),
     trips: [
       for (final trip in trips)
         if (trip.id == tripId)
-          trip.withVisitTimes(changes, locks: locks)
+          trip.withVisitTimes(changes, locks: locks, estimates: estimates)
         else
           trip,
     ],

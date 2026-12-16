@@ -117,6 +117,47 @@ Future<void> _open(
 void main() {
   setUpAll(() => initializeDateFormatting('ko'));
 
+  testWidgets('장소로 검색하면 표지 대신 해당 장소 사진을 보여 주고 바로 연다', (tester) async {
+    await _open(
+      tester,
+      [
+        _travel([_entry]),
+      ],
+      loadPhotos: () async => {
+        1: [
+          for (final id in ['first', 'second'])
+            ModelPhoto(
+              id: id,
+              tripId: 1,
+              filePath: 'photos/$id.jpg',
+              sortOrder: 0,
+              createdAt: '',
+              placeId: id == 'first' ? 2 : null,
+            ),
+        ],
+      },
+    );
+    final picture = find.byType(PhotoFileImage);
+    expect(
+      tester.widget<PhotoFileImage>(picture).relativePath,
+      'photos/second.jpg',
+    );
+    await tester.enterText(find.byType(TextField).first, '못 간 식당');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PhotoFileImage>(picture).relativePath,
+      'photos/first.jpg',
+    );
+    final photos = find.byKey(const ValueKey('album-photos-1'));
+    await tester.ensureVisible(photos);
+    await tester.pumpAndSettle();
+    await tester.tap(photos);
+    await tester.pumpAndSettle();
+    expect(find.text('1일차 · 1/1'), findsOneWidget);
+    expect(find.text('못 간 식당 · 변경'), findsOneWidget);
+    expect(_entry.places.last.visited, isFalse);
+  });
+
   testWidgets('대표 사진과 기분, 방문한 장소, 기념일을 보여 주고 기록이 없는 날은 숨긴다', (tester) async {
     final today = DateTime.now();
     final previous = DateTime(today.year - 4, today.month, today.day);

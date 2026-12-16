@@ -190,7 +190,25 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () => showItineraryCards(
                 context,
-                travel: _travel,
+                travel: _travel.copyWith(
+                  trips: [
+                    _travel.trips[1].copyWith(
+                      places: [
+                        const ModelPlace(
+                          id: 101,
+                          tripId: 3,
+                          placeOrder: 2,
+                          provider: PlaceProvider.kakao,
+                          providerPlaceId: '123',
+                          userLabel: 'Lunch',
+                          visitTime: '09:05',
+                        ),
+                        ..._travel.trips[1].places.skip(1),
+                      ],
+                    ),
+                    _travel.trips.last,
+                  ],
+                ),
                 labelOverrides: {106: 'Next stop'},
               ),
               child: const Text('Open'),
@@ -222,8 +240,19 @@ void main() {
     expect(find.text(AppLocalizationsEn().cardSharePage), findsOneWidget);
     expect(find.text('Share all 4'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Place 1 09:05')), findsOneWidget);
+    final attach = find.byKey(const ValueKey('card-attach-directions'));
+    expect(tester.widget<SwitchListTile>(attach).value, isFalse);
+    await tester.ensureVisible(attach);
+    await tester.tap(attach);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(attach).value, isTrue);
+    expect(find.textContaining('1. Lunch'), findsOneWidget);
+    expect(find.text(AppLocalizationsEn().cardLinkHint), findsOneWidget);
+    await tester.ensureVisible(find.byIcon(CupertinoIcons.chevron_right));
     await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
     await waitForCard();
+    expect(attach, findsNothing);
+    expect(find.text(AppLocalizationsEn().cardLinkHint), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Place 6 Next stop')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Place 1 09:05')), findsNothing);
     await tester.tap(find.byIcon(CupertinoIcons.xmark));

@@ -1,3 +1,4 @@
+import 'package:pj_trip/domain/day_plan.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:pj_trip/components/ui/app_buttons.dart';
@@ -11,11 +12,16 @@ import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/day_timing.dart';
+import 'package:pj_trip/domain/trip_pace.dart';
+import 'package:pj_trip/domain/geo_point.dart';
+import 'package:pj_trip/screens/screen_trip_pace.dart';
 import 'package:pj_trip/domain/schedule_conflicts.dart';
 import 'package:pj_trip/domain/visit_time.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 import 'package:pj_trip/utils/trip_label.dart';
+
+typedef SaveSchedule = Future<void> Function(ModelTrip before, ModelTrip after);
 
 typedef WriteDayTimes =
     Future<void> Function({
@@ -25,6 +31,8 @@ typedef WriteDayTimes =
       required Map<int, String?> changes,
       required Map<int, bool> expectedLocks,
       required Map<int, bool> lockChanges,
+      required Set<int> expectedEstimates,
+      required Set<int> estimates,
     });
 
 /// 지도에서는 현재 일차를, 공유 화면에서는 공유 범위 안의 일차를 연다.
@@ -32,7 +40,10 @@ Future<void> showDayTiming(
   BuildContext context, {
   required ModelTravel travel,
   required WriteDayTimes onSave,
+  SavePaceMove? onMove,
+  SaveSchedule? onSchedule,
   Map<int, String> labelOverrides = const {},
+  Map<int, GeoPoint> points = const {},
   int? tripId,
   int? startId,
   String? proposedTime,
@@ -81,16 +92,43 @@ Future<void> showDayTiming(
           ),
         );
   if (day == null || !context.mounted) return;
-  await Navigator.of(context).push<void>(
+  final moved = await Navigator.of(context).push<PaceMove>(
     MaterialPageRoute(
       builder: (_) => _DayEditor(
         travel: travel,
         trip: day,
         onSave: onSave,
+        onSchedule: onSchedule,
+        onMove: onMove,
         labelOverrides: labelOverrides,
+        points: points,
         startId: startId,
         proposedTime: proposedTime,
       ),
+    ),
+  );
+  if (moved == null || onMove == null || !context.mounted) return;
+  showAppSnackBar(
+    context,
+    l.paceMoved(l.dayLabel(moved.next.tripOrder)),
+    replaceCurrent: true,
+    action: SnackBarAction(
+      label: l.paceMoveUndo,
+      onPressed: () async {
+        if (!context.mounted) return;
+        try {
+          await onMove(moved, undo: true);
+          if (context.mounted) showAppSnackBar(context, l.routeRestored);
+        } catch (error) {
+          if (context.mounted) {
+            showAppSnackBar(
+              context,
+              error is StaleDayRoute ? l.routeStale : l.errorOccurred,
+              isError: true,
+            );
+          }
+        }
+      },
     ),
   );
 }
@@ -100,14 +138,20 @@ class _DayEditor extends StatefulWidget {
     required this.travel,
     required this.trip,
     required this.onSave,
+    required this.onSchedule,
+    required this.onMove,
     required this.labelOverrides,
+    required this.points,
     this.startId,
     this.proposedTime,
   });
   final ModelTravel travel;
   final ModelTrip trip;
   final WriteDayTimes onSave;
+  final SaveSchedule? onSchedule;
+  final SavePaceMove? onMove;
   final Map<int, String> labelOverrides;
+  final Map<int, GeoPoint> points;
   final int? startId;
   final String? proposedTime;
 
@@ -124,8 +168,17 @@ class _DayEditorState extends State<_DayEditor> {
   AppLocalizations get l => AppLocalizations.of(context);
   AppColors get c => AppColors.of(context);
   int get startId => widget.trip.places[start].id;
-  ModelTravel get draft =>
-      widget.travel.copyWith(trips: [widget.trip.withVisitTimes(plan.values)]);
+  ModelTravel get draft => widget.travel.copyWith(
+    trips: [
+      widget.trip
+          .withVisitTimes(
+            plan.values,
+            estimates: plan.estimates,
+            locks: plan.savedLocks,
+          )
+          .copyWith(plan: plan.settings),
+    ],
+  );
   bool get dirty => !saved && plan.hasChanges;
 
   @override
@@ -207,7 +260,9 @@ class _DayEditorState extends State<_DayEditor> {
     final changes = plan.changes;
     final lockChanges = plan.lockChanges;
     if (revert) {
-      final accepted = lockChanges.isEmpty
+      final accepted = plan.settingsChanged
+          ? await confirm(l.paceRestoreCheck, l.timingRestoreAll)
+          : lockChanges.isEmpty
           ? await confirm(l.timingRevertCheck, l.timingRevert)
           : await confirm(l.timingRestoreAllCheck, l.timingRestoreAll);
       if (!accepted) return;
@@ -217,24 +272,37 @@ class _DayEditorState extends State<_DayEditor> {
     if (!mounted) return;
     setState(() => busy = true);
     try {
-      await widget.onSave(
-        travelId: widget.travel.id,
-        tripId: widget.trip.id,
-        expected: revert ? plan.values : plan.original,
-        changes: revert
-            ? {for (final id in changes.keys) id: plan.original[id]}
-            : changes,
-        expectedLocks: revert ? plan.savedLocks : plan.originalLocks,
-        lockChanges: revert
-            ? {for (final id in lockChanges.keys) id: plan.originalLocks[id]!}
-            : lockChanges,
-      );
+      if (widget.onSchedule != null) {
+        final updated = draft.trips.single;
+        await widget.onSchedule!(
+          revert ? updated : widget.trip,
+          revert ? widget.trip : updated,
+        );
+      } else {
+        await widget.onSave(
+          travelId: widget.travel.id,
+          tripId: widget.trip.id,
+          expected: revert ? plan.values : plan.original,
+          changes: revert
+              ? {for (final id in changes.keys) id: plan.original[id]}
+              : changes,
+          expectedLocks: revert ? plan.savedLocks : plan.originalLocks,
+          expectedEstimates: revert ? plan.estimates : plan.originalEstimates,
+          estimates: revert ? plan.originalEstimates : plan.estimates,
+          lockChanges: revert
+              ? {for (final id in lockChanges.keys) id: plan.originalLocks[id]!}
+              : lockChanges,
+        );
+      }
       if (!mounted) return;
       if (revert) {
+        final restoreSettings = plan.settingsChanged;
         plan = DayTiming(widget.trip);
         showAppSnackBar(
           context,
-          lockChanges.isEmpty ? l.timingRestored : l.timingRestoredAll,
+          lockChanges.isEmpty && !restoreSettings
+              ? l.timingRestored
+              : l.timingRestoredAll,
         );
       }
       saved = !revert;
@@ -336,6 +404,7 @@ class _DayEditorState extends State<_DayEditor> {
                     trip: trip,
                     changes: changes,
                     lockChanges: plan.lockChanges,
+                    settingsChanged: plan.settingsChanged,
                     labelOverrides: widget.labelOverrides,
                     onRevert: () => persist(revert: true),
                     onDone: close,
@@ -372,6 +441,93 @@ class _DayEditorState extends State<_DayEditor> {
                               ),
                               const SizedBox(height: AppSpacing.l),
                               ScheduleWarning(travel: draft),
+                              if (trip.places.length > 1 ||
+                                  widget.onSchedule != null) ...[
+                                WeakButton(
+                                  key: const ValueKey('time-by-legs'),
+                                  label: l.pacePlan,
+                                  icon: CupertinoIcons.timer,
+                                  onPressed: () async {
+                                    PaceMove? moved;
+                                    DayPlan? inputs;
+                                    bool conditionsOnly = false;
+                                    final next = widget.travel.trips
+                                        .where(
+                                          (d) =>
+                                              d.tripOrder == trip.tripOrder + 1,
+                                        )
+                                        .firstOrNull;
+                                    final move = widget.onMove;
+                                    final values = await Navigator.of(context)
+                                        .push<Map<int, String>>(
+                                          MaterialPageRoute(
+                                            builder: (_) => ScreenTripPace(
+                                              trip: trip.copyWith(
+                                                plan: plan.settings,
+                                              ),
+                                              weekday: date?.weekday,
+                                              onPlan: widget.onSchedule == null
+                                                  ? null
+                                                  : (p, only) {
+                                                      inputs = p;
+                                                      conditionsOnly = only;
+                                                    },
+                                              values: plan.values,
+                                              estimates: plan.estimates,
+                                              locked: plan.locked,
+                                              domestic: widget.travel.isInKorea,
+                                              labels: widget.labelOverrides,
+                                              points: widget.points,
+                                              nextDay: move == null
+                                                  ? null
+                                                  : next,
+                                              onMove:
+                                                  move == null ||
+                                                      dirty ||
+                                                      saved ||
+                                                      plan.canReset
+                                                  ? null
+                                                  : (change) async {
+                                                      await move(
+                                                        change,
+                                                        undo: false,
+                                                      );
+                                                      moved = change;
+                                                    },
+                                            ),
+                                          ),
+                                        );
+                                    if (moved != null && context.mounted) {
+                                      Navigator.pop(context, moved);
+                                      return;
+                                    }
+                                    if (mounted &&
+                                        values != null &&
+                                        (inputs != null || values.isNotEmpty)) {
+                                      edit(
+                                        plan.applyPace(
+                                          values,
+                                          inputs: inputs,
+                                          conditionsOnly: conditionsOnly,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: AppSpacing.m),
+                              ],
+                              if (plan.settingsChanged)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.m,
+                                  ),
+                                  child: Text(
+                                    l.paceSettingsPending,
+                                    style: AppTextStyles.subStrong.copyWith(
+                                      color: c.coralText,
+                                    ),
+                                  ),
+                                ),
                               _timeTable(trip),
                             ],
                           ),
@@ -402,6 +558,7 @@ class _DayEditorState extends State<_DayEditor> {
                   : place.userGivenName ?? l.placeLabel(index + 1),
               original: plan.original[place.id],
               value: plan.values[place.id],
+              estimated: plan.estimates.contains(place.id),
               selected: start == index,
               locked: plan.locked.contains(place.id),
               proposal: proposedLockTime(place.id),
@@ -504,8 +661,8 @@ class _DayEditorState extends State<_DayEditor> {
           ],
           const SizedBox(height: AppSpacing.s),
           PrimaryButton(
-            label: saveLabel,
-            onPressed: count > 0 || hasLocks ? () => persist() : null,
+            label: plan.settingsChanged ? l.paceSaveAll : saveLabel,
+            onPressed: plan.hasChanges ? () => persist() : null,
             isLoading: busy,
           ),
         ],
@@ -521,6 +678,7 @@ class _TimeRow extends StatelessWidget {
     required this.id,
     required this.label,
     required this.value,
+    required this.estimated,
     required this.original,
     required this.selected,
     required this.locked,
@@ -534,6 +692,7 @@ class _TimeRow extends StatelessWidget {
   final int number, id;
   final String label;
   final String? value, original, proposal;
+  final bool estimated;
   final bool selected, locked;
   final ValueChanged<String> onApplyProposal;
   final VoidCallback onSelect, onTime, onLock, onClear;
@@ -585,6 +744,11 @@ class _TimeRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.rowTitle.copyWith(color: c.ink),
                     ),
+                    if (estimated)
+                      Text(
+                        l.paceApproximate,
+                        style: AppTextStyles.caption.copyWith(color: c.inkSub),
+                      ),
                     if (selected || locked)
                       Text(
                         skipEmpty

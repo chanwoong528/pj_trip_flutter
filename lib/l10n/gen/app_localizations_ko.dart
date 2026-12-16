@@ -1397,4 +1397,1343 @@ class AppLocalizationsKo extends AppLocalizations {
   String backupPhotoIssue(String travel, int day, int number) {
     return '‘$travel’ $day일차의 $number번째 사진을 읽지 못했어요. 사진이 누락된 백업은 만들지 않았어요. 해당 사진을 확인하거나 사진을 제외하고 다시 내보내세요.';
   }
+
+  @override
+  String get courseImport => '코스 받기';
+
+  @override
+  String get courseImportTitle => '코스 가져오기';
+
+  @override
+  String get courseShareSource => '받은 일정표';
+
+  @override
+  String get courseListSource => '장소 목록';
+
+  @override
+  String get coursePasteText => '붙여넣고 확인';
+
+  @override
+  String get coursePasteGuide => '받은 일정표를 제목부터 마지막 줄까지 복사하세요.';
+
+  @override
+  String get courseListGuide =>
+      '한 줄에 한 곳씩 적거나 채팅에서 복사하세요. 시각은 이름 앞에, 지도 링크는 뒤나 다음 줄에 넣으세요.';
+
+  @override
+  String get courseTextExample =>
+      '부산 겨울 바다 (부산)\n\n[2일차]\n1. 09:00 해운대역\n2. 해운대해수욕장';
+
+  @override
+  String get courseListExample => '09:00 해운대역\n해운대해수욕장\n미포 정거장\n15:30 송정 바다 카페';
+
+  @override
+  String get courseInputError =>
+      '제목, 일차, 장소 번호를 확인해 주세요. 이름만 있다면 ‘장소 목록’을 선택하세요.';
+
+  @override
+  String get courseTooLong => '글이나 장소 이름이 너무 길어요. 하루씩 나눠 보세요.';
+
+  @override
+  String get courseTooMany => '한 번에 200곳까지 담을 수 있어요.';
+
+  @override
+  String get courseListError => '일차와 번호가 있는 글은 ‘받은 일정표’에서 열어 보세요.';
+
+  @override
+  String get courseReview => '코스 확인';
+
+  @override
+  String get courseNew => '내 여행으로 만들기';
+
+  @override
+  String get courseRevisit => '이 코스로 새 여행';
+
+  @override
+  String get coursePrivacy => '선택한 장소와 시각만 가져와요. 날짜, 개인 메모, 사진은 옮기지 않아요.';
+
+  @override
+  String get courseEditInput => '원문 수정';
+
+  @override
+  String get courseChooseDay => '담을 일정';
+
+  @override
+  String get courseAll => '전체 일정';
+
+  @override
+  String courseSaveCount(int count) {
+    return '$count곳으로 계속';
+  }
+
+  @override
+  String courseAddCount(String day, int count) {
+    return '$day에 $count곳 담기';
+  }
+
+  @override
+  String courseAddedCount(String day, int count) {
+    return '$day에 $count곳을 담았어요.';
+  }
+
+  @override
+  String get courseAddList => '여러 장소 한 번에 담기';
+
+  @override
+  String get courseNamedOnly => '이름만 담기';
+
+  @override
+  String get courseConfirmedPin => '공유 핀';
+
+  @override
+  String get courseGoogle => 'Google 지도';
+
+  @override
+  String get courseKakao => '카카오맵';
+
+  @override
+  String courseSelect(String place) {
+    return '$place 포함';
+  }
+
+  @override
+  String get courseEditStop => '이름과 시간 확인';
+
+  @override
+  String get courseTimeHint => '24시간제 · 예) 14:30';
+
+  @override
+  String get courseTimeInvalid => '00:00부터 23:59 사이로 적어 주세요.';
+
+  @override
+  String get courseKeepTime => '방문 시간 가져오기';
+
+  @override
+  String get courseMix =>
+      '이 여행의 지도와 맞지 않는 장소가 있어요. 해당 장소의 연결을 빼거나 선택을 해제해 주세요.';
+
+  @override
+  String get courseWrongCity => '지도 링크와 같은 지역의 여행지를 선택해 주세요.';
+
+  @override
+  String get coursePickCity => '이 코스를 담을 여행지를 골라 주세요.';
+
+  @override
+  String get courseReviewInfo =>
+      '이름이나 시각을 눌러 고치세요. 여행지를 고르면 위치를 찾아 동선을 짤 수 있어요.';
+
+  @override
+  String courseSummary(String days, int count) {
+    return '$days · $count곳 · 코스 확인';
+  }
+
+  @override
+  String courseRouteDiff(String before, String after) {
+    return '직선거리 $before → $after';
+  }
+
+  @override
+  String get courseRouteOriginal => '담은 순서';
+
+  @override
+  String get courseRouteShorter => '추천 순서';
+
+  @override
+  String get courseNoTime => '시각을 이름에 포함';
+
+  @override
+  String get courseNameEmpty => '장소 이름을 입력해 주세요.';
+
+  @override
+  String get routeNoSlots => '모든 장소의 순서가 고정돼 있어요. 순서를 비교하려면 두 곳 이상 고정을 풀어 주세요.';
+
+  @override
+  String get routeOneSlot => '순서를 바꿀 수 있는 곳이 한 곳뿐이에요. 한 곳 더 고정을 풀면 비교할 수 있어요.';
+
+  @override
+  String get routeNotEnoughLocated =>
+      '위치를 확인한 같은 구간 안에 순서를 바꿀 수 있는 곳이 두 곳 이상 필요해요.';
+
+  @override
+  String routeAutoHint(String distance) {
+    return '직선거리 $distance 단축 가능 · 동선 비교';
+  }
+
+  @override
+  String routeInsertHint(String distance) {
+    return '마지막 장소를 옮기면 직선 $distance 단축';
+  }
+
+  @override
+  String get routeInsertTry => '마지막 장소만 옮겨 보기';
+
+  @override
+  String routeInsertDescription(String stop, String before) {
+    return '$before 다음에 $stop 방문을 넣어요. 나머지 장소의 순서와 시각은 그대로예요.';
+  }
+
+  @override
+  String get routeBackToCompare => '전체 순서 비교로 돌아가기';
+
+  @override
+  String get routeInsertionTitle => '마지막 장소 위치 추천';
+
+  @override
+  String get routeInsertApply => '이 사이에 넣기';
+
+  @override
+  String get courseIncludeGuide => '코스 받는 법 함께 보내기';
+
+  @override
+  String get courseIncludeDetail => '일행은 앱 없이도 길찾기 링크를 열 수 있어요.';
+
+  @override
+  String get courseGuideLine => '이 글을 복사해 홈의 ‘코스 받기’에 붙여넣으세요.';
+
+  @override
+  String get shareCurrentEmpty => '이날은 담은 장소가 없어요. 다른 날이나 전체 일정을 골라 주세요.';
+
+  @override
+  String get memoryPass => '추억 티켓';
+
+  @override
+  String get memoryPassShare => '티켓 보내기';
+
+  @override
+  String get memoryPassShareBoth => '티켓과 코스 보내기';
+
+  @override
+  String get memoryPassGuide => '고른 사진과 장소로 티켓 한 장을 만들어요. 원본 사진과 일기는 보내지 않아요.';
+
+  @override
+  String get memoryPassNote => '티켓에 남길 한마디';
+
+  @override
+  String get memoryPassNoteHint => '예) 해가 질 때까지 걸었던 날';
+
+  @override
+  String get memoryPassCity => '여행의 하루';
+
+  @override
+  String get memoryPassDate => '여행 날짜 표시';
+
+  @override
+  String get memoryPassPhoto => '티켓 사진';
+
+  @override
+  String get memoryPassNoPhoto => '사진 없이';
+
+  @override
+  String get memoryPassPlaces => '다녀온 곳 골라 담기';
+
+  @override
+  String get memoryPassNoStops => '일기에서 다녀온 곳을 표시하면 골라 담을 수 있어요.';
+
+  @override
+  String memoryPassMore(int count) {
+    return '+$count곳';
+  }
+
+  @override
+  String get memoryPassCap =>
+      '티켓에는 처음 네 곳과 남은 개수를 표시해요. 코스 글에는 선택한 곳이 모두 들어가요.';
+
+  @override
+  String get memoryPassAttach => '길찾기 코스 글도 보내기';
+
+  @override
+  String get memoryPassTextInfo =>
+      '받는 앱에 따라 사진만 전달될 수 있어요. 코스 글을 따로 복사할 수 있어요.';
+
+  @override
+  String get memoryPassCopy => '코스 글 복사';
+
+  @override
+  String get memoryPassPreview => '보낼 코스 글';
+
+  @override
+  String get memoryPassPhotoFailed =>
+      '선택한 사진을 열 수 없어요. 다른 사진을 고르거나 사진 없이 만들어 주세요.';
+
+  @override
+  String memoryPassPickPhoto(int number) {
+    return '티켓 사진 $number번';
+  }
+
+  @override
+  String get courseExampleTitle => '부산 하루 코스로 체험하기';
+
+  @override
+  String get courseExampleDetail => '예약 시각은 그대로 두고 여섯 곳을 더 짧게 도는 순서를 찾아보세요.';
+
+  @override
+  String get courseExampleNotice => '예시 위치는 대략적이에요. 저장하기 전에 지도에서 확인하세요.';
+
+  @override
+  String get courseExampleBack => '입력으로 돌아가기';
+
+  @override
+  String get courseInputPrivacy => '기기에서 먼저 읽어요. 장소 외의 대화는 빼고 붙여넣으세요.';
+
+  @override
+  String routeLocateCount(int count) {
+    return '동선 비교를 위해 위치 $count곳 확인';
+  }
+
+  @override
+  String get routeShareNew => '바뀐 순서로 일행에게 공유';
+
+  @override
+  String courseBadLine(int line) {
+    return '$line번째 줄을 확인하세요. 덧붙인 말을 빼고 일차와 장소 번호를 확인해 주세요.';
+  }
+
+  @override
+  String get leaveTitle => '출발 시각 계산';
+
+  @override
+  String get leaveRouteHint => '방문 시각을 눌러 출발 시간을 계산하세요.';
+
+  @override
+  String leaveTarget(String time, String place) {
+    return '$time까지 · $place';
+  }
+
+  @override
+  String get leaveGuide => '지도 앱에서 출발지와 이동 수단을 확인한 후 시간을 입력하세요.';
+
+  @override
+  String leaveVia(int count) {
+    return '중간에 들르는 $count곳의 이동과 체류 시간도 더해 주세요.';
+  }
+
+  @override
+  String get leaveMinutes => '총 이동 시간(분)';
+
+  @override
+  String get leaveLimit => '이동 시간은 1분 이상, 여유 시간까지 합쳐 24시간 이내로 입력하세요.';
+
+  @override
+  String get leaveBuffer => '도착 전 여유 시간';
+
+  @override
+  String leaveBy(String time) {
+    return '$time까지 출발';
+  }
+
+  @override
+  String leavePrevDay(String time) {
+    return '전날 $time까지 출발';
+  }
+
+  @override
+  String leaveRemaining(String time, String duration) {
+    return '앞선 $time 약속부터 출발까지 $duration 남아요.';
+  }
+
+  @override
+  String leaveTight(String time) {
+    return '앞선 $time 약속과 출발 시각이 같아요.';
+  }
+
+  @override
+  String leaveConflict(String time, String duration) {
+    return '앞선 $time 약속보다 $duration 먼저 떠나야 해요. 시간을 조정하세요.';
+  }
+
+  @override
+  String get leavePreview => '입력한 시간으로만 계산해요. 일정은 바뀌지 않아요.';
+
+  @override
+  String leaveHours(int hours) {
+    return '$hours시간';
+  }
+
+  @override
+  String get pinSketch => '핀을 이은 직선 동선';
+
+  @override
+  String get pinSketchOffline => '지도 연결 전 · 핀 동선';
+
+  @override
+  String courseCopyTitle(String name) {
+    return '$name (사본)';
+  }
+
+  @override
+  String get coursePlanner => '장소 연결과 동선';
+
+  @override
+  String get coursePlanNow => '위치 찾고 동선 짜기';
+
+  @override
+  String get coursePlanAgain => '일차별 동선 짜기';
+
+  @override
+  String coursePlanOverview(int linked, int total) {
+    return '길찾기 $linked/$total곳';
+  }
+
+  @override
+  String get coursePlanPending => '확인이 필요한 곳부터 보여요. 각 장소를 눌러 지점을 바꿀 수 있어요.';
+
+  @override
+  String get coursePlanLocal =>
+      '저장한 장소를 먼저 확인했어요. 새 장소는 이름을 눌러 지도 링크나 좌표를 연결하세요.';
+
+  @override
+  String coursePlanConsent(String provider) {
+    return '검색을 누르면 위치가 필요한 장소 이름이나 ID를 $provider에 보내요.';
+  }
+
+  @override
+  String coursePlanSearch(int count) {
+    return '$count곳 검색하기';
+  }
+
+  @override
+  String coursePlanBusy(int count, int total) {
+    return '$count/$total곳 검색 중';
+  }
+
+  @override
+  String get coursePlanStop => '검색 중지';
+
+  @override
+  String coursePlanChoose(int count) {
+    return '후보 $count곳 · 지점 선택';
+  }
+
+  @override
+  String get coursePlanSelect => '연결할 지점 선택';
+
+  @override
+  String get coursePlanNone => '다른 이름으로 찾아보기';
+
+  @override
+  String get coursePlanNameOnly => '이름만 남기기';
+
+  @override
+  String coursePlanSaved(String trip) {
+    return '내 여행 · $trip';
+  }
+
+  @override
+  String get coursePlanUse => '선택한 위치 적용';
+
+  @override
+  String coursePlanUseRoute(int days) {
+    return '$days일 동선 적용';
+  }
+
+  @override
+  String get coursePlanOriginal => '입력 순서 유지';
+
+  @override
+  String get coursePlanOrder => '가까운 순으로 정리';
+
+  @override
+  String get coursePlanTripDays => '나눠서 여행할 기간';
+
+  @override
+  String get coursePlanLodge => '매일 출발하고 돌아올 숙소';
+
+  @override
+  String get coursePlanNoLodge => '숙소 지정 안 함';
+
+  @override
+  String coursePlanDistance(String distance) {
+    return '직선거리 합계 $distance';
+  }
+
+  @override
+  String get coursePlanTimeNote => '직접 적은 시각은 유지해요. 날짜를 나눴다면 예약일을 확인하세요.';
+
+  @override
+  String get coursePlanDone => '먼저 위치를 확인하면 가까운 곳끼리 묶을 수 있어요.';
+
+  @override
+  String coursePlanFix(int count) {
+    return '$count곳 한 번에 연결하기';
+  }
+
+  @override
+  String get coursePlanManual => '직접 핀 찍기';
+
+  @override
+  String get coursePlanUndo => '정리 전으로 되돌리기';
+
+  @override
+  String get coursePlanLookUp => '위치 확인';
+
+  @override
+  String get coursePlanRetry => '남은 장소 다시 찾기';
+
+  @override
+  String get coursePlanFindOther => '검색어 바꾸기';
+
+  @override
+  String get coursePlanReady => '연결된 장소는 공유할 때 지도 링크가 함께 나가요.';
+
+  @override
+  String get coursePlanQuickAdd => '장소 목록으로 시작';
+
+  @override
+  String get coursePlanReviewPin => '지도에서 위치 확인';
+
+  @override
+  String get coursePlanNotFound => '검색 결과 없음 · 다시 찾기';
+
+  @override
+  String get paceTitle => '이동과 체류 시간';
+
+  @override
+  String get pacePlan => '이동시간으로 일정 맞추기';
+
+  @override
+  String get paceHelp =>
+      '직접 적은 시각은 약속으로 두고, 예상 시각은 다시 계산해요. 구간마다 이동과 체류 시간을 확인하세요.';
+
+  @override
+  String get paceOnlyTimes => '빈칸과 예상 시각만 다시 채워요. 이동·체류 시간은 이 화면에서만 사용해요.';
+
+  @override
+  String get paceStart => '첫 장소 도착';
+
+  @override
+  String get paceBuffer => '예약 전 여유';
+
+  @override
+  String get paceWalk => '도보';
+
+  @override
+  String get paceDrive => '자동차';
+
+  @override
+  String get paceTransit => '대중교통';
+
+  @override
+  String paceMove(int minutes) {
+    return '이동 $minutes분';
+  }
+
+  @override
+  String paceVisit(int minutes) {
+    return '체류 $minutes분';
+  }
+
+  @override
+  String paceMin(int n) {
+    return '$n분';
+  }
+
+  @override
+  String get paceEstimate => '직선거리로 도보 시간 채우기';
+
+  @override
+  String get paceEstimateHint => '시속 4km로 직선거리를 걷는 가정이에요. 신호와 우회는 지도에서 확인하세요.';
+
+  @override
+  String get paceSourceManual => '직접 입력';
+
+  @override
+  String get paceSourceWalk => '직선 도보 추정';
+
+  @override
+  String paceSourceLive(String provider) {
+    return '지금 조회 · $provider';
+  }
+
+  @override
+  String paceApiHint(String provider) {
+    return '조회하면 출발·도착 위치 또는 장소 ID를 $provider에 보내요. 현재 기준이라 여행 당일과 다를 수 있어요.';
+  }
+
+  @override
+  String paceFetch(int count) {
+    return '$count개 구간 조회';
+  }
+
+  @override
+  String get paceFetchOne => '이 구간 다시 조회';
+
+  @override
+  String get paceFetchFailed => '조회하지 못한 구간은 지도에서 확인한 시간을 입력하세요.';
+
+  @override
+  String paceMissing(int count) {
+    return '이동시간 $count개 필요';
+  }
+
+  @override
+  String paceEnd(String time) {
+    return '$time 마지막 장소 도착';
+  }
+
+  @override
+  String get paceMidnight => '자정을 넘는 일정이에요. 시간을 줄이거나 다음 날로 나눠 보세요.';
+
+  @override
+  String get paceEnter => '이동시간 입력';
+
+  @override
+  String get paceStay => '머무는 시간';
+
+  @override
+  String paceLate(String time, int n) {
+    return '$time 도착 예상 · $n분 늦어요';
+  }
+
+  @override
+  String paceWarn(int count) {
+    return '$count곳 예약에 늦어요';
+  }
+
+  @override
+  String paceMargin(String time, int n) {
+    return '$time 도착 예상 · $n분 여유';
+  }
+
+  @override
+  String paceFix(int n) {
+    return '체류 $n분 줄여 여유 확보';
+  }
+
+  @override
+  String get paceFixed => '예약 유지';
+
+  @override
+  String get paceReview => '시간표에 적용';
+
+  @override
+  String get paceNothing => '시각 확인 완료';
+
+  @override
+  String paceCheck(String place) {
+    return '$place까지 이동';
+  }
+
+  @override
+  String get paceHint => '분 단위';
+
+  @override
+  String paceRange(int min) {
+    return '$min~1,439분으로 입력해 주세요.';
+  }
+
+  @override
+  String get paceUndo => '체류시간 되돌리기';
+
+  @override
+  String get paceNoTime => '앞 구간 확인 필요';
+
+  @override
+  String paceOvernight(String time) {
+    return '다음 날 $time';
+  }
+
+  @override
+  String get paceMayWalk => '도보 추정치가 있어요.';
+
+  @override
+  String get paceReviewEdit => '예약을 지키려면 앞 일정이나 이동수단을 조정해 보세요.';
+
+  @override
+  String get paceAllSet => '마칠 때까지';
+
+  @override
+  String get goMode => '여행 모드';
+
+  @override
+  String get goNext => '다음 목적지';
+
+  @override
+  String goCount(int done, int total) {
+    return '$done/$total곳 방문';
+  }
+
+  @override
+  String get goVisit => '다녀왔어요 · 다음 장소';
+
+  @override
+  String get goComplete => '오늘 일정 완료';
+
+  @override
+  String get goReady => '사진과 함께 오늘을 남겨 보세요.';
+
+  @override
+  String get goNow => '현재 위치에서 다시 짜기';
+
+  @override
+  String get goPrivacy =>
+      '현재 위치를 한 번만 확인해 남은 장소의 직선거리를 비교해요. 위치는 기기에 저장하거나 공유하지 않아요.';
+
+  @override
+  String get goDisabled => '위치 서비스가 꺼져 있어요. 기존 순서로 계속할 수 있어요.';
+
+  @override
+  String get goDenied => '위치 접근을 허용하면 지금 있는 곳에서 다시 짤 수 있어요.';
+
+  @override
+  String get goBlocked => '기기 설정에서 이 앱의 위치 접근을 허용해 주세요.';
+
+  @override
+  String get goUnavailable => '위치를 확인하지 못했어요. 다시 시도해 주세요.';
+
+  @override
+  String get goMissing => '남은 장소의 위치를 모두 연결하면 동선을 다시 짤 수 있어요.';
+
+  @override
+  String get goCurrent => '현재 위치 기준 직선거리';
+
+  @override
+  String get goNone => '남은 순서를 바꿔도 직선거리가 짧아지지 않아요.';
+
+  @override
+  String get goKeep => '다녀온 곳과 직접 정한 약속, 순서를 고정한 곳은 그대로 둬요.';
+
+  @override
+  String get goStart => '지금 위치';
+
+  @override
+  String goEstimate(int n) {
+    return '도보 약 $n분 · 직선거리 기준';
+  }
+
+  @override
+  String get goCheckLeave => '출발 시각 계산';
+
+  @override
+  String goLeave(String time) {
+    return '여유 10분 포함 · $time 출발';
+  }
+
+  @override
+  String get goOther => '나머지 일정';
+
+  @override
+  String get goShow => '일정 지도 열기';
+
+  @override
+  String get goSeen => '다녀온 곳';
+
+  @override
+  String get goRevert => '이전 동선 복원';
+
+  @override
+  String get goLiveId => '목적지 변경';
+
+  @override
+  String goDirections(String map) {
+    return '$map 길찾기';
+  }
+
+  @override
+  String get goDomestic => '카카오맵';
+
+  @override
+  String get goAbroad => '구글맵';
+
+  @override
+  String get goAuto => '예약 시간은 현지 시각으로 확인하세요.';
+
+  @override
+  String get storyTitle => '여행 돌아보기';
+
+  @override
+  String get storyMap => '다녀온 곳 지도';
+
+  @override
+  String storyJourney(int days, int stops, int photos) {
+    return '$days일의 기록 · $stops곳 · 사진 $photos장';
+  }
+
+  @override
+  String get storyVisited => '방문 표시한 곳만 일정 순서로 이었어요.';
+
+  @override
+  String storyMissing(int n) {
+    return '위치가 있는 $n곳만 표시했어요.';
+  }
+
+  @override
+  String get storyReplay => '다녀온 곳으로 새 여행';
+
+  @override
+  String get storyShare => '다녀온 코스 추천하기';
+
+  @override
+  String get storyShareHint =>
+      '다녀온 곳의 이름과 지도 링크만 추천해요. 여행 날짜, 시각, 사진, 메모, 일기는 빠져요.';
+
+  @override
+  String get storyYear => '지난 오늘의 여행';
+
+  @override
+  String get storyUnmapped => '지도 위치를 확인할 수 없어요. 방문 목록은 그대로 볼 수 있어요.';
+
+  @override
+  String get storyDetails => '이날 일기 열기';
+
+  @override
+  String get paceApproximate => '예상 시각 · 고정하면 유지';
+
+  @override
+  String get paceRecalculate => '순서를 바꾸면 남은 장소의 예상 시각은 비워요. 직접 지정한 시각은 유지해요.';
+
+  @override
+  String coursePlanSavedReview(int n) {
+    return '예전 여행에서 찾은 $n곳 확인';
+  }
+
+  @override
+  String get coursePlanSavedCheck => '같은 이름의 다른 지점일 수 있어요. 이번에도 갈 곳만 선택하세요.';
+
+  @override
+  String coursePlanSavedAccept(int n) {
+    return '선택한 $n곳 연결';
+  }
+
+  @override
+  String courseMapLine(int n) {
+    return '$n번째 줄을 확인하세요. 카카오맵이나 Google 지도 링크 앞에 장소 이름을 적어 주세요.';
+  }
+
+  @override
+  String paceFromLast(String time) {
+    return '직전 장소에서 $time까지 출발';
+  }
+
+  @override
+  String get courseFirstDayOnly => '장소를 1일차에 담고 나머지 날은 비워 둬요.';
+
+  @override
+  String get courseSetAside => '목록 잠시 빼두기';
+
+  @override
+  String get coursePinPaste => '지도 링크나 좌표로 연결';
+
+  @override
+  String get coursePinHelp =>
+      '위도, 경도 또는 장소 ID가 들어 있는 카카오맵·Google 지도 링크를 붙여넣으세요. 단축 링크는 위치를 확인할 수 없어요.';
+
+  @override
+  String get coursePinInvalid => '위치와 여행지가 맞는지, 링크에 장소 ID가 있는지 확인하세요.';
+
+  @override
+  String get coursePinPlaceholder => '예) 35.1587, 129.1604';
+
+  @override
+  String get coursePinConnect => '이 위치 연결';
+
+  @override
+  String get goToday => '오늘 일정 · 여행 모드 열기';
+
+  @override
+  String pacePostpone(String name, String day) {
+    return '$day로 미루기 · $name';
+  }
+
+  @override
+  String paceMoved(String day) {
+    return '$day로 옮겼어요.';
+  }
+
+  @override
+  String paceMoveInfo(String day) {
+    return '$day 맨 뒤에 시각 없이 추가해요. 오늘의 예상 시각도 함께 저장해요. 다음 날의 이동시간은 따로 확인하세요.';
+  }
+
+  @override
+  String get paceDirect => '바뀐 구간의 이동시간';
+
+  @override
+  String get paceMoveConfirm => '이동하고 시간표 저장';
+
+  @override
+  String get paceOtherLate => '다른 예약에 늦거나 자정을 넘어요. 다른 구간도 먼저 확인하세요.';
+
+  @override
+  String get paceBeforeMove => '시간표를 먼저 저장하고 다시 열면 다음 날로 옮길 수 있어요.';
+
+  @override
+  String get paceMoveRemaining => '나머지 구간의 이동시간을 입력하면 다음 날로 미룰 수 있어요.';
+
+  @override
+  String get paceMoveUndo => '되돌리기';
+
+  @override
+  String get coursePlanNoCoords => '길찾기 링크는 있어요. 순서를 비교하려면 각 장소의 위치를 확인하세요.';
+
+  @override
+  String get coursePlanPinEdit => '위치 바꾸기';
+
+  @override
+  String get coursePlanInput => '입력한 위치로 복원';
+
+  @override
+  String get coursePlanHotel => '숙소';
+
+  @override
+  String coursePlanWaypoints(int n, String distance) {
+    return '$n곳 · 직선 $distance';
+  }
+
+  @override
+  String get goFind => '길찾기 위치 연결';
+
+  @override
+  String get goHereToStop => '현재 위치에서 도보 시간 보기';
+
+  @override
+  String get goNeedsOthers => '다른 장소도 연결하면 남은 동선을 다시 짤 수 있어요.';
+
+  @override
+  String get pacePlaceShift => '다른 날로 옮기면 예상 시각은 비워요.';
+
+  @override
+  String get paceEstimateLabel => '예상 시각';
+
+  @override
+  String get courseResumeList => '빼둔 장소 목록 다시 열기';
+
+  @override
+  String get timedWalkHint =>
+      '입력한 시간과 직선 도보 추정치(시속 4km)로 비교해요. 실제 길은 지도에서 확인하세요.';
+
+  @override
+  String get timedBlocked => '예약 여유, 영업시간 또는 마지막 도착 시각을 확인하세요.';
+
+  @override
+  String timedReady(int n) {
+    return '시간 조건 충족 예상 · 예약 전 여유 $n분 기준';
+  }
+
+  @override
+  String get timedRelease => '예약 시각은 지키고 순서만 다시 비교';
+
+  @override
+  String get timedDetour => '시간을 맞추려면 이 순서가 좋아요.';
+
+  @override
+  String get unverifiedClosedDays => '여행 날짜를 정하면 정기 휴무도 확인해요.';
+
+  @override
+  String get checkOpeningHours => '영업시간 확인 필요';
+
+  @override
+  String get timedCourse => '입력한 시간과 직선 도보 추정치를 반영했어요.';
+
+  @override
+  String timedCourseConflict(String days) {
+    return '$days · 예약 여유, 영업시간 또는 도착 마감을 맞추기 어려워요. 일차와 순서를 확인하세요.';
+  }
+
+  @override
+  String planClear(String label) {
+    return '$label 지우기';
+  }
+
+  @override
+  String get planBounds => '출발·마감 설정';
+
+  @override
+  String planBoundsHint(String place) {
+    return '첫 장소에서 시작할 수 있는 시각과 기차·비행기 출발 시각 등을 정해요. 마지막 장소인 ‘$place’까지 가는 시간을 확인해요.';
+  }
+
+  @override
+  String get planEarliest => '첫 장소 도착 가능 시각';
+
+  @override
+  String get planEnd => '교통편 출발 또는 일정 마감';
+
+  @override
+  String get planReserve => '미리 도착할 시간';
+
+  @override
+  String planReach(String place, String time) {
+    return '$place · $time까지 도착';
+  }
+
+  @override
+  String get planBoundsInvalid => '첫 장소 도착보다 마감이 빨라요. 시각이나 여유 시간을 조정하세요.';
+
+  @override
+  String get planHoursHelp =>
+      '직접 확인한 현지 영업시간과 정기 휴무를 입력하세요. 임시 휴무나 심야 영업은 지도에서 확인해 주세요.';
+
+  @override
+  String get planViewHours => '지도에서 장소 확인';
+
+  @override
+  String get planOpen => '영업 시작';
+
+  @override
+  String get planClose => '영업 종료';
+
+  @override
+  String get planDaysOff => '정기 휴무일';
+
+  @override
+  String get planHoursInvalid => '영업 종료는 시작보다 늦어야 해요.';
+
+  @override
+  String get planClearHours => '영업시간과 휴무 지우기';
+
+  @override
+  String get planHours => '영업시간';
+
+  @override
+  String planOff(String days) {
+    return '$days 휴무';
+  }
+
+  @override
+  String get planClosed => '이날은 정기 휴무예요.';
+
+  @override
+  String get planTooEarly => '예약이 영업 시작보다 빨라요.';
+
+  @override
+  String get planTooLate => '영업 종료까지 방문을 마치기 어려워요.';
+
+  @override
+  String planWait(int n) {
+    return '영업 시작까지 $n분 대기';
+  }
+
+  @override
+  String planMissed(int n) {
+    return '마지막 도착 시각보다 $n분 늦어요';
+  }
+
+  @override
+  String get paceSettingsPending => '이동·체류와 영업시간 설정도 함께 저장해요.';
+
+  @override
+  String get paceSettingsSaved => '일정 계산에 쓴 입력값을 이 기기에 저장했어요.';
+
+  @override
+  String get paceSaveAll => '시간표와 설정 저장';
+
+  @override
+  String get paceRemember =>
+      '시간표를 저장하면 직접 입력한 시간과 이동수단을 기억해요. 지도 조회 결과는 저장하지 않아요.';
+
+  @override
+  String get paceKeep => '조건만 적용하고 기존 예상 시각 비우기';
+
+  @override
+  String get paceApplyConditions => '계산 조건 적용';
+
+  @override
+  String delayStart(String place, String time) {
+    return '$place 도착 예상 · $time';
+  }
+
+  @override
+  String get delayPreview => '남은 일정 미리보기';
+
+  @override
+  String get delayTitle => '늦어졌어요';
+
+  @override
+  String delayBase(String place, String time) {
+    return '$place · $time 기준';
+  }
+
+  @override
+  String get delayHelp =>
+      '첫 미방문 장소에 얼마나 늦게 도착하나요? 남은 일정만 다시 계산해요. 이동시간이 비어 있는 도보 구간은 직선거리로 추정해요.';
+
+  @override
+  String get delayNoTime => '예정 시각이 없어 기준을 임시로 잡았어요. 예상 도착 시각을 직접 정할 수 있어요.';
+
+  @override
+  String get delayChoose => '예상 도착 시각 직접 선택';
+
+  @override
+  String get delayNoChange => '바꿀 예상 시각이 없어요. 예약은 그대로예요.';
+
+  @override
+  String get delayKeep => '다녀온 장소와 직접 정한 예약 시각은 그대로 둬요.';
+
+  @override
+  String get delaySave => '남은 시간표 저장';
+
+  @override
+  String get delaySaved => '남은 일정을 조정했어요.';
+
+  @override
+  String get draftFailed => '임시저장을 확인할 수 없어요.';
+
+  @override
+  String draftContinue(int n) {
+    return '작성 중인 여행 $n개';
+  }
+
+  @override
+  String get draftUntitled => '이름 없는 여행';
+
+  @override
+  String draftSummary(int days, int n) {
+    return '$days일 · 장소 $n곳';
+  }
+
+  @override
+  String get draftRemove => '초안 삭제';
+
+  @override
+  String get draftRemoveCheck => '작성 중인 이 여행을 지울까요?';
+
+  @override
+  String get draftRestored => '작성하던 여행을 불러왔어요.';
+
+  @override
+  String get draftSaved => '이 기기에 임시저장됨';
+
+  @override
+  String get resetBookingDays => '빈 일차가 있어요 · 예약일 다시 정하기';
+
+  @override
+  String get bookingAuto => '예약일 자동 배치';
+
+  @override
+  String bookingFixed(String day) {
+    return '$day에 예약 고정';
+  }
+
+  @override
+  String get wishTitle => '장소 후보 보관함';
+
+  @override
+  String get wishExists => '이미 보관한 후보예요.';
+
+  @override
+  String get wishSaved => '장소 후보로 보관했어요.';
+
+  @override
+  String get wishNameRequired => '후보로 보관하려면 이름을 입력하세요.';
+
+  @override
+  String get wishStore => '후보로 보관';
+
+  @override
+  String wishRemoveCheck(int n) {
+    return '후보 $n곳을 보관함에서 뺄까요?';
+  }
+
+  @override
+  String get wishRemoveHint => '이미 일정에 넣은 장소는 그대로 남아요.';
+
+  @override
+  String get wishRemove => '보관함에서 빼기';
+
+  @override
+  String wishConfirm(int n) {
+    return '$n곳을 일정에 추가할까요?';
+  }
+
+  @override
+  String get wishKeep =>
+      '일차 끝에 추가해요. 도착 마감이 있는 날은 마지막 목적지 앞에 넣어요. 후보는 보관함에 남아요.';
+
+  @override
+  String wishAlreadyPlanned(String places) {
+    return '이미 일정에 있어요 · $places';
+  }
+
+  @override
+  String get wishAddPlan => '일정에 추가';
+
+  @override
+  String get wishReload => '후보 다시 불러오기';
+
+  @override
+  String get wishHelp => '날짜는 나중에 정해도 돼요. 가고 싶은 곳을 모은 뒤 골라서 일정을 짜세요.';
+
+  @override
+  String get wishPlaceholder => '장소 이름 · 여러 곳은 한 줄에 하나씩';
+
+  @override
+  String get wishPaste => '목록 가져오기';
+
+  @override
+  String get wishNone => '선택 해제';
+
+  @override
+  String get wishAll => '모두 선택';
+
+  @override
+  String get wishEmpty => '아직 모아 둔 곳이 없어요.\n검색한 장소도 여기에 보관할 수 있어요.';
+
+  @override
+  String wishCount(int n, int count) {
+    return '후보 $n곳 · $count곳 선택';
+  }
+
+  @override
+  String get wishLinked => '지도 연결됨';
+
+  @override
+  String get wishName => '이름만 저장';
+
+  @override
+  String wishFrom(String day) {
+    return '$day부터 추가';
+  }
+
+  @override
+  String wishAppend(int n) {
+    return '선택한 $n곳 바로 추가';
+  }
+
+  @override
+  String get wishPlan => '위치 연결하고 동선 짜기';
+
+  @override
+  String get wishAdded => '선택한 후보를 일정에 추가했어요.';
+
+  @override
+  String get shareCompact => '한 곳만';
+
+  @override
+  String get shareOnlyDirection => '길찾기 링크를 보낼 장소';
+
+  @override
+  String get cardAddLink => '이 장의 길찾기 한 곳 함께 보내기';
+
+  @override
+  String get cardLinkHint => '이미지와 별도로 글을 첨부해요. 받는 앱에 따라 링크가 빠질 수 있어요.';
+
+  @override
+  String get photoLinkPlace => '장소 연결';
+
+  @override
+  String get photoUnlinkPlace => '연결 해제';
+
+  @override
+  String get photoPlaceHint =>
+      '이날의 장소를 고르면 앨범에서 장소 이름으로 찾을 수 있어요. 방문 체크는 그대로예요.';
+
+  @override
+  String photoPlaceNamed(String name) {
+    return '$name · 변경';
+  }
+
+  @override
+  String get recapFinished => '이번 여행의 기록';
+
+  @override
+  String recapProgress(int total, int done) {
+    return '전체 $total곳 중 $done곳 방문 체크';
+  }
+
+  @override
+  String recapHighlight(int day) {
+    return '$day일차에 사진을 가장 많이 남겼어요';
+  }
+
+  @override
+  String recapKept(int photos, int entries) {
+    return '사진 $photos장 · 일기 $entries일';
+  }
+
+  @override
+  String recapLeft(int n) {
+    return '방문 체크하지 않은 $n곳으로 새 일정 짜기';
+  }
+
+  @override
+  String recapPreview(int day) {
+    return '$day일차 사진 보기';
+  }
+
+  @override
+  String get timedUnknown =>
+      '입력하지 않은 이동 시간이 있어요. 이동과 체류 시간에서 확인하면 순서를 다시 비교할 수 있어요.';
+
+  @override
+  String get timedLimitLocked => '마지막 도착 시각을 지키기 위해 도착지를 고정했어요.';
+
+  @override
+  String timedStartBy(String time) {
+    return '$time 출발 기준';
+  }
+
+  @override
+  String get timedKeepOrder => '시각 유지하고 순서 적용';
+
+  @override
+  String get timedEditOrder => '계속 조정';
+
+  @override
+  String get timedCourseConfirm => '시간을 다시 확인해 주세요';
+
+  @override
+  String get timedCourseHotel =>
+      '숙소에서 바로 출발해요. 입력한 숙소 체류 시간과 영업시간은 돌아올 때만 적용해요.';
+
+  @override
+  String delayFirstLate(int n) {
+    return '첫 예약보다 $n분 늦어요. 예약은 그대로 두고 그다음 일정부터 다시 계산해요.';
+  }
+
+  @override
+  String get delayEstimate => '앞선 일정과 입력한 이동 시간 또는 직선 도보 시간을 기준으로 계산했어요.';
+
+  @override
+  String get planDayCopyReset => '날짜나 숙소를 새로 나누면 기존 출발·마감과 구간 설정은 적용되지 않아요.';
+
+  @override
+  String photoSearchMatch(String name, int count) {
+    return '$name 사진 $count장 보기';
+  }
+
+  @override
+  String photoSearchGroup(int count) {
+    return '검색한 장소의 사진 $count장 보기';
+  }
+
+  @override
+  String get paceRestoreCheck =>
+      '시간표와 이동·체류 시간, 영업시간 설정을 저장 전 상태로 되돌릴까요? 이미 보낸 공지는 그대로 남아요.';
+
+  @override
+  String get paceSavedOnly => '계산 조건을 저장했어요';
+
+  @override
+  String get draftUnreadable => '열 수 없는 여행 초안';
+
+  @override
+  String get draftUnavailable => '저장된 내용은 이 기기에 남아 있어요.';
+
+  @override
+  String wishUnreadable(int n) {
+    return '후보 $n개는 열 수 없어 따로 보존했어요. 나머지 장소는 계속 사용할 수 있어요.';
+  }
+
+  @override
+  String get wishClean => '열 수 없는 항목 지우기';
+
+  @override
+  String get wishCleanCheck => '읽을 수 없는 항목은 복구할 수 없게 돼요. 나머지 장소와 일정은 그대로 남아요.';
+
+  @override
+  String wishCarry(int n) {
+    return '여행을 만들면 빼둔 $n곳이 후보 보관함에 남아요.';
+  }
+
+  @override
+  String get planOffline => '지도 없이도 일정을 만들 수 있어요';
+
+  @override
+  String get retryPlanningMap => '지도 다시 열기';
+
+  @override
+  String get startLocalDay => '도시를 고르거나 장소를 먼저 담아보세요.';
+
+  @override
+  String get planOpenDays => '정기 휴무를 피해 예약 없는 장소의 날짜를 조정했어요.';
 }

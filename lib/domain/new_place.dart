@@ -1,3 +1,4 @@
+import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
@@ -21,6 +22,60 @@ class NewPlace {
     if (label == null) throw ArgumentError('A name is required.');
     return NewPlace._(provider: PlaceProvider.unlinked, userLabel: label);
   }
+
+  /// 공유 글의 공식 링크에서 검증한 ID와 받은 이름만 가져온다.
+  /// 카카오는 저장한 이름으로 재검색한 뒤 ID가 같은 결과만 연결한다.
+  factory NewPlace.sharedId({
+    required PlaceProvider provider,
+    required String id,
+    required String name,
+  }) {
+    if ((provider != PlaceProvider.kakao && provider != PlaceProvider.google) ||
+        _nonEmpty(id) == null ||
+        _nonEmpty(name) == null) {
+      throw ArgumentError('Invalid linked place.');
+    }
+    return NewPlace._(
+      provider: provider,
+      providerPlaceId: id,
+      userLabel: name.trim(),
+    );
+  }
+
+  factory NewPlace.sharedPin(GeoPoint point, String name) {
+    if (!GeoPoint.isValid(point.lat, point.lng) || _nonEmpty(name) == null) {
+      throw ArgumentError('Invalid shared pin.');
+    }
+    return NewPlace._(
+      provider: PlaceProvider.pin,
+      pin: point,
+      pinSource: PinSource.sharedPin,
+      userLabel: name.trim(),
+    );
+  }
+
+  NewPlace withName(String name) {
+    final label = _nonEmpty(name);
+    if (label == null) throw ArgumentError('A name is required.');
+    return NewPlace._(
+      provider: provider,
+      providerPlaceId: providerPlaceId,
+      userQuery: userQuery,
+      userLabel: label,
+      pin: pin,
+      pinSource: pinSource,
+    );
+  }
+
+  /// 내 일정 복사 시 기존 연결과 재검색어를 보존한다.
+  factory NewPlace.fromSaved(ModelPlace saved) => NewPlace._(
+    provider: saved.provider,
+    providerPlaceId: saved.providerPlaceId,
+    userQuery: saved.userQuery,
+    userLabel: saved.userLabel,
+    pin: saved.pin,
+    pinSource: saved.pinSource,
+  );
 
   /// 검색 결과에서 고른 장소. 후보의 상호·주소·좌표는 버리고 ID와 사용자가 친 검색어만 남긴다.
   /// [userLabel]은 사용자가 빈칸에 직접 쓴 이름이다.

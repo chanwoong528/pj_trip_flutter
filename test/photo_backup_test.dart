@@ -158,6 +158,34 @@ void main() {
     expect(examples.singleWhere((t) => t.placeName == '파리').startDate, isNull);
   });
 
+  test('개인 ZIP에서만 사진의 장소 연결을 새 ID로 복원한다', () async {
+    await seed();
+    final original = (await repository.getTravel(travelId))!.trips.first;
+    final stop = await repository.addPlaceReturningId(
+      day,
+      NewPlace.nameOnly('조용한 해변'),
+    );
+    final photo = (await repository.photos.photos(day)).last;
+    await repository.photos.label(photo, stop);
+    expect(
+      jsonEncode(await repository.exportBackup()),
+      isNot(contains('photoPlaces')),
+    );
+    await service.write(zip);
+    final incoming = await ServiceBackup(repository).readBackup(zip);
+    expect(await incoming.restore(), 1);
+    final copied = (await repository.getTravels())
+        .singleWhere((t) => t.id != travelId)
+        .trips
+        .first;
+    expect(copied.id, isNot(original.id));
+    final photos = await repository.photos.photos(copied.id);
+    expect(photos.first.placeId, isNull);
+    expect(photos.last.placeId, copied.places.last.id);
+    expect(photos.last.placeId, isNot(stop));
+    expect(copied.places.last.visited, isFalse);
+  });
+
   test('서로 다른 여행과 일차에 확정 사진만 복원하고 새 ID로 원래 순서와 대표 사진을 연결한다', () async {
     await seed();
     final other = await repository.createTravel(
@@ -333,9 +361,22 @@ void main() {
   test('올바른 CRC로 포장했어도 가짜 JPEG, 원본 경로, 중복 표지를 허용하지 않는다', () async {
     await seed();
     final before = await snapshot();
-    for (final bad in ['jpeg', 'path', 'cover', 'missing']) {
+    for (final bad in [
+      'jpeg',
+      'path',
+      'cover',
+      'missing',
+      'stale',
+      'duplicate',
+    ]) {
       final json = await manifest();
       final photos = json['travels'][0]['trips'][0]['photos'] as List;
+      if (bad == 'stale' || bad == 'duplicate') {
+        json['travels'][0]['trips'][0]['photoPlaces'] = [
+          {'photo': 0, 'place': bad == 'stale' ? 1 : 0},
+          if (bad == 'duplicate') {'photo': 0, 'place': 0},
+        ];
+      }
       if (bad == 'cover') photos.first['cover'] = true;
       if (bad == 'path') photos.first['file_path'] = '../other.jpg';
       await zip.writeAsBytes(

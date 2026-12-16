@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'package:pj_trip/components/ui/bot_sheet_departure.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
 import 'package:pj_trip/components/ui/dashed_line.dart';
 import 'package:pj_trip/components/ui/google_attribution.dart';
@@ -217,10 +218,32 @@ class DayStopCard extends StatelessWidget {
                   child: const SizedBox(width: double.infinity, height: 1),
                 ),
               ),
-              _NextStop(
-                stop: next,
-                focus: focus,
-                onPressed: () => onSelect(next),
+              Row(
+                children: [
+                  Expanded(
+                    child: _NextStop(
+                      stop: next,
+                      focus: focus,
+                      onPressed: () => onSelect(next),
+                    ),
+                  ),
+                  if (next.place.appointment != null)
+                    IconButton(
+                      key: const ValueKey('day-next-departure'),
+                      tooltip: l.leaveTitle,
+                      icon: Icon(
+                        CupertinoIcons.timer,
+                        size: 21,
+                        color: colors.coralText,
+                      ),
+                      onPressed: () => showDepartureSheet(
+                        context,
+                        stops: [for (final stop in stops) stop.place],
+                        target: focus.nextIndex!,
+                        from: focus.index,
+                      ),
+                    ),
+                ],
               ),
             ],
           ],
@@ -350,7 +373,7 @@ class _StopTime extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
         ],
         Text(
-          timed ? time! : l.visitTimeNotSet,
+          timed ? stop.place.displayTime! : l.visitTimeNotSet,
           style: timed
               ? AppTextStyles.monoTime.copyWith(fontSize: 14, color: colors.ink)
               : AppTextStyles.caption.copyWith(color: colors.inkMuted),

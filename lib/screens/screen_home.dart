@@ -573,10 +573,28 @@ class _CreateTripBar extends StatelessWidget {
                 AppSpacing.screen,
                 AppSpacing.m,
               ),
-              child: PrimaryButton(
-                onPressed: onPressed,
-                icon: CupertinoIcons.plus,
-                label: AppLocalizations.of(context).createNewTrip,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: PrimaryButton(
+                      onPressed: onPressed,
+                      icon: CupertinoIcons.plus,
+                      label: AppLocalizations.of(context).createNewTrip,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * .36,
+                    ),
+                    child: WeakButton(
+                      key: const ValueKey('home-import-course'),
+                      onPressed: () => startCourseTravel(context),
+                      icon: CupertinoIcons.doc_on_clipboard,
+                      label: AppLocalizations.of(context).courseImport,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

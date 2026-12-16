@@ -13,6 +13,8 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
+import 'package:pj_trip/screens/screen_memory_pass.dart';
+import 'package:pj_trip/screens/screen_story.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
 import 'package:pj_trip/store/journal_memories.dart';
 import 'package:pj_trip/store/pods_photo.dart';
@@ -85,6 +87,24 @@ class _JournalState extends ConsumerState<_Journal> {
       backgroundColor: c.bg,
       appBar: AppBar(
         title: Text(travel.travelName, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            key: const ValueKey('trip-story'),
+            tooltip: l.storyTitle,
+            icon: const Icon(CupertinoIcons.book),
+            onPressed: () async {
+              final tripId = await Navigator.push<int>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ScreenStory(travelId: travel.id),
+                ),
+              );
+              if (!mounted || tripId == null || !pages.hasClients) return;
+              final next = trips.indexWhere((t) => t.id == tripId);
+              if (next >= 0) pages.jumpToPage(next);
+            },
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -401,6 +421,21 @@ class _JournalPageState extends ConsumerState<_JournalPage> {
                             hasEntry ? l.journalEdit : l.journalWrite,
                           ),
                         ),
+                        if (cover != null || visited > 0 || hasEntry)
+                          TextButton.icon(
+                            key: ValueKey('make-memory-pass-${trip.id}'),
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.push<void>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          ScreenMemoryPass(memory: page),
+                                    ),
+                                  ),
+                            icon: const Icon(CupertinoIcons.ticket, size: 19),
+                            label: Text(l.memoryPass),
+                          ),
                       ],
                     ),
                   ],

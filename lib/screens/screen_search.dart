@@ -13,6 +13,12 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/travel_course.dart';
+import 'package:pj_trip/db/planning_store.dart';
+import 'package:pj_trip/domain/new_place.dart';
+import 'package:pj_trip/services/course_reader.dart';
+import 'package:pj_trip/screens/screen_course.dart';
+import 'package:pj_trip/screens/screen_course_plan.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/services/domestic_place_search.dart';
 import 'package:pj_trip/services/service_search.dart';
@@ -41,7 +47,8 @@ final class SearchManualPin extends SearchExit {
 
 /// 검색을 마치고 방금 담은 일차의 목록을 펼친다.
 final class SearchViewItinerary extends SearchExit {
-  const SearchViewItinerary();
+  const SearchViewItinerary({this.courseTripId});
+  final int? courseTripId;
 }
 
 /// 검색 결과를 바로 일차에 담을 때 필요한 값과 동작.
@@ -53,6 +60,8 @@ class SearchAddTarget {
     required this.onAdd,
     required this.onUndo,
     this.onAddName,
+    this.onAddCourse,
+    this.onWishlist,
     this.directionsOf,
     this.tripChipLabelOf,
   });
@@ -75,6 +84,8 @@ class SearchAddTarget {
 
   /// 검색 결과 없이 사용자가 쓴 이름만 담는다. 지도 위치는 나중에 연결할 수 있다.
   final Future<int> Function(String name, int tripId)? onAddName;
+  final Future<void> Function(int tripId, CourseDay day)? onAddCourse;
+  final Future<int?> Function(int tripId)? onWishlist;
 
   /// 방금 담은 장소를 지운다.
   final Future<void> Function(int placeId) onUndo;
@@ -117,6 +128,8 @@ class ScreenSearchHook extends HookConsumerWidget {
     final serviceSearch = ref.watch(serviceSearchProvider);
     final languageCode = Localizations.localeOf(context).languageCode;
     final target = addTarget;
+    final planning = ref.watch(planningStoreProvider);
+    final wishlistBusy = useState(false);
     final searchController = useTextEditingController(text: initialQuery);
     final focusNode = useFocusNode();
     final queryText = useListenableSelector(
@@ -370,6 +383,40 @@ class ScreenSearchHook extends HookConsumerWidget {
       return target!.trips.firstWhere((trip) => trip.id == tripId);
     }
 
+    Future<void> openCandidates(int tripId) async {
+      if (wishlistBusy.value ||
+          savingKeys.value.isNotEmpty ||
+          target?.onWishlist == null) {
+        return;
+      }
+      focusNode.unfocus();
+      final id = await target!.onWishlist!(tripId);
+      if (!context.mounted || id == null) return;
+      showMessage(l10n.wishAdded);
+      Navigator.pop(context, SearchViewItinerary(courseTripId: id));
+    }
+
+    Future<void> remember(CourseStop stop, int tripId) async {
+      if (planning == null || wishlistBusy.value) return;
+      wishlistBusy.value = true;
+      try {
+        await planning.add(travel.id, [stop]);
+        if (!context.mounted) return;
+        focusNode.unfocus();
+        showMessage(
+          l10n.wishSaved,
+          action: SnackBarAction(
+            label: l10n.wishTitle,
+            onPressed: () {
+              if (context.mounted) openCandidates(tripId);
+            },
+          ),
+        );
+      } finally {
+        if (context.mounted) wishlistBusy.value = false;
+      }
+    }
+
     /// 검색 화면 위에 저장 미리보기를 연다. 저장·취소 뒤에도 이 화면(결과·스크롤)이 남는다.
     Future<void> onPreview(PlaceCandidate candidate, ModelTrip trip) async {
       if (target == null) return;
@@ -379,6 +426,14 @@ class ScreenSearchHook extends HookConsumerWidget {
         backgroundColor: Colors.transparent,
         builder: (sheetContext) => BotSheetSavePlace(
           candidate: candidate,
+          onWishlist: planning == null || target.onWishlist == null
+              ? null
+              : (label) => remember(
+                  CourseStop(
+                    NewPlace.fromCandidate(candidate, userLabel: label),
+                  ),
+                  trip.id,
+                ),
           trips: target.trips,
           initialTripId: trip.id,
           tripLabelOf: target.tripLabelOf,
@@ -443,6 +498,7 @@ class ScreenSearchHook extends HookConsumerWidget {
     Widget? buildOtherActions() {
       if (selectedTrip == null) return null;
       final addName = target?.onAddName;
+      final addCourse = target?.onAddCourse;
       final key = 'name:$queryText';
       final isAdded = addedPlaces.value.containsKey((
         candidateKey: key,
@@ -451,6 +507,34 @@ class ScreenSearchHook extends HookConsumerWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (!hasQuery && addCourse != null)
+            TextButton.icon(
+              key: const ValueKey('search-add-course'),
+              icon: const Icon(CupertinoIcons.list_bullet),
+              label: Text(l10n.courseAddList, textAlign: TextAlign.center),
+              onPressed: savingKeysView.value.isNotEmpty
+                  ? null
+                  : () async {
+                      if (savingKeys.value.isNotEmpty) return;
+                      FocusScope.of(context).unfocus();
+                      final label = l10n.dayLabel(selectedTrip.tripOrder);
+                      final result = await pickCourse(
+                        context,
+                        addToDay: label,
+                        appendCity: courseCityFromTravel(travel),
+                        isKorea: travel.isInKorea,
+                        onAppend: (day) => addCourse(selectedTrip.id, day),
+                      );
+                      if (result == null || !context.mounted) return;
+                      showMessage(
+                        l10n.courseAddedCount(label, result.stops.length),
+                      );
+                      Navigator.pop(
+                        context,
+                        SearchViewItinerary(courseTripId: selectedTrip.id),
+                      );
+                    },
+            ),
           if (hasQuery && addName != null)
             TextButton.icon(
               onPressed: isAdded || savingKeysView.value.contains(key)
@@ -471,6 +555,36 @@ class ScreenSearchHook extends HookConsumerWidget {
                     : l10n.addNameOnly(selectedTrip.tripOrder),
                 textAlign: TextAlign.center,
               ),
+            ),
+          if (planning != null && target?.onWishlist != null)
+            TextButton.icon(
+              key: const ValueKey('search-wishlist'),
+              icon: const Icon(CupertinoIcons.bookmark),
+              label: Text(hasQuery ? l10n.wishStore : l10n.wishTitle),
+              onPressed: wishlistBusy.value || savingKeysView.value.isNotEmpty
+                  ? null
+                  : () async {
+                      if (!hasQuery) {
+                        await openCandidates(selectedTrip.id);
+                        return;
+                      }
+                      try {
+                        final entry = readPlaceList(queryText).stops.single;
+                        if (!entry.compatibleWith(travel.isInKorea)) {
+                          throw CourseInputError.format;
+                        }
+                        await remember(entry, selectedTrip.id);
+                      } catch (e) {
+                        if (context.mounted) {
+                          showMessage(
+                            e is CourseInputError || e is CourseLineError
+                                ? l10n.courseListError
+                                : l10n.errorOccurred,
+                            isError: true,
+                          );
+                        }
+                      }
+                    },
             ),
           _ManualPinLink(
             onPressed: () => Navigator.pop(

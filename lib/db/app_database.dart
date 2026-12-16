@@ -14,7 +14,7 @@ import 'package:pj_trip/utils/safe_log.dart';
 /// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
 abstract final class AppDatabase {
   static const String _fileName = 'pj_trip_v3.db';
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 13;
 
   static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
     version: schemaVersion,
@@ -74,6 +74,39 @@ abstract final class AppDatabase {
     if (oldVersion < 7) await _migrateToV7(database);
     if (oldVersion < 8) await _migrateToV8(database);
     if (oldVersion < 9) await _migrateToV9(database);
+    // v10은 미배포 개발 버전이다. 새 DB에는 해당 객체를 생성하지 않는다.
+    if (oldVersion < 11) await _migrateToV11(database);
+    if (oldVersion == 10 || oldVersion == 11) await _migrateToV12(database);
+    if (oldVersion < 13) await _migrateToV13(database);
+  }
+
+  /// 사용자 입력만 보관한다. 장소의 소속이 바뀌어도 체류·영업 정보는 따라간다.
+  static Future<void> _migrateToV13(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS plan_day(
+      tripId INTEGER PRIMARY KEY REFERENCES trip(id) ON DELETE CASCADE,
+      first INTEGER, end INTEGER, reserve INTEGER NOT NULL DEFAULT 0,
+      buffer INTEGER NOT NULL DEFAULT 10)''');
+    await db.execute(
+      '''CREATE TABLE IF NOT EXISTS plan_stop(
+      placeId INTEGER PRIMARY KEY REFERENCES place(id) ON DELETE CASCADE,
+      stay INTEGER, open INTEGER, close INTEGER, closed INTEGER NOT NULL DEFAULT 0)''',
+    );
+    await db.execute('''CREATE TABLE IF NOT EXISTS plan_leg(
+      origin INTEGER NOT NULL REFERENCES place(id) ON DELETE CASCADE,
+      destination INTEGER NOT NULL REFERENCES place(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL, minutes INTEGER,
+      PRIMARY KEY(origin, destination))''');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_plan_leg_end
+      ON plan_leg(destination)''');
+    // 사진 원본은 계속 그날에 속한다. 장소를 지워도 개인 라벨만 사라진다.
+    await db.execute('''CREATE TABLE IF NOT EXISTS photo_label(
+      photoId TEXT PRIMARY KEY REFERENCES photo(id) ON DELETE CASCADE,
+      placeId INTEGER NOT NULL REFERENCES place(id) ON DELETE CASCADE)''');
+    await db.execute('''CREATE INDEX IF NOT EXISTS idx_photo_label_place
+      ON photo_label(placeId)''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS planning_draft(
+      name TEXT PRIMARY KEY, travelId INTEGER REFERENCES travel(id) ON DELETE CASCADE,
+      content TEXT NOT NULL, revision INTEGER NOT NULL)''');
   }
 
   static Future<void> _createV1(Database database) async {
@@ -362,5 +395,22 @@ abstract final class AppDatabase {
       ALTER TABLE place ADD COLUMN timeLocked INTEGER NOT NULL DEFAULT 0
       CHECK (timeLocked = 0 OR (timeLocked = 1 AND visitTime IS NOT NULL))
     ''');
+  }
+
+  /// 기존 시각은 직접 지정한 것으로 취급한다. 계산한 시각만 다시 조정할 수 있다.
+  static Future<void> _migrateToV11(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(place)');
+    if (columns.any((column) => column['name'] == 'timeEstimated')) return;
+    await db.execute('''
+      ALTER TABLE place ADD COLUMN timeEstimated INTEGER NOT NULL DEFAULT 0
+      CHECK (timeEstimated = 0 OR (timeEstimated = 1 AND visitTime IS NOT NULL AND timeLocked = 0))
+    ''');
+  }
+
+  /// v10·v11 개발 빌드의 제어 정보만 제거한다. 일정, 사진, 일기 테이블은 그대로 둔다.
+  static Future<void> _migrateToV12(Database db) async {
+    await db.execute('DROP TRIGGER IF EXISTS revoke_travel_share');
+    await db.execute('DROP TRIGGER IF EXISTS revoke_day_share');
+    await db.execute('DROP TABLE IF EXISTS live_share');
   }
 }

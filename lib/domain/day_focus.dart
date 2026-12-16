@@ -19,7 +19,7 @@ class DayFocus {
     if (index < 0) return null;
     final current = visitMinutes(places[index].visitTime);
     for (var i = index + 1; i < places.length; i++) {
-      final time = visitMinutes(places[i].visitTime);
+      final time = visitMinutes(places[i].appointment);
       if (time != null) {
         return DayFocus._(index, i, current != null && time <= current);
       }

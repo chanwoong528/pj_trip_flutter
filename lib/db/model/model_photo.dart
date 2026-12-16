@@ -6,6 +6,7 @@ class ModelPhoto {
     required this.filePath,
     required this.sortOrder,
     required this.createdAt,
+    this.placeId,
   });
 
   final String id;
@@ -16,6 +17,18 @@ class ModelPhoto {
   final int sortOrder;
   final String createdAt;
 
+  /// 개인 앨범에서만 쓰는 선택 라벨. 방문 여부나 사진의 소속을 바꾸지 않는다.
+  final int? placeId;
+
+  ModelPhoto withPlace(int? id) => ModelPhoto(
+    id: this.id,
+    tripId: tripId,
+    filePath: filePath,
+    sortOrder: sortOrder,
+    createdAt: createdAt,
+    placeId: id,
+  );
+
   factory ModelPhoto.fromMap(Map<String, Object?> map) {
     return ModelPhoto(
       id: map['id'] as String,
@@ -23,6 +36,7 @@ class ModelPhoto {
       filePath: map['file_path'] as String,
       sortOrder: map['sort_order'] as int,
       createdAt: map['created_at'] as String,
+      placeId: map['taggedPlace'] as int?,
     );
   }
 }

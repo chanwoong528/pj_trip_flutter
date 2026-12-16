@@ -12,14 +12,17 @@ class JournalMemory {
     required this.trip,
     required this.date,
     required this.photos,
+    this.matchingPhotos = const [],
   });
 
   final ModelTravel travel;
   final ModelTrip trip;
   final DateTime? date;
   final List<ModelPhoto> photos;
+  final List<ModelPhoto> matchingPhotos;
 
   ModelPhoto? get cover {
+    if (matchingPhotos.isNotEmpty) return matchingPhotos.first;
     final selected = trip.coverPhotoId;
     if (selected != null) {
       for (final photo in photos) {
@@ -55,21 +58,52 @@ List<JournalMemory> journalMemories(
       }
 
       final date = travel.dateOfTrip(trip.tripOrder);
+      final matchingIds = {
+        if (term.isNotEmpty)
+          for (final place in trip.places)
+            if (_normalize(place.userGivenName ?? '').contains(term)) place.id,
+      };
+      final selected = [
+        for (final p in pictures)
+          if (matchingIds.contains(p.placeId)) p,
+      ];
       if (!matchesTravel &&
           !_matchesDate(date, term) &&
           !_normalize(trip.journal).contains(term) &&
-          !visits.any(
-            (place) => _normalize(place.userGivenName ?? '').contains(term),
-          )) {
+          selected.isEmpty &&
+          !visits.any((place) => matchingIds.contains(place.id))) {
         continue;
       }
       result.add(
-        JournalMemory(travel: travel, trip: trip, date: date, photos: pictures),
+        JournalMemory(
+          travel: travel,
+          trip: trip,
+          date: date,
+          photos: pictures,
+          matchingPhotos: selected,
+        ),
       );
     }
   }
   result.sort(_newestFirst);
   return result;
+}
+
+/// 검색 중에는 날짜순을 유지한다. 기본 앨범에서는 오늘과 같은 월·일의
+/// 오래된 기록도 맨 위에서 찾을 수 있도록 한 번씩만 앞으로 옮긴다.
+List<JournalMemory> anniversariesFirst(
+  List<JournalMemory> days,
+  DateTime today,
+) {
+  bool anniversary(JournalMemory day) {
+    final date = day.date;
+    return date != null &&
+        date.year < today.year &&
+        date.month == today.month &&
+        date.day == today.day;
+  }
+
+  return [...days.where(anniversary), ...days.where((d) => !anniversary(d))];
 }
 
 int _newestFirst(JournalMemory a, JournalMemory b) {

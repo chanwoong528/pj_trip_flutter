@@ -5,6 +5,8 @@ import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_category.dart';
+import 'package:pj_trip/domain/travel_course.dart';
+import 'package:pj_trip/domain/trip_pace.dart';
 import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/safe_log.dart';
@@ -91,14 +93,43 @@ class CurrentTravel extends _$CurrentTravel {
         ),
       );
 
-  Future<void> applyDayRoute(ModelTrip expected, ModelTrip result) => _mutate(
-    (travel) => _repository.applyDayRoute(
-      travelId: travel.id,
-      expected: expected,
-      orderedIds: [for (final p in result.places) p.id],
-      locks: {for (final p in result.places) p.id: p.routeLocked},
-    ),
-  );
+  Future<void> applyDayRoute(ModelTrip expected, ModelTrip result) =>
+      _mutate((travel) {
+        // 미리보기를 연 이후 다녀온 곳이 달라지면 기존 추천으로 옮기지 않는다.
+        final day = travel.trips.where((t) => t.id == expected.id).firstOrNull;
+        if (day == null ||
+            day.places.length != expected.places.length ||
+            day.places.length != result.places.length ||
+            day.places.indexed.any(
+              (entry) =>
+                  entry.$2.visited != expected.places[entry.$1].visited &&
+                  entry.$2.id != result.places[entry.$1].id,
+            )) {
+          throw const StaleDayRoute();
+        }
+        return _repository.applyDayRoute(
+          travelId: travel.id,
+          expected: expected,
+          orderedIds: [for (final p in result.places) p.id],
+          locks: {for (final p in result.places) p.id: p.routeLocked},
+          estimates: {
+            for (final p in result.places)
+              if (p.timeEstimated) p.id: p.visitTime!,
+          },
+        );
+      });
+
+  Future<void> applyPaceMove(PaceMove move, {required bool undo}) =>
+      _mutate((travel) {
+        if (travel.id != move.from.travelId) throw const StaleDayRoute();
+        return _repository.applyPaceMove(move, undo: undo).then(_refreshLabels);
+      });
+
+  Future<void> saveSchedule(ModelTrip before, ModelTrip after) =>
+      _mutate((travel) {
+        if (travel.id != before.travelId) throw const StaleDayTimes();
+        return _repository.saveSchedule(before, after);
+      });
 
   Future<void> updateDayTimes({
     required int travelId,
@@ -107,6 +138,8 @@ class CurrentTravel extends _$CurrentTravel {
     required Map<int, String?> changes,
     Map<int, bool> expectedLocks = const {},
     Map<int, bool> lockChanges = const {},
+    Set<int>? expectedEstimates,
+    Set<int>? estimates,
   }) async {
     // 이전 여행에서 열린 편집창이나 되돌리기 버튼이 남아 있을 수 있다.
     if (state?.id != travelId) throw const StaleDayTimes();
@@ -118,6 +151,8 @@ class CurrentTravel extends _$CurrentTravel {
         changes: changes,
         expectedLocks: expectedLocks,
         lockChanges: lockChanges,
+        expectedEstimates: expectedEstimates,
+        estimates: estimates,
       ),
     );
   }
@@ -133,10 +168,38 @@ class CurrentTravel extends _$CurrentTravel {
     return _mutate((_) => _repository.addPlace(tripId, place));
   }
 
+  Future<void> appendPlannedDays(
+    ModelTravel expected,
+    int firstDayId,
+    TravelCourse course,
+  ) => _mutate((travel) {
+    if (expected.id != travel.id) throw const StaleDayRoute();
+    return _repository.appendPlannedDays(expected, firstDayId, course);
+  });
+
+  Future<void> appendCourseDay(int tripId, CourseDay day) => _mutate(
+    (travel) => _repository.appendCourseDay(
+      travelId: travel.id,
+      tripId: tripId,
+      day: day,
+    ),
+  );
+
   /// 위치를 다시 연결한다(같은 행의 메모·시각·순서는 유지).
   Future<void> relinkPlace(int placeId, NewPlace place) {
     return _mutate((_) => _repository.relinkPlace(placeId, place));
   }
+
+  Future<void> connectMissingPlaces(
+    ModelTrip expected,
+    Map<int, NewPlace> links,
+  ) => _mutate(
+    (travel) => _repository.connectMissingPlaces(
+      travelId: travel.id,
+      expected: expected,
+      links: links,
+    ),
+  );
 
   Future<void> updatePlaceDetail(
     int placeId, {
@@ -162,6 +225,11 @@ class CurrentTravel extends _$CurrentTravel {
     return _mutate((_) => _repository.addPlaceReturningId(tripId, place));
   }
 
+  void _refreshLabels(void _) {
+    ref.invalidate(dayPhotosProvider);
+    ref.invalidate(journalPhotosProvider);
+  }
+
   /// 장소 상세의 변경을 한 번에 저장한다. 실패하면 아무것도 바뀌지 않는다.
   Future<void> savePlaceEdit(
     int placeId, {
@@ -171,13 +239,15 @@ class CurrentTravel extends _$CurrentTravel {
     required int tripId,
   }) {
     return _mutate(
-      (_) => _repository.savePlaceEdit(
-        placeId,
-        memo: memo,
-        visitTime: visitTime,
-        userLabel: userLabel,
-        tripId: tripId,
-      ),
+      (_) => _repository
+          .savePlaceEdit(
+            placeId,
+            memo: memo,
+            visitTime: visitTime,
+            userLabel: userLabel,
+            tripId: tripId,
+          )
+          .then(_refreshLabels),
     );
   }
 
@@ -194,11 +264,15 @@ class CurrentTravel extends _$CurrentTravel {
   }
 
   Future<void> deletePlace(int placeId) {
-    return _mutate((_) => _repository.deletePlace(placeId));
+    return _mutate(
+      (_) => _repository.deletePlace(placeId).then(_refreshLabels),
+    );
   }
 
   Future<void> movePlace(int placeId, int toTripId) {
-    return _mutate((_) => _repository.movePlace(placeId, toTripId));
+    return _mutate(
+      (_) => _repository.movePlace(placeId, toTripId).then(_refreshLabels),
+    );
   }
 
   /// 드래그 직후 목록이 튀지 않도록 화면 상태를 먼저 바꾸고 DB에 저장한다.
@@ -212,7 +286,7 @@ class CurrentTravel extends _$CurrentTravel {
       final optimistic = travel.copyWith(
         trips: [
           for (final each in travel.trips)
-            each.id == tripId ? each.copyWith(places: reorderedPlaces) : each,
+            each.id == tripId ? each.reordered(reorderedPlaces) : each,
         ],
       );
 

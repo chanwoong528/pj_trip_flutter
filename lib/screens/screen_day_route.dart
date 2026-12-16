@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/components/ui/bot_sheet_departure.dart';
+import 'package:pj_trip/components/ui/pin_route_sketch.dart';
 import 'package:pj_trip/components/ui/schedule_warning.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -11,9 +13,13 @@ import 'package:pj_trip/domain/day_route.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/map_pin.dart';
 import 'package:pj_trip/domain/place_view.dart';
+import 'package:pj_trip/domain/route_advice.dart';
+import 'package:pj_trip/domain/route_schedule.dart';
+import 'package:pj_trip/domain/visit_time.dart';
 import 'package:pj_trip/domain/schedule_conflicts.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/safe_log.dart';
+import 'package:pj_trip/utils/route_distance.dart';
 
 typedef WriteRoute =
     Future<void> Function(ModelTrip expected, ModelTrip result);
@@ -25,6 +31,8 @@ Future<void> showDayRoute(
   required List<PlaceView> views,
   required WriteRoute onSave,
   required ValueChanged<PlaceView> onCheck,
+  bool insertLast = false,
+  ValueChanged<ModelTrip?>? onOrderApplied,
 }) async {
   final l = AppLocalizations.of(context);
   if (views.length < 2) return;
@@ -36,10 +44,13 @@ Future<void> showDayRoute(
     return;
   }
 
+  // 되돌림이나 장소 추가 안내가 다음 화면에 따라와 적용 버튼을 가리지 않게 한다.
+  ScaffoldMessenger.of(context).clearSnackBars();
   final saved = await Navigator.push<ModelTrip>(
     context,
     MaterialPageRoute(
       builder: (_) => _RoutePreview(
+        insertLast: insertLast,
         travel: travel,
         trip: trip,
         views: views,
@@ -55,6 +66,7 @@ Future<void> showDayRoute(
     (item) => item.$2.id != saved.places[item.$1].id,
   );
   // 되돌리기도 방금 바꾼 순서와 같은 경우에만 적용한다.
+  if (reordered) onOrderApplied?.call(saved);
   showAppSnackBar(
     context,
     reordered ? l.routeApplied : l.routeLocksDone,
@@ -66,6 +78,7 @@ Future<void> showDayRoute(
         try {
           await onSave(saved, trip);
           if (context.mounted) {
+            if (reordered) onOrderApplied?.call(null);
             showAppSnackBar(
               context,
               reordered ? l.routeRestored : l.routeLocksUndo,
@@ -86,12 +99,10 @@ Future<void> showDayRoute(
   );
 }
 
-String _distance(double meters) => meters < 1000
-    ? '${meters.round()} m'
-    : '${(meters / 1000).toStringAsFixed(2)} km';
-
 class _RoutePreview extends StatefulWidget {
+  final bool insertLast;
   const _RoutePreview({
+    required this.insertLast,
     required this.travel,
     required this.trip,
     required this.views,
@@ -115,13 +126,32 @@ class _RoutePreviewState extends State<_RoutePreview> {
   ];
   late final _times = {
     for (final (i, p) in widget.trip.places.indexed)
-      if (p.visitTime != null) i,
+      if (p.appointment != null) i,
   };
-  late final _initial = <int>{
-    for (final (i, p) in widget.trip.places.indexed)
-      if (p.routeLocked ?? (i == 0 || p.visitTime != null)) i,
+  bool _deadlineStop(int i) =>
+      widget.trip.plan.end != null && i == _points.length - 1;
+  late final _initial = {
+    ...routeLocks(widget.trip.places),
+    if (widget.trip.plan.end != null) _points.length - 1,
   };
+  late final _weekday = widget.travel
+      .dateOfTrip(widget.trip.tripOrder)
+      ?.weekday;
+  late final _schedule = RouteSchedule.saved(
+    widget.trip.places,
+    _points,
+    settings: widget.trip.plan,
+    weekday: _weekday,
+  );
+  late final _insertPlan = lastStopAlternative(
+    widget.trip.places,
+    _points,
+    settings: widget.trip.plan,
+    weekday: _weekday,
+  );
+  late bool _inserting = widget.insertLast && _insertPlan != null;
   late final _locked = Set.of(_initial);
+  bool _temporaryRelease = false;
 
   bool _unknown(int i) {
     if (i < 0 || i >= _points.length) return false;
@@ -132,6 +162,8 @@ class _RoutePreviewState extends State<_RoutePreview> {
   bool _boundary(int i) => _unknown(i - 1) || _unknown(i + 1);
 
   void _toggle(int i, bool keep) {
+    if (_deadlineStop(i)) return;
+    if (_temporaryRelease) _manualAfterRelease.add(i);
     if (keep) {
       _locked.add(i);
     } else {
@@ -139,16 +171,35 @@ class _RoutePreviewState extends State<_RoutePreview> {
     }
   }
 
-  bool get _locksChanged =>
-      _initial.length != _locked.length || !_locked.containsAll(_initial);
-  bool get _reorder => _suggestion && _plan.improved;
+  // '다시 비교'는 이번 순서에만 적용한다. 직접 조작한 자물쇠만 계속 기억한다.
+  final _manualAfterRelease = <int>{};
+  bool _changedLock(int i) =>
+      (!_temporaryRelease ||
+          !_adjustable.contains(i) ||
+          _manualAfterRelease.contains(i)) &&
+      _initial.contains(i) != _locked.contains(i);
+  bool get _locksChanged => _points.asMap().keys.any(_changedLock);
+  bool get _reorder => _suggestion && _plan.changed;
 
-  late DayRoutePlan _plan = planDayRoute(_points, lockedIndices: _locked);
+  DayRoutePlan get _plan => _inserting ? _insertPlan! : _comparison;
+  late TimedRoute _check = _schedule.compare(locked: _locked);
+  DayRoutePlan get _comparison => _check.route;
+  late final _adjustable = {
+    for (final i in _times)
+      if (i > 0 &&
+          widget.trip.places[i].routeLocked == null &&
+          !widget.trip.places[i].visited &&
+          (i != _points.length - 1 || widget.trip.plan.end == null))
+        i,
+  };
+  late final _alternate = _check.filtered && _adjustable.isNotEmpty
+      ? _schedule.compare(locked: _initial.difference(_adjustable)).route
+      : null;
 
   void _change(VoidCallback update) {
     setState(() {
       update();
-      _plan = planDayRoute(_points, lockedIndices: _locked);
+      _check = _schedule.compare(locked: _locked);
     });
   }
 
@@ -201,33 +252,53 @@ class _RoutePreviewState extends State<_RoutePreview> {
     final order = _suggestion
         ? _plan.order
         : List.generate(_points.length, (i) => i);
+    final timing = _schedule.constrained ? _schedule.evaluate(order) : null;
     final preview = widget.travel.copyWith(
       trips: [
-        widget.trip.copyWith(
-          places: [
-            for (final i in order)
-              if (_initial.contains(i) == _locked.contains(i))
-                widget.trip.places[i]
-              else
-                widget.trip.places[i].withRouteLock(_locked.contains(i)),
-          ],
-        ),
+        widget.trip.reordered([
+          for (final i in order)
+            if (!_changedLock(i))
+              widget.trip.places[i]
+            else
+              widget.trip.places[i].withRouteLock(_locked.contains(i)),
+        ]),
       ],
     );
     final locked = _locked;
+    final insertAfter = _inserting
+        ? _plan.order.indexOf(_points.length - 1) - 1
+        : null;
+    final noChange = _plan.maxMovable >= 2
+        ? l.routeNoChange
+        : _plan.missingCount > 0
+        ? l.routeNotEnoughLocated
+        : _plan.maxMovable == 0
+        ? l.routeNoSlots
+        : l.routeOneSlot;
 
-    Widget filter(String title, bool selected, ValueChanged<bool> toggle) =>
+    Widget filter(String title, bool selected, ValueChanged<bool>? toggle) =>
         FilterChip(
           selected: selected,
           label: Text(title),
           selectedColor: colors.coralWeak,
-          onSelected: (value) => _change(() => toggle(value)),
+          onSelected: toggle == null
+              ? null
+              : (value) => _change(() => toggle(value)),
         );
 
     Widget header() {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_reorder &&
+              widget.trip.places.any((p) => p.timeEstimated && !p.visited))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s),
+              child: Text(
+                l.paceRecalculate,
+                style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+              ),
+            ),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -263,17 +334,17 @@ class _RoutePreviewState extends State<_RoutePreview> {
                     runSpacing: 4,
                     children: [
                       Text(
-                        _distance(before),
+                        routeDistance(before),
                         style: AppTextStyles.title.copyWith(color: colors.ink),
                       ),
-                      if (_plan.improved) ...[
+                      if (_plan.changed) ...[
                         Icon(
                           CupertinoIcons.arrow_right,
                           color: colors.inkMuted,
                           size: 19,
                         ),
                         Text(
-                          _distance(after),
+                          routeDistance(after),
                           style: AppTextStyles.title.copyWith(
                             color: colors.coralText,
                           ),
@@ -281,34 +352,120 @@ class _RoutePreviewState extends State<_RoutePreview> {
                       ],
                     ],
                   ),
-                  if (_plan.improved) ...[
+                  if (_plan.changed) ...[
                     const SizedBox(height: 6),
                     Text(
-                      l.routeShorter(_distance(before - after)),
+                      before > after
+                          ? l.routeShorter(routeDistance(before - after))
+                          : l.timedDetour,
                       style: AppTextStyles.headline.copyWith(
                         color: colors.coralText,
                       ),
                     ),
                   ] else if (order.length > 2)
                     Text(
-                      l.routeNoChange,
+                      noChange,
                       style: AppTextStyles.subStrong.copyWith(
                         color: colors.ink,
                       ),
                     ),
+                  if (_plan.changed &&
+                      widget.trip.places.every((p) => p.pin != null) &&
+                      MediaQuery.sizeOf(context).height >= 620) ...[
+                    const SizedBox(height: AppSpacing.s),
+                    PinRouteSketch(
+                      key: const ValueKey('order-sketch'),
+                      points: [
+                        for (final i in order) widget.trip.places[i].pin!,
+                      ],
+                      suggested: _suggestion,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Text(
-                    _plan.missingCount > 0 ? l.routePartial : l.routeBasis,
+                    _plan.missingCount > 0
+                        ? l.routePartial
+                        : timing != null && _schedule.estimates(order)
+                        ? l.timedWalkHint
+                        : l.routeBasis,
                     style: AppTextStyles.subRegular.copyWith(
                       color: colors.inkSub,
                     ),
                   ),
+                  if (timing != null) ...[
+                    const SizedBox(height: AppSpacing.s),
+                    Text(
+                      timing.missing > 0
+                          ? l.timedUnknown
+                          : timing.hasBuffer
+                          ? l.timedReady(widget.trip.plan.buffer)
+                          : timing.late > 0
+                          ? l.paceWarn(timing.late)
+                          : l.timedBlocked,
+                      style: AppTextStyles.subStrong.copyWith(
+                        color: timing.hasBuffer
+                            ? colors.coralText
+                            : colors.danger,
+                      ),
+                    ),
+                    if (timing.uncheckedDays)
+                      Text(
+                        l.unverifiedClosedDays,
+                        style: AppTextStyles.caption,
+                      ),
+                  ],
                 ],
               ],
             ),
           ),
           const SizedBox(height: 14),
-          if (before != null && order.length > 2) ...[
+          if (insertAfter != null) ...[
+            Text(
+              l.routeInsertDescription(
+                widget.views.last.displayTitle(l.placeLabel),
+                widget.views[_plan.order[insertAfter]].displayTitle(
+                  l.placeLabel,
+                ),
+              ),
+              style: AppTextStyles.subStrong.copyWith(color: colors.ink),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _inserting = false;
+                  _suggestion = true;
+                }),
+                child: Text(l.routeBackToCompare),
+              ),
+            ),
+          ] else if (before != null && order.length > 2) ...[
+            if (!_locksChanged &&
+                !_comparison.changed &&
+                _check.filtered &&
+                _alternate?.changed == true)
+              TextButton.icon(
+                key: const ValueKey('route-keep-time'),
+                icon: const Icon(CupertinoIcons.time),
+                label: Text(l.timedRelease),
+                onPressed: () => _change(() {
+                  _temporaryRelease = true;
+                  _locked.removeAll(_adjustable);
+                  _suggestion = true;
+                }),
+              ),
+            if (_insertPlan != null && !_locksChanged && !_comparison.changed)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(CupertinoIcons.arrow_turn_right_up),
+                  label: Text(l.routeInsertTry),
+                  onPressed: () => setState(() {
+                    _inserting = true;
+                    _suggestion = true;
+                  }),
+                ),
+              ),
             Wrap(
               spacing: 6,
               children: [
@@ -320,7 +477,9 @@ class _RoutePreviewState extends State<_RoutePreview> {
                 filter(
                   l.routeLockEnd,
                   _locked.contains(order.length - 1),
-                  (v) => _toggle(order.length - 1, v),
+                  _deadlineStop(order.length - 1)
+                      ? null
+                      : (v) => _toggle(order.length - 1, v),
                 ),
                 if (_times.isNotEmpty)
                   filter(l.routeLockTimes, _locked.containsAll(_times), (v) {
@@ -331,12 +490,14 @@ class _RoutePreviewState extends State<_RoutePreview> {
               ],
             ),
             Text(
-              l.routeLockHint,
+              widget.trip.plan.end != null
+                  ? l.timedLimitLocked
+                  : l.routeLockHint,
               style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
             ),
             const SizedBox(height: 14),
           ],
-          if (_plan.improved) ...[
+          if (_plan.changed) ...[
             SegmentedButton<bool>(
               segments: [
                 ButtonSegment(
@@ -355,6 +516,14 @@ class _RoutePreviewState extends State<_RoutePreview> {
             const SizedBox(height: 12),
           ],
           ScheduleWarning(travel: preview),
+          if (_times.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Text(
+                l.leaveRouteHint,
+                style: AppTextStyles.caption.copyWith(color: colors.inkSub),
+              ),
+            ),
         ],
       );
     }
@@ -386,7 +555,7 @@ class _RoutePreviewState extends State<_RoutePreview> {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  _distance(leg),
+                  routeDistance(leg),
                   style: AppTextStyles.monoLabel.copyWith(color: colors.inkSub),
                 ),
               ],
@@ -430,6 +599,28 @@ class _RoutePreviewState extends State<_RoutePreview> {
                               color: colors.coralText,
                             ),
                           ),
+                        if (timing?.stops[pos].margin case final margin?)
+                          Text(
+                            margin < 0
+                                ? l.paceLate(
+                                    visitClock(timing!.stops[pos].arrival!),
+                                    -margin,
+                                  )
+                                : l.paceMargin(
+                                    visitClock(timing!.stops[pos].arrival!),
+                                    margin,
+                                  ),
+                            style: AppTextStyles.caption.copyWith(
+                              color: margin < 0 ? colors.danger : colors.inkSub,
+                            ),
+                          ),
+                        if (timing?.hours.containsKey(pos) == true)
+                          Text(
+                            l.checkOpeningHours,
+                            style: AppTextStyles.caption.copyWith(
+                              color: colors.danger,
+                            ),
+                          ),
                         if (missing)
                           Text(
                             l.routeCheck,
@@ -440,13 +631,48 @@ class _RoutePreviewState extends State<_RoutePreview> {
                       ],
                     ),
                   ),
-                  if (v.place.visitTime case final time?)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        time,
-                        style: AppTextStyles.monoTime.copyWith(
-                          color: colors.ink,
+                  if (v.place.timeEstimated && !_reorder)
+                    Text(
+                      v.place.displayTime!,
+                      style: AppTextStyles.monoTime.copyWith(
+                        color: colors.inkSub,
+                      ),
+                    )
+                  else if (v.place.appointment case final time?)
+                    Tooltip(
+                      message: l.leaveTitle,
+                      child: TextButton(
+                        key: ValueKey('route-departure-${v.place.id}'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        onPressed: () => showDepartureSheet(
+                          context,
+                          stops: preview.trips.single.places,
+                          target: pos,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 102),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  CupertinoIcons.timer,
+                                  size: 16,
+                                  color: colors.coralText,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  time,
+                                  style: AppTextStyles.monoTime.copyWith(
+                                    color: colors.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -456,10 +682,12 @@ class _RoutePreviewState extends State<_RoutePreview> {
                       color: colors.coral,
                       size: 17,
                     )
-                  else if (order.length > 2 && before != null)
-                    if (_boundary(original))
+                  else if (!_inserting && order.length > 2 && before != null)
+                    if (_boundary(original) || _deadlineStop(original))
                       Tooltip(
-                        message: l.routeBound,
+                        message: _deadlineStop(original)
+                            ? l.timedLimitLocked
+                            : l.routeBound,
                         child: SizedBox(
                           width: 48,
                           child: Icon(
@@ -501,7 +729,11 @@ class _RoutePreviewState extends State<_RoutePreview> {
       child: Scaffold(
         backgroundColor: colors.bg,
         appBar: AppBar(
-          title: Text('${l.dayLabel(widget.trip.tripOrder)} · ${l.routeTitle}'),
+          title: Text(
+            _inserting
+                ? l.routeInsertionTitle
+                : '${l.dayLabel(widget.trip.tripOrder)} · ${l.routeTitle}',
+          ),
         ),
         body: SafeArea(
           child: AbsorbPointer(
@@ -520,11 +752,13 @@ class _RoutePreviewState extends State<_RoutePreview> {
                     },
                   ),
                 ),
-                if (_plan.improved || _locksChanged)
+                if (_plan.changed || _locksChanged)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
                     child: PrimaryButton(
-                      label: _reorder || !_locksChanged
+                      label: _inserting
+                          ? l.routeInsertApply
+                          : _reorder || !_locksChanged
                           ? l.routeApply
                           : l.routeLocksSave,
                       icon: _reorder

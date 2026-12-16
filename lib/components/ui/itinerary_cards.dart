@@ -11,6 +11,7 @@ import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/services/itinerary_cards.dart';
+import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 
@@ -19,6 +20,7 @@ Future<void> showItineraryCards(
   BuildContext context, {
   required ModelTravel travel,
   required Map<int, String> labelOverrides,
+  int? preferredId,
 }) async {
   final l10n = AppLocalizations.of(context);
   final pages = buildItineraryCards(
@@ -33,15 +35,27 @@ Future<void> showItineraryCards(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _CardSheet(pages: pages, l10n: l10n),
+    builder: (_) => _CardSheet(
+      pages: pages,
+      l10n: l10n,
+      directions: shareDirections(travel, l10n.placeLabel, labelOverrides),
+      preferredId: preferredId,
+    ),
   );
 }
 
 class _CardSheet extends StatefulWidget {
-  const _CardSheet({required this.pages, required this.l10n});
+  const _CardSheet({
+    required this.pages,
+    required this.l10n,
+    required this.directions,
+    this.preferredId,
+  });
 
   final List<ItineraryCardPage> pages;
   final AppLocalizations l10n;
+  final List<ShareDirection> directions;
+  final int? preferredId;
 
   @override
   State<_CardSheet> createState() => _CardSheetState();
@@ -54,6 +68,13 @@ class _CardSheetState extends State<_CardSheet> {
   bool _sharing = false;
   int? _prepared;
   bool _shareFailed = false;
+  int? _attach;
+  List<ShareDirection> get _options => widget.directions
+      .where(
+        (d) =>
+            d.day == _page.day && _page.stops.any((s) => s.number == d.number),
+      )
+      .toList();
 
   ItineraryCardPage get _page => widget.pages[_index];
   bool get _busy => _sharing || (_card == null && !_renderFailed);
@@ -61,6 +82,17 @@ class _CardSheetState extends State<_CardSheet> {
   @override
   void initState() {
     super.initState();
+    final preferred = widget.directions
+        .where((d) => d.id == widget.preferredId)
+        .firstOrNull;
+    if (preferred != null) {
+      final index = widget.pages.indexWhere(
+        (p) =>
+            p.day == preferred.day &&
+            p.stops.any((s) => s.number == preferred.number),
+      );
+      if (index >= 0) _index = index;
+    }
     unawaited(_render());
   }
 
@@ -78,6 +110,7 @@ class _CardSheetState extends State<_CardSheet> {
       _renderFailed = false;
       _shareFailed = false;
       _index = index;
+      _attach = null;
     });
     unawaited(_render());
   }
@@ -99,6 +132,7 @@ class _CardSheetState extends State<_CardSheet> {
   Future<void> _share(BuildContext buttonContext, {bool all = false}) async {
     final card = _card;
     if (card == null || _sharing) return;
+    final direction = _options.where((s) => s.id == _attach).firstOrNull;
     setState(() {
       _sharing = true;
       _prepared = all ? 0 : null;
@@ -128,6 +162,13 @@ class _CardSheetState extends State<_CardSheet> {
       await SharePlus.instance.share(
         ShareParams(
           files: files,
+          text: direction == null
+              ? null
+              : directionNote(
+                  direction,
+                  widget.l10n.dayLabel,
+                  widget.l10n.localeName,
+                ),
           fileNameOverrides: names,
           sharePositionOrigin: globalRectOf(buttonContext),
         ),
@@ -151,6 +192,7 @@ class _CardSheetState extends State<_CardSheet> {
     final l10n = widget.l10n;
     final material = MaterialLocalizations.of(context);
     final pages = widget.pages.length;
+    final options = _options;
     return BotSheetFrame(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -199,7 +241,58 @@ class _CardSheetState extends State<_CardSheet> {
                             color: colors.inkSub,
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.l),
+                        if (options.isNotEmpty) ...[
+                          SwitchListTile.adaptive(
+                            key: const ValueKey('card-attach-directions'),
+                            contentPadding: EdgeInsets.zero,
+                            value: _attach != null,
+                            title: Text(
+                              l10n.cardAddLink,
+                              style: AppTextStyles.subStrong,
+                            ),
+                            onChanged: _busy
+                                ? null
+                                : (v) => setState(
+                                    () => _attach = v
+                                        ? (options
+                                                      .where(
+                                                        (e) =>
+                                                            e.id ==
+                                                            widget.preferredId,
+                                                      )
+                                                      .firstOrNull ??
+                                                  options.first)
+                                              .id
+                                        : null,
+                                  ),
+                          ),
+                          if (_attach != null) ...[
+                            DropdownButton<int>(
+                              isExpanded: true,
+                              value: _attach,
+                              items: [
+                                for (final item in options)
+                                  DropdownMenuItem(
+                                    value: item.id,
+                                    child: Text(
+                                      '${l10n.dayLabel(item.day)} · ${item.number}. ${item.label}',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(() => _attach = v),
+                            ),
+                            Text(
+                              l10n.cardLinkHint,
+                              style: AppTextStyles.caption.copyWith(
+                                color: colors.inkSub,
+                              ),
+                            ),
+                          ],
+                        ],
+                        const SizedBox(height: AppSpacing.m),
                         SizedBox(height: height, child: _preview(colors)),
                         const SizedBox(height: AppSpacing.m),
                       ],

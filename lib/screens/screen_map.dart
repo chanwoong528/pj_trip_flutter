@@ -20,11 +20,15 @@ import 'package:pj_trip/components/ui/map_top_bar.dart';
 import 'package:pj_trip/components/ui/photo/photo_day.dart';
 import 'package:pj_trip/components/ui/photo/photo_day_footer.dart';
 import 'package:pj_trip/components/ui/photo/photo_jump.dart';
+import 'package:pj_trip/components/ui/pin_route_sketch.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/travel_course.dart';
+import 'package:pj_trip/db/planning_store.dart';
+import 'package:pj_trip/screens/screen_wishlist.dart';
 import 'package:pj_trip/domain/day_focus.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/map_pin.dart';
@@ -33,9 +37,12 @@ import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/domain/place_view.dart';
+import 'package:pj_trip/domain/route_advice.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_day_route.dart';
+import 'package:pj_trip/screens/screen_course_plan.dart';
 import 'package:pj_trip/screens/screen_day_timing.dart';
+import 'package:pj_trip/screens/screen_go.dart';
 import 'package:pj_trip/screens/screen_journal.dart';
 import 'package:pj_trip/screens/screen_manual_pin.dart';
 import 'package:pj_trip/screens/screen_search.dart';
@@ -50,6 +57,7 @@ import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/utils/camera_math.dart';
 import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/utils/guarded_save.dart';
+import 'package:pj_trip/utils/route_distance.dart';
 import 'package:pj_trip/utils/search_error_message.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 import 'package:pj_trip/utils/safe_log.dart';
@@ -181,6 +189,7 @@ class _TravelMapView extends HookConsumerWidget {
     final colors = AppColors.of(context);
     final localeName = localeNameOf(context);
     final currentTravel = ref.read(currentTravelProvider.notifier);
+    final planning = ref.watch(planningStoreProvider);
     final screenPadding = MediaQuery.paddingOf(context);
     final searchBarBottom =
         screenPadding.top + _searchBarTopGap + AppSizes.floatingBarHeight;
@@ -211,6 +220,7 @@ class _TravelMapView extends HookConsumerWidget {
       keys: [tripCount],
     );
     final selectedTrip = travel.trips[safeTabIndex];
+    final appliedOrder = useState<ModelTrip?>(null);
     final selectedViews = _watchPlaceViews(ref, selectedTrip.places, scope);
     final selection = _selectedStop(selectedTrip.id);
     final selectedStopId = ref.watch(selection);
@@ -224,6 +234,22 @@ class _TravelMapView extends HookConsumerWidget {
     );
     final isResolutionSettled = selectedViews.every(
       (view) => view.status != PlaceStatus.loading,
+    );
+    // 화면을 이동하거나 패널을 펼칠 때 같은 좌표의 동선을 다시 계산하지 않는다.
+    final routePoints = [
+      for (final view in selectedViews)
+        drawablePointOf(view, isKakaoMap: isKakaoMap),
+    ];
+    final advice = useMemoized(
+      () => isResolutionSettled
+          ? suggestDayOrder(
+              selectedTrip.places,
+              routePoints,
+              settings: selectedTrip.plan,
+              weekday: travel.dateOfTrip(selectedTrip.tripOrder)?.weekday,
+            )
+          : null,
+      [selectedTrip, travel.startDate, isResolutionSettled, ...routePoints],
     );
 
     // 2일차 이상이면 바로 앞 일차의 마지막 장소를 "어제" 마커로 그려 동선을 잇는다.
@@ -457,6 +483,16 @@ class _TravelMapView extends HookConsumerWidget {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (context) => BotSheetSavePlace(
+          onWishlist: planning == null
+              ? null
+              : (label) async {
+                  await planning.add(travel.id, [
+                    CourseStop(
+                      NewPlace.fromCandidate(candidate, userLabel: label),
+                    ),
+                  ]);
+                  if (context.mounted) showMessage(l10n.wishSaved);
+                },
           candidate: candidate,
           trips: travel.trips,
           initialTripId: tripId ?? selectedTrip.id,
@@ -517,6 +553,20 @@ class _TravelMapView extends HookConsumerWidget {
       return () => onOpenMapUri(directionsUri);
     }
 
+    Future<int?> chooseCandidates(int initial) async {
+      final current = ref.read(currentTravelProvider);
+      if (planning == null || current == null || current.id != travel.id) {
+        return null;
+      }
+      return openWishlist(
+        context,
+        travel: current,
+        firstDayId: initial,
+        store: planning,
+        add: currentTravel.appendPlannedDays,
+      );
+    }
+
     Future<void> onSearchPlace() async {
       final addedDayByPlace = <int, int>{};
       final exit = await Navigator.push<SearchExit>(
@@ -546,6 +596,8 @@ class _TravelMapView extends HookConsumerWidget {
                 addedDayByPlace[placeId] = tripId;
                 return placeId;
               },
+              onAddCourse: currentTravel.appendCourseDay,
+              onWishlist: planning == null ? null : chooseCandidates,
               onUndo: (placeId) async {
                 await currentTravel.deletePlace(placeId);
                 addedDayByPlace.remove(placeId);
@@ -556,7 +608,9 @@ class _TravelMapView extends HookConsumerWidget {
         ),
       );
       if (!context.mounted) return;
-      final addedTripId = addedDayByPlace.values.lastOrNull;
+      final addedTripId =
+          (exit is SearchViewItinerary ? exit.courseTripId : null) ??
+          addedDayByPlace.values.lastOrNull;
       if (addedTripId != null) {
         focusedCamera.value = null;
         selectTrip(addedTripId);
@@ -649,6 +703,10 @@ class _TravelMapView extends HookConsumerWidget {
         sheetContext,
         travel: travel,
         placeId: placeId,
+        onSchedule: (before, after) async {
+          await currentTravel.saveSchedule(before, after);
+          edited = true;
+        },
         onSaveTimes:
             ({
               required travelId,
@@ -657,6 +715,8 @@ class _TravelMapView extends HookConsumerWidget {
               required changes,
               required expectedLocks,
               required lockChanges,
+              required expectedEstimates,
+              required estimates,
             }) async {
               await currentTravel.updateDayTimes(
                 travelId: travelId,
@@ -665,6 +725,8 @@ class _TravelMapView extends HookConsumerWidget {
                 changes: changes,
                 expectedLocks: expectedLocks,
                 lockChanges: lockChanges,
+                expectedEstimates: expectedEstimates,
+                estimates: estimates,
               );
               edited = true;
             },
@@ -831,11 +893,17 @@ class _TravelMapView extends HookConsumerWidget {
     }
 
     Future<void> onShare() async {
+      if (appliedOrder.value?.id == selectedTrip.id) appliedOrder.value = null;
       final shareOrigin = globalRectOf(context);
       final text = await showSharePreview(
         context,
         travel: travel,
+        initialDayId: selectedTrip.id,
+        initialPlaceId: focus == null
+            ? null
+            : selectedTrip.places[focus.index].id,
         onSaveTimes: currentTravel.updateDayTimes,
+        onSchedule: currentTravel.saveSchedule,
         onRenamePlace: currentTravel.updatePlaceLabel,
       );
       if (text == null) return;
@@ -849,6 +917,27 @@ class _TravelMapView extends HookConsumerWidget {
         logErrorSafely('Failed to share travel', error);
         showMessage(l10n.errorOccurred, isError: true);
       }
+    }
+
+    Future<void> openTravelMode() async {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ScreenGo(
+            travelId: travel.id,
+            tripId: selectedTrip.id,
+            points: {
+              for (final (i, p) in routePoints.indexed)
+                if (p != null) selectedViews[i].place.id: p,
+            },
+            initialId: selectedStopId,
+            onSelected: (id) {
+              if (!context.mounted) return;
+              ref.read(selection.notifier).state = id;
+              focusedCamera.value = null;
+            },
+          ),
+        ),
+      );
     }
 
     // 가로로 짧은 화면에서는 지도와 검색창을 가리지 않도록 기존 목록을 쓴다.
@@ -868,13 +957,15 @@ class _TravelMapView extends HookConsumerWidget {
         focus: focus,
         onSelect: selectStop,
         onDetail: () => onTapPlace(stop),
-        onDirections: uri == null || relink ? null : () => onOpenMapUri(uri),
+        // 별명으로 위치를 다시 못 찾아도 공식 ID 길찾기는 그대로 쓸 수 있다.
+        onDirections: uri == null ? null : () => onOpenMapUri(uri),
         onRelink: relink ? () => onRelinkPlace(place) : null,
         onMeeting: () => showMeetingNotice(
           context,
           travel: travel,
           placeId: place.id,
           onSaveTimes: currentTravel.updateDayTimes,
+          onSchedule: currentTravel.saveSchedule,
         ),
       );
     }
@@ -900,6 +991,107 @@ class _TravelMapView extends HookConsumerWidget {
         .where((view) => view.status != PlaceStatus.nameOnly)
         .length;
 
+    void compareRoute({bool insertLast = false}) {
+      if (!isResolutionSettled) {
+        showMessage(l10n.routeLoading);
+        return;
+      }
+      showDayRoute(
+        context,
+        travel: travel,
+        trip: selectedTrip,
+        views: selectedViews,
+        onSave: currentTravel.applyDayRoute,
+        onCheck: onTapPlace,
+        insertLast: insertLast,
+        onOrderApplied: (saved) {
+          if (context.mounted) appliedOrder.value = saved;
+        },
+      );
+    }
+
+    final saved = appliedOrder.value;
+    final sameOrder =
+        saved != null &&
+        saved.id == selectedTrip.id &&
+        saved.places.length == selectedTrip.places.length &&
+        saved.places.indexed.every(
+          (entry) => entry.$2.id == selectedTrip.places[entry.$1].id,
+        );
+    final unknown = routePoints.where((p) => p == null).length;
+    final missingNames = selectedTrip.places
+        .where(
+          (p) =>
+              p.provider == PlaceProvider.unlinked && p.userGivenName != null,
+        )
+        .toList();
+    Future<void> connectMissing() async {
+      final changes = await pickMissingPlaces(context, travel, missingNames);
+      if (!context.mounted) return;
+      if (changes.isNotEmpty) {
+        await runMutation(
+          () => currentTravel.connectMissingPlaces(selectedTrip, changes),
+        );
+      }
+    }
+
+    final routeHint = switch (advice) {
+      _ when missingNames.isNotEmpty => (
+        id: 'day-route-missing',
+        icon: CupertinoIcons.location,
+        label: l10n.coursePlanFix(missingNames.length),
+        onTap: () {
+          connectMissing();
+        },
+      ),
+      _ when sameOrder => (
+        id: 'share-saved-route',
+        icon: CupertinoIcons.share,
+        label: l10n.routeShareNew,
+        onTap: () {
+          onShare();
+        },
+      ),
+      _
+          when travel.dayIndexOn(DateTime.now()) == safeTabIndex &&
+              !isPanelExpanded.value &&
+              selectedTrip.places.any((p) => !p.visited) =>
+        (
+          id: 'day-go-mode',
+          icon: CupertinoIcons.location_fill,
+          label: l10n.goToday,
+          onTap: () {
+            openTravelMode();
+          },
+        ),
+      (plan: final plan, insertLast: final insert) => (
+        id: 'day-route-advice',
+        icon: Icons.route_outlined,
+        label: (insert ? l10n.routeInsertHint : l10n.routeAutoHint)(
+          routeDistance(plan.beforeMeters! - plan.afterMeters!),
+        ),
+        onTap: () => compareRoute(insertLast: insert),
+      ),
+      _ when isResolutionSettled && unknown > 0 && selectedViews.length >= 2 =>
+        (
+          id: 'day-route-missing',
+          icon: CupertinoIcons.location,
+          label: l10n.routeLocateCount(unknown),
+          onTap: () => compareRoute(),
+        ),
+      _ when selectedTrip.places.isNotEmpty && !isPanelExpanded.value => (
+        id: 'day-go-mode',
+        icon: CupertinoIcons.location_fill,
+        label: l10n.goMode,
+        onTap: () {
+          openTravelMode();
+        },
+      ),
+      _ => null,
+    };
+    final showAdvice =
+        MediaQuery.sizeOf(context).height - screenPadding.vertical >= 580;
+
     void onPanelDragEnd(DragEndDetails details) {
       final velocity = details.primaryVelocity ?? 0;
       if (velocity < -_panelDragVelocity) isPanelExpanded.value = true;
@@ -922,6 +1114,23 @@ class _TravelMapView extends HookConsumerWidget {
                           isKorea: travel.isInKorea,
                           camera: camera,
                           pins: selectedPins,
+                          offlinePins:
+                              selectedTrip.places.length >= 2 &&
+                                  selectedTrip.places.every(
+                                    (p) =>
+                                        p.provider == PlaceProvider.pin &&
+                                        p.pin != null,
+                                  )
+                              ? (height) => PinRouteSketch(
+                                  key: const ValueKey('offline-pin-route'),
+                                  height: height,
+                                  selected: focus?.index,
+                                  points: [
+                                    for (final p in selectedTrip.places) p.pin!,
+                                  ],
+                                  onSelect: (i) => selectStop(selectedViews[i]),
+                                )
+                              : null,
                           previousDayPin: previousDayPin,
                           searchedMarker: searchedMarker.value,
                           onLongPressMap: onLongPressMap,
@@ -985,26 +1194,25 @@ class _TravelMapView extends HookConsumerWidget {
                             onPhotos: onJumpToPhotos,
                             onRoute: selectedViews.length < 2
                                 ? null
-                                : !isResolutionSettled
-                                ? () => showMessage(l10n.routeLoading)
-                                : () => showDayRoute(
-                                    context,
-                                    travel: travel,
-                                    trip: selectedTrip,
-                                    views: selectedViews,
-                                    onSave: currentTravel.applyDayRoute,
-                                    onCheck: onTapPlace,
-                                  ),
+                                : compareRoute,
                             onTiming: selectedTrip.places.isEmpty
                                 ? null
                                 : () => showDayTiming(
                                     context,
                                     travel: travel,
                                     tripId: selectedTrip.id,
+                                    points: {
+                                      for (final (i, point)
+                                          in routePoints.indexed)
+                                        if (point != null)
+                                          selectedViews[i].place.id: point,
+                                    },
                                     startId: stopCard == null
                                         ? null
                                         : selectedViews[focus!.index].place.id,
                                     onSave: currentTravel.updateDayTimes,
+                                    onMove: currentTravel.applyPaceMove,
+                                    onSchedule: currentTravel.saveSchedule,
                                   ),
                             days: DayPillRow(
                               trips: travel.trips,
@@ -1023,6 +1231,44 @@ class _TravelMapView extends HookConsumerWidget {
                                 ? onSearchPlace
                                 : null,
                           ),
+                          if (showAdvice && routeHint != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.screen,
+                              ),
+                              child: TextButton(
+                                key: ValueKey(routeHint.id),
+                                style: TextButton.styleFrom(
+                                  backgroundColor: colors.coralWeak,
+                                  foregroundColor: colors.coralText,
+                                  minimumSize: const Size.fromHeight(
+                                    AppSizes.touchTarget,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.control,
+                                    ),
+                                  ),
+                                ),
+                                onPressed: routeHint.onTap,
+                                child: Row(
+                                  children: [
+                                    Icon(routeHint.icon, size: 18),
+                                    const SizedBox(width: AppSpacing.s),
+                                    Expanded(
+                                      child: Text(
+                                        routeHint.label,
+                                        style: AppTextStyles.subStrong,
+                                      ),
+                                    ),
+                                    const Icon(
+                                      CupertinoIcons.chevron_forward,
+                                      size: 14,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ?stopCard,
                           if (isPanelExpanded.value) ...[
                             Divider(
@@ -1085,7 +1331,20 @@ class _TravelMapView extends HookConsumerWidget {
                 onBack: () =>
                     Navigator.popUntil(context, ModalRoute.withName('/')),
                 onSearch: onSearchPlace,
+                onWishlist: planning == null
+                    ? null
+                    : () async {
+                        final id = await chooseCandidates(selectedTrip.id);
+                        if (!context.mounted || id == null) return;
+                        focusedCamera.value = null;
+                        selectTrip(id);
+                        isPanelExpanded.value = true;
+                        showMessage(l10n.wishAdded);
+                      },
                 onShare: onShare,
+                onTravelMode: selectedTrip.places.isEmpty
+                    ? null
+                    : openTravelMode,
                 onEditTravel: onEditTravel,
                 onDeleteDay: tripCount > minTripDays ? onDeleteDay : null,
               ),

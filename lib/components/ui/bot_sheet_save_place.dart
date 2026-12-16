@@ -31,6 +31,7 @@ class BotSheetSavePlace extends HookWidget {
     required this.onSave,
     required this.onDirections,
     this.onManualPin,
+    this.onWishlist,
     this.tripChipLabelOf,
   });
 
@@ -48,6 +49,7 @@ class BotSheetSavePlace extends HookWidget {
 
   /// 저장할 수 없는 후보일 때 보여 주는 "직접 핀 찍기" 동작.
   final VoidCallback? onManualPin;
+  final Future<void> Function(String? label)? onWishlist;
 
   @override
   Widget build(BuildContext context) {
@@ -61,13 +63,21 @@ class BotSheetSavePlace extends HookWidget {
         trips.where((trip) => trip.id == selectedTripId.value).firstOrNull ??
         trips.first;
 
-    Future<void> onSavePressed() async {
+    final typed = useListenableSelector(
+      labelController,
+      () => labelController.text.trim(),
+    );
+    Future<void> onSavePressed({bool wishlist = false}) async {
       if (isSaving.value) return;
       isSaving.value = true;
       saveFailed.value = false;
       final label = labelController.text.trim();
       try {
-        await onSave(label.isEmpty ? null : label, selectedTrip.id);
+        if (wishlist) {
+          await onWishlist!(label.isEmpty ? null : label);
+        } else {
+          await onSave(label.isEmpty ? null : label, selectedTrip.id);
+        }
         if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
           Navigator.pop(context);
         }
@@ -155,6 +165,25 @@ class BotSheetSavePlace extends HookWidget {
             ],
             // 화면을 끝내는 행동(담기)은 주 버튼, 길찾기는 부가 행동이라 글자 버튼이다.
             saveButton,
+            if (onWishlist != null && candidate.isSavable)
+              Center(
+                child: TextButton.icon(
+                  key: const ValueKey('save-candidate'),
+                  onPressed:
+                      isSaving.value ||
+                          (typed.isEmpty &&
+                              (candidate.userQuery?.trim().isEmpty ?? true))
+                      ? null
+                      : () => onSavePressed(wishlist: true),
+                  icon: const Icon(CupertinoIcons.bookmark, size: 17),
+                  label: Text(
+                    typed.isEmpty &&
+                            (candidate.userQuery?.trim().isEmpty ?? true)
+                        ? l10n.wishNameRequired
+                        : l10n.wishStore,
+                  ),
+                ),
+              ),
             if (onDirections != null)
               Center(
                 child: TextButton.icon(

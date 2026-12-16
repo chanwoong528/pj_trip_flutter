@@ -82,14 +82,57 @@ class PhotoRepository {
 
   /// 그 일차의 모든 사진(추가 순서). 예전에 장소가 붙은 사진도 함께 보여 준다.
   Future<List<ModelPhoto>> photos(int tripId) async {
-    final rows = await _database.query(
-      'photo',
-      where: 'trip_id = ?',
-      whereArgs: [tripId],
-      orderBy: 'sort_order, id',
+    return readPhotos(_database, tripId: tripId);
+  }
+
+  // 장소를 다른 날로 옮기면 표시하지 않고, 실행 취소하면 다시 보인다.
+  static const _withPlace = '''SELECT f.id, f.trip_id, f.file_path,
+    f.sort_order, f.created_at, p.id AS taggedPlace
+    FROM photo f LEFT JOIN photo_label x ON f.id = x.photoId
+    LEFT JOIN place p ON p.id = x.placeId AND p.tripId = f.trip_id''';
+
+  static Future<List<ModelPhoto>> readPhotos(
+    DatabaseExecutor db, {
+    int? tripId,
+  }) async {
+    final rows = await db.rawQuery(
+      '$_withPlace ${tripId == null ? '' : 'WHERE f.trip_id = ?'} '
+      'ORDER BY f.trip_id, f.sort_order, f.id',
+      [if (tripId != null) tripId],
     );
     return rows.map(ModelPhoto.fromMap).toList();
   }
+
+  Future<ModelPhoto> label(ModelPhoto photo, int? placeId) =>
+      _database.transaction((txn) async {
+        final rows = await txn.rawQuery(
+          '$_withPlace WHERE f.trip_id = ? AND f.id = ?',
+          [photo.tripId, photo.id],
+        );
+        if (rows.isEmpty || rows.single['taggedPlace'] != photo.placeId) {
+          throw StateError('Photo or label changed.');
+        }
+        if (placeId == null) {
+          await txn.delete(
+            'photo_label',
+            where: 'photoId = ?',
+            whereArgs: [photo.id],
+          );
+        } else {
+          final place = await txn.query(
+            'place',
+            columns: ['id'],
+            where: 'id = ? AND tripId = ?',
+            whereArgs: [placeId, photo.tripId],
+          );
+          if (place.isEmpty) throw StateError('Place changed days.');
+          await txn.insert('photo_label', {
+            'photoId': photo.id,
+            'placeId': placeId,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        return photo.withPlace(placeId);
+      });
 
   /// 화면에서 고른 확정 사진만 그 순서대로 넘긴다. 한 장이라도 빠지면
   /// 나머지만 공유하지 않고 사용자가 선택을 바꿀 수 있게 한다.

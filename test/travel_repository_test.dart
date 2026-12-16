@@ -1230,6 +1230,86 @@ void main() {
     });
   });
 
+  Future<void> checkLocalSchema(Database db) async {
+    final removed = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE name IN "
+      "('live_share', 'revoke_travel_share', 'revoke_day_share')",
+    );
+    expect(removed, isEmpty);
+    expect(await _columnsOf(db, 'place'), contains('timeEstimated'));
+  }
+
+  test('새 설치에는 기기에서 사용하는 일정·기록만 준비한다', () async {
+    await checkLocalSchema(database);
+  });
+
+  for (final version in [10, 11]) {
+    test('개발 DB v$version에서 이전 부가 정보만 정리하고 일정과 일기·사진을 보존한다', () async {
+      final path =
+          'local_${version}_${DateTime.now().microsecondsSinceEpoch}.db';
+      addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: version,
+          onCreate: (db, _) async {
+            await db.execute(
+              'CREATE TABLE travel(id INTEGER PRIMARY KEY, travelName TEXT)',
+            );
+            await db.execute(
+              'CREATE TABLE trip(id INTEGER PRIMARY KEY, travelId INTEGER, journal TEXT)',
+            );
+            await db.execute(
+              'CREATE TABLE photo(id TEXT PRIMARY KEY, trip_id INTEGER, file_path TEXT)',
+            );
+            final extra = version == 11
+                ? ', timeEstimated INTEGER NOT NULL DEFAULT 0'
+                : '';
+            await db.execute(
+              'CREATE TABLE place(id INTEGER PRIMARY KEY, tripId INTEGER, visitTime TEXT, timeLocked INTEGER$extra)',
+            );
+            await db.execute(
+              'CREATE TABLE live_share(travelId INTEGER, dayId INTEGER, stopping INTEGER)',
+            );
+            await db.execute(
+              'CREATE TRIGGER revoke_travel_share AFTER DELETE ON travel BEGIN UPDATE live_share SET stopping=1 WHERE travelId=OLD.id; END',
+            );
+            await db.execute(
+              'CREATE TRIGGER revoke_day_share AFTER DELETE ON trip BEGIN UPDATE live_share SET stopping=1 WHERE dayId=OLD.id; END',
+            );
+            await db.execute("INSERT INTO travel VALUES(1, '부산')");
+            await db.execute("INSERT INTO trip VALUES(2, 1, '해변 산책')");
+            await db.execute(
+              "INSERT INTO photo VALUES('image', 2, 'photos/test.jpg')",
+            );
+            await db.execute(
+              "INSERT INTO place(id,tripId,visitTime,timeLocked) VALUES(7,2,'09:00',1),(8,2,'11:20',0)",
+            );
+            if (version == 11) {
+              await db.execute('UPDATE place SET timeEstimated=1 WHERE id=8');
+            }
+            await db.execute('INSERT INTO live_share VALUES(1, 2, 0)');
+          },
+        ),
+      );
+      final before = <String, List<Map<String, Object?>>>{
+        for (final table in ['travel', 'trip', 'photo', 'place'])
+          table: await legacy.query(table, orderBy: 'id'),
+      };
+      await legacy.close();
+      final migrated = await AppDatabase.openWith(databaseFactoryFfi, path);
+      addTearDown(migrated.close);
+      await checkLocalSchema(migrated);
+      expect(await migrated.getVersion(), AppDatabase.schemaVersion);
+      for (final table in before.keys) {
+        expect(await migrated.query(table, orderBy: 'id'), [
+          for (final row in before[table]!)
+            {if (table == 'place') 'timeEstimated': 0, ...row},
+        ]);
+      }
+    });
+  }
+
   test('v6 일정과 사진을 보존하고 업데이트 후 처음 편집할 때만 수정 시각을 기록한다', () async {
     final path = 'v6_${DateTime.now().microsecondsSinceEpoch}.db';
     addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
@@ -1285,7 +1365,13 @@ void main() {
     expect(travel.trips.single.places.single.userLabel, '전망대');
     expect(await migrated.query('place'), [
       for (final place in places)
-        {...place, 'visited': 0, 'routeLocked': null, 'timeLocked': 0},
+        {
+          ...place,
+          'visited': 0,
+          'routeLocked': null,
+          'timeLocked': 0,
+          'timeEstimated': 0,
+        },
     ]);
     expect(travel.trips.single.journal, isEmpty);
     expect(travel.trips.single.mood, isNull);

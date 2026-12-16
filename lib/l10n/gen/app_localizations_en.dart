@@ -1477,4 +1477,1398 @@ class AppLocalizationsEn extends AppLocalizations {
   String backupPhotoIssue(String travel, int day, int number) {
     return 'Photo $number on day $day of “$travel” could not be read. No incomplete backup was saved. Check that photo or export again without photos.';
   }
+
+  @override
+  String get courseImport => 'Import';
+
+  @override
+  String get courseImportTitle => 'Import a route';
+
+  @override
+  String get courseShareSource => 'Shared itinerary';
+
+  @override
+  String get courseListSource => 'Place list';
+
+  @override
+  String get coursePasteText => 'Paste and review';
+
+  @override
+  String get coursePasteGuide =>
+      'Paste the itinerary you received, including its title and map links.';
+
+  @override
+  String get courseListGuide =>
+      'Paste a list from chat, one place per line. Put times first and map links after the name or on the next line.';
+
+  @override
+  String get courseTextExample =>
+      'Winter by the sea (Busan)\n\n[Day 2]\n1. 09:00 Haeundae Station\n2. Haeundae Beach';
+
+  @override
+  String get courseListExample =>
+      '09:00 Haeundae Station\nHaeundae Beach\nMipo Station\n15:30 Café in Songjeong';
+
+  @override
+  String get courseInputError =>
+      'Check the title, day headings and numbered stops. For names only, choose Place list.';
+
+  @override
+  String get courseTooLong =>
+      'The text or place name is too long. Try one day at a time.';
+
+  @override
+  String get courseTooMany => 'You can add up to 200 places at a time.';
+
+  @override
+  String get courseListError =>
+      'Open a numbered itinerary with day headings under Shared itinerary.';
+
+  @override
+  String get courseReview => 'Review route';
+
+  @override
+  String get courseNew => 'Create my trip';
+
+  @override
+  String get courseRevisit => 'Reuse this route';
+
+  @override
+  String get coursePrivacy =>
+      'Only selected places and times are copied. Dates, private notes and photos stay out.';
+
+  @override
+  String get courseEditInput => 'Edit input';
+
+  @override
+  String get courseChooseDay => 'Days to include';
+
+  @override
+  String get courseAll => 'All days';
+
+  @override
+  String courseSaveCount(int count) {
+    return 'Continue with $count stops';
+  }
+
+  @override
+  String courseAddCount(String day, int count) {
+    return 'Add $count stops to $day';
+  }
+
+  @override
+  String courseAddedCount(String day, int count) {
+    return 'Added $count stops to $day.';
+  }
+
+  @override
+  String get courseAddList => 'Add multiple places';
+
+  @override
+  String get courseNamedOnly => 'Name only';
+
+  @override
+  String get courseConfirmedPin => 'Shared pin';
+
+  @override
+  String get courseGoogle => 'Google Maps';
+
+  @override
+  String get courseKakao => 'KakaoMap';
+
+  @override
+  String courseSelect(String place) {
+    return 'Include $place';
+  }
+
+  @override
+  String get courseEditStop => 'Check name and time';
+
+  @override
+  String get courseTimeHint => '24-hour time, e.g. 14:30';
+
+  @override
+  String get courseTimeInvalid => 'Enter a time from 00:00 to 23:59.';
+
+  @override
+  String get courseKeepTime => 'Keep visit times';
+
+  @override
+  String get courseMix =>
+      'Some stops use a different map provider. Remove those links or uncheck the stops.';
+
+  @override
+  String get courseWrongCity =>
+      'Choose a destination that matches the map links.';
+
+  @override
+  String get coursePickCity => 'Choose a destination for this route.';
+
+  @override
+  String get courseReviewInfo =>
+      'Tap a name or time to edit. Choose a city to look up places and plan your route.';
+
+  @override
+  String courseSummary(String days, int count) {
+    return '$days · $count stops · Review';
+  }
+
+  @override
+  String courseRouteDiff(String before, String after) {
+    return 'Straight line $before → $after';
+  }
+
+  @override
+  String get courseRouteOriginal => 'Original order';
+
+  @override
+  String get courseRouteShorter => 'Suggested order';
+
+  @override
+  String get courseNoTime => 'Keep time in name';
+
+  @override
+  String get courseNameEmpty => 'Enter a place name.';
+
+  @override
+  String get routeNoSlots =>
+      'All stops are fixed. Unlock at least two to compare their order.';
+
+  @override
+  String get routeOneSlot =>
+      'Only one stop can move. Unlock one more to compare.';
+
+  @override
+  String get routeNotEnoughLocated =>
+      'Two stops in the same mapped section must be free to move.';
+
+  @override
+  String routeAutoHint(String distance) {
+    return 'Save $distance in a straight line · Compare';
+  }
+
+  @override
+  String routeInsertHint(String distance) {
+    return 'Move the last stop to save $distance in a straight line';
+  }
+
+  @override
+  String get routeInsertTry => 'Try moving the last stop';
+
+  @override
+  String routeInsertDescription(String stop, String before) {
+    return 'Place $stop after $before. The other stops keep their order and times.';
+  }
+
+  @override
+  String get routeBackToCompare => 'Compare all stops';
+
+  @override
+  String get routeInsertionTitle => 'Place the last stop';
+
+  @override
+  String get routeInsertApply => 'Insert here';
+
+  @override
+  String get courseIncludeGuide => 'Include import instructions';
+
+  @override
+  String get courseIncludeDetail =>
+      'Friends can open map links without installing this app.';
+
+  @override
+  String get courseGuideLine =>
+      'Copy this message and tap Import on the home screen.';
+
+  @override
+  String get shareCurrentEmpty =>
+      'No stops on this day. Select another day or all days.';
+
+  @override
+  String get memoryPass => 'Memory pass';
+
+  @override
+  String get memoryPassShare => 'Share pass';
+
+  @override
+  String get memoryPassShareBoth => 'Share pass and route';
+
+  @override
+  String get memoryPassGuide =>
+      'Your pass includes only what you select. Your original photo and journal stay private.';
+
+  @override
+  String get memoryPassNote => 'Add a line to your pass';
+
+  @override
+  String get memoryPassNoteHint => 'The day we walked until sunset';
+
+  @override
+  String get memoryPassCity => 'A day away';
+
+  @override
+  String get memoryPassDate => 'Show the trip date';
+
+  @override
+  String get memoryPassPhoto => 'Pass photo';
+
+  @override
+  String get memoryPassNoPhoto => 'No photo';
+
+  @override
+  String get memoryPassPlaces => 'Choose places you visited';
+
+  @override
+  String get memoryPassNoStops =>
+      'Mark places as visited in your journal to add them here.';
+
+  @override
+  String memoryPassMore(int count) {
+    return '+$count more';
+  }
+
+  @override
+  String get memoryPassCap =>
+      'The pass shows four stops and the remaining count. The route text includes every selected stop.';
+
+  @override
+  String get memoryPassAttach => 'Attach route and directions';
+
+  @override
+  String get memoryPassTextInfo =>
+      'Some apps accept only the image. You can also copy the route separately.';
+
+  @override
+  String get memoryPassCopy => 'Copy route';
+
+  @override
+  String get memoryPassPreview => 'Shared route preview';
+
+  @override
+  String get memoryPassPhotoFailed =>
+      'This photo is unavailable. Choose another or make the pass without one.';
+
+  @override
+  String memoryPassPickPhoto(int number) {
+    return 'Pass photo $number';
+  }
+
+  @override
+  String get courseExampleTitle => 'Try a day in Busan';
+
+  @override
+  String get courseExampleDetail =>
+      'Find a shorter route through six stops while keeping your appointments.';
+
+  @override
+  String get courseExampleNotice =>
+      'These pins are approximate. Check them on a map before you save.';
+
+  @override
+  String get courseExampleBack => 'Back to input';
+
+  @override
+  String get courseInputPrivacy =>
+      'The preview runs on your device. Leave personal messages out.';
+
+  @override
+  String routeLocateCount(int count) {
+    return 'Check $count missing locations to compare routes';
+  }
+
+  @override
+  String get routeShareNew => 'Share the updated route';
+
+  @override
+  String courseBadLine(int line) {
+    return 'Check line $line. Remove any extra messages and check day and stop numbers.';
+  }
+
+  @override
+  String get leaveTitle => 'When to leave';
+
+  @override
+  String get leaveRouteHint =>
+      'Tap an appointment time to work out when to leave.';
+
+  @override
+  String leaveTarget(String time, String place) {
+    return '$place by $time';
+  }
+
+  @override
+  String get leaveGuide =>
+      'Check the start point and travel mode in your maps app, then enter the travel time here.';
+
+  @override
+  String leaveVia(int count) {
+    return 'Include travel and time spent at the $count stops along the way.';
+  }
+
+  @override
+  String get leaveMinutes => 'Total travel time in minutes';
+
+  @override
+  String get leaveLimit =>
+      'Travel and extra time must total no more than 1,440 minutes. Enter at least 1 travel minute.';
+
+  @override
+  String get leaveBuffer => 'Time to spare on arrival';
+
+  @override
+  String leaveBy(String time) {
+    return 'Leave by $time';
+  }
+
+  @override
+  String leavePrevDay(String time) {
+    return 'Leave by $time the day before';
+  }
+
+  @override
+  String leaveRemaining(String time, String duration) {
+    return '$duration between your $time appointment and departure.';
+  }
+
+  @override
+  String leaveTight(String time) {
+    return 'You would have to leave right at your $time appointment.';
+  }
+
+  @override
+  String leaveConflict(String time, String duration) {
+    return 'You would need to leave $duration before your $time appointment. Adjust your schedule.';
+  }
+
+  @override
+  String get leavePreview =>
+      'Based on the times you enter. Your itinerary stays the same.';
+
+  @override
+  String leaveHours(int hours) {
+    return '$hours hr';
+  }
+
+  @override
+  String get pinSketch => 'Straight lines between pins';
+
+  @override
+  String get pinSketchOffline => 'Map unavailable · Pin route';
+
+  @override
+  String courseCopyTitle(String name) {
+    return '$name (copy)';
+  }
+
+  @override
+  String get coursePlanner => 'Places and route';
+
+  @override
+  String get coursePlanNow => 'Match places and plan';
+
+  @override
+  String get coursePlanAgain => 'Plan by day';
+
+  @override
+  String coursePlanOverview(int linked, int total) {
+    return 'Directions for $linked of $total';
+  }
+
+  @override
+  String get coursePlanPending =>
+      'Review unmatched places first. Tap a stop to change the selection.';
+
+  @override
+  String get coursePlanLocal =>
+      'Review past places first. Tap a new place to enter its map link or coordinates.';
+
+  @override
+  String coursePlanConsent(String provider) {
+    return 'Search sends the names or IDs of places that need locations to $provider.';
+  }
+
+  @override
+  String coursePlanSearch(int count) {
+    return 'Search $count names';
+  }
+
+  @override
+  String coursePlanBusy(int count, int total) {
+    return 'Searching $count of $total';
+  }
+
+  @override
+  String get coursePlanStop => 'Stop search';
+
+  @override
+  String coursePlanChoose(int count) {
+    return '$count matches · Choose one';
+  }
+
+  @override
+  String get coursePlanSelect => 'Choose a location';
+
+  @override
+  String get coursePlanNone => 'Try another search';
+
+  @override
+  String get coursePlanNameOnly => 'Keep name only';
+
+  @override
+  String coursePlanSaved(String trip) {
+    return 'Saved in $trip';
+  }
+
+  @override
+  String get coursePlanUse => 'Use selected locations';
+
+  @override
+  String coursePlanUseRoute(int days) {
+    return 'Use route for $days day(s)';
+  }
+
+  @override
+  String get coursePlanOriginal => 'Keep original order';
+
+  @override
+  String get coursePlanOrder => 'Group nearby stops';
+
+  @override
+  String get coursePlanTripDays => 'Split over';
+
+  @override
+  String get coursePlanLodge => 'Start and end each day at';
+
+  @override
+  String get coursePlanNoLodge => 'No hotel';
+
+  @override
+  String coursePlanDistance(String distance) {
+    return 'Straight-line total $distance';
+  }
+
+  @override
+  String get coursePlanTimeNote =>
+      'Times you entered stay fixed. Check the day of each booking after splitting.';
+
+  @override
+  String get coursePlanDone => 'Confirm locations to group nearby places.';
+
+  @override
+  String coursePlanFix(int count) {
+    return 'Match $count places';
+  }
+
+  @override
+  String get coursePlanManual => 'Place a pin';
+
+  @override
+  String get coursePlanUndo => 'Undo plan';
+
+  @override
+  String get coursePlanLookUp => 'Look up location';
+
+  @override
+  String get coursePlanRetry => 'Retry unmatched places';
+
+  @override
+  String get coursePlanFindOther => 'Edit search term';
+
+  @override
+  String get coursePlanReady => 'Linked stops include a map link when shared.';
+
+  @override
+  String get coursePlanQuickAdd => 'Start with a list';
+
+  @override
+  String get coursePlanReviewPin => 'View on map';
+
+  @override
+  String get coursePlanNotFound => 'No matches · Search again';
+
+  @override
+  String get paceTitle => 'Travel and stops';
+
+  @override
+  String get pacePlan => 'Plan around travel times';
+
+  @override
+  String get paceHelp =>
+      'Times you set stay fixed. Estimates can be recalculated. Check travel times and stops below.';
+
+  @override
+  String get paceOnlyTimes =>
+      'Only empty and estimated times are updated. Travel and stop durations stay on this screen.';
+
+  @override
+  String get paceStart => 'First arrival';
+
+  @override
+  String get paceBuffer => 'Before appointments';
+
+  @override
+  String get paceWalk => 'Walking';
+
+  @override
+  String get paceDrive => 'Driving';
+
+  @override
+  String get paceTransit => 'Transit';
+
+  @override
+  String paceMove(int minutes) {
+    return 'Travel $minutes min';
+  }
+
+  @override
+  String paceVisit(int minutes) {
+    return 'Stay $minutes min';
+  }
+
+  @override
+  String paceMin(int n) {
+    return '$n min';
+  }
+
+  @override
+  String get paceEstimate => 'Estimate missing walks';
+
+  @override
+  String get paceEstimateHint =>
+      'Estimates assume 4 km/h in a straight line. Check actual paths and crossings on the map.';
+
+  @override
+  String get paceSourceManual => 'Entered';
+
+  @override
+  String get paceSourceWalk => 'Straight-line estimate';
+
+  @override
+  String paceSourceLive(String provider) {
+    return 'Checked now · $provider';
+  }
+
+  @override
+  String paceApiHint(String provider) {
+    return 'Lookups send endpoints or place IDs to $provider. Current travel times may change before your trip.';
+  }
+
+  @override
+  String paceFetch(int count) {
+    return 'Look up $count legs';
+  }
+
+  @override
+  String get paceFetchOne => 'Refresh this leg';
+
+  @override
+  String get paceFetchFailed =>
+      'Enter travel times from your map for unavailable legs.';
+
+  @override
+  String paceMissing(int count) {
+    return '$count travel times needed';
+  }
+
+  @override
+  String paceEnd(String time) {
+    return 'Last arrival at $time';
+  }
+
+  @override
+  String get paceMidnight =>
+      'This plan crosses midnight. Shorten it or move a stop to the next day.';
+
+  @override
+  String get paceEnter => 'Enter travel time';
+
+  @override
+  String get paceStay => 'Time at this stop';
+
+  @override
+  String paceLate(String time, int n) {
+    return 'ETA $time · $n min late';
+  }
+
+  @override
+  String paceWarn(int count) {
+    return 'Late for $count stops';
+  }
+
+  @override
+  String paceMargin(String time, int n) {
+    return 'ETA $time · $n min to spare';
+  }
+
+  @override
+  String paceFix(int n) {
+    return 'Cut $n min from visits';
+  }
+
+  @override
+  String get paceFixed => 'Fixed time';
+
+  @override
+  String get paceReview => 'Apply to schedule';
+
+  @override
+  String get paceNothing => 'Done reviewing';
+
+  @override
+  String paceCheck(String place) {
+    return 'Travel to $place';
+  }
+
+  @override
+  String get paceHint => 'Minutes';
+
+  @override
+  String paceRange(int min) {
+    return 'Enter $min to 1,439 minutes.';
+  }
+
+  @override
+  String get paceUndo => 'Undo shorter visits';
+
+  @override
+  String get paceNoTime => 'Check earlier legs';
+
+  @override
+  String paceOvernight(String time) {
+    return 'Next day $time';
+  }
+
+  @override
+  String get paceMayWalk => 'Includes estimated walks.';
+
+  @override
+  String get paceReviewEdit =>
+      'Adjust earlier visits or travel modes to arrive on time.';
+
+  @override
+  String get paceAllSet => 'Day plan';
+
+  @override
+  String get goMode => 'Travel mode';
+
+  @override
+  String get goNext => 'Up next';
+
+  @override
+  String goCount(int done, int total) {
+    return '$done of $total visited';
+  }
+
+  @override
+  String get goVisit => 'Mark visited and continue';
+
+  @override
+  String get goComplete => 'All stops visited';
+
+  @override
+  String get goReady => 'Add photos and remember this day.';
+
+  @override
+  String get goNow => 'Replan from here';
+
+  @override
+  String get goPrivacy =>
+      'Your location is used once to compare straight-line distances. It is not saved or shared.';
+
+  @override
+  String get goDisabled =>
+      'Location services are off. You can continue with the original route.';
+
+  @override
+  String get goDenied => 'Allow location access to replan from here.';
+
+  @override
+  String get goBlocked => 'Enable location access for this app in Settings.';
+
+  @override
+  String get goUnavailable => 'Location unavailable. Try again.';
+
+  @override
+  String get goMissing => 'Link the remaining places to replan this route.';
+
+  @override
+  String get goCurrent => 'Straight-line distance from here';
+
+  @override
+  String get goNone =>
+      'Changing the remaining order would not shorten the straight-line distance.';
+
+  @override
+  String get goKeep =>
+      'Visited stops, appointments and locked stops stay in place.';
+
+  @override
+  String get goStart => 'Your location';
+
+  @override
+  String goEstimate(int n) {
+    return 'About $n min walking · straight-line estimate';
+  }
+
+  @override
+  String get goCheckLeave => 'Plan departure';
+
+  @override
+  String goLeave(String time) {
+    return 'Leave at $time · 10 min buffer';
+  }
+
+  @override
+  String get goOther => 'Other stops';
+
+  @override
+  String get goShow => 'Open itinerary map';
+
+  @override
+  String get goSeen => 'Visited';
+
+  @override
+  String get goRevert => 'Restore route';
+
+  @override
+  String get goLiveId => 'Change destination';
+
+  @override
+  String goDirections(String map) {
+    return 'Directions in $map';
+  }
+
+  @override
+  String get goDomestic => 'KakaoMap';
+
+  @override
+  String get goAbroad => 'Google Maps';
+
+  @override
+  String get goAuto => 'Check appointments in local time.';
+
+  @override
+  String get storyTitle => 'Trip timeline';
+
+  @override
+  String get storyMap => 'Map of visited stops';
+
+  @override
+  String storyJourney(int days, int stops, int photos) {
+    return '$days days · $stops places · $photos photos';
+  }
+
+  @override
+  String get storyVisited => 'Visited stops in itinerary order.';
+
+  @override
+  String storyMissing(int n) {
+    return 'Showing $n stops with known locations.';
+  }
+
+  @override
+  String get storyReplay => 'Plan a new trip from visits';
+
+  @override
+  String get storyShare => 'Share visited stops';
+
+  @override
+  String get storyShareHint =>
+      'Share visited stops and map links only. Dates, times, photos, notes and journal stay private.';
+
+  @override
+  String get storyYear => 'On this day';
+
+  @override
+  String get storyUnmapped =>
+      'No locations available. The list of visits is still here.';
+
+  @override
+  String get storyDetails => 'Open this day';
+
+  @override
+  String get paceApproximate => 'Estimate · lock to keep';
+
+  @override
+  String get paceRecalculate =>
+      'Reordering clears estimates for places left to visit. Times you set stay in place.';
+
+  @override
+  String coursePlanSavedReview(int n) {
+    return 'Review $n matches from past trips';
+  }
+
+  @override
+  String get coursePlanSavedCheck =>
+      'A name can refer to another branch. Select only the places you want to revisit.';
+
+  @override
+  String coursePlanSavedAccept(int n) {
+    return 'Use $n selected places';
+  }
+
+  @override
+  String courseMapLine(int n) {
+    return 'Check line $n. Put the place name before its Kakao Map or Google Maps link.';
+  }
+
+  @override
+  String paceFromLast(String time) {
+    return 'Leave the previous stop by $time';
+  }
+
+  @override
+  String get courseFirstDayOnly =>
+      'Stops go on day one. The other days stay empty.';
+
+  @override
+  String get courseSetAside => 'Set list aside';
+
+  @override
+  String get coursePinPaste => 'Use a map link or coordinates';
+
+  @override
+  String get coursePinHelp =>
+      'Enter latitude, longitude or paste a Kakao Map or Google Maps URL containing a place ID. Short links cannot be resolved.';
+
+  @override
+  String get coursePinInvalid =>
+      'Check the region and use a map URL with a place ID or valid coordinates.';
+
+  @override
+  String get coursePinPlaceholder => 'e.g. 35.1587, 129.1604';
+
+  @override
+  String get coursePinConnect => 'Use location';
+
+  @override
+  String get goToday => 'Today · Open travel mode';
+
+  @override
+  String pacePostpone(String name, String day) {
+    return 'Move $name to $day';
+  }
+
+  @override
+  String paceMoved(String day) {
+    return 'Moved to $day.';
+  }
+
+  @override
+  String paceMoveInfo(String day) {
+    return 'Adds the stop to the end of $day without a time and saves today’s new estimates. Check tomorrow’s travel times separately.';
+  }
+
+  @override
+  String get paceDirect => 'Travel time for the new leg';
+
+  @override
+  String get paceMoveConfirm => 'Move and save times';
+
+  @override
+  String get paceOtherLate =>
+      'Another stop is late or past midnight. Check the rest of the day first.';
+
+  @override
+  String get paceBeforeMove =>
+      'Save the timetable and reopen it to move a stop to the next day.';
+
+  @override
+  String get paceMoveRemaining =>
+      'Enter the remaining travel times to move a stop to the next day.';
+
+  @override
+  String get paceMoveUndo => 'Undo';
+
+  @override
+  String get coursePlanNoCoords =>
+      'Directions are available. Check each location before comparing routes.';
+
+  @override
+  String get coursePlanPinEdit => 'Change location';
+
+  @override
+  String get coursePlanInput => 'Restore original location';
+
+  @override
+  String get coursePlanHotel => 'Stay';
+
+  @override
+  String coursePlanWaypoints(int n, String distance) {
+    return '$n stops · $distance straight-line';
+  }
+
+  @override
+  String get goFind => 'Connect a destination';
+
+  @override
+  String get goHereToStop => 'Estimate walking time from here';
+
+  @override
+  String get goNeedsOthers => 'Link the remaining stops to compare routes.';
+
+  @override
+  String get pacePlaceShift =>
+      'The estimated time clears when you move this stop to another day.';
+
+  @override
+  String get paceEstimateLabel => 'Estimated time';
+
+  @override
+  String get courseResumeList => 'Reopen saved list';
+
+  @override
+  String get timedWalkHint =>
+      'Uses your times and straight-line walking at 4 km/h. Check the actual route in Maps.';
+
+  @override
+  String get timedBlocked =>
+      'Check booking buffers, opening hours and the final arrival time.';
+
+  @override
+  String timedReady(int n) {
+    return 'Estimated to fit · $n min booking buffer';
+  }
+
+  @override
+  String get timedRelease => 'Keep booking times and compare a different order';
+
+  @override
+  String get timedDetour => 'This order leaves time for your plans.';
+
+  @override
+  String get unverifiedClosedDays =>
+      'Set a trip date to check weekly closures.';
+
+  @override
+  String get checkOpeningHours => 'Check opening hours';
+
+  @override
+  String get timedCourse =>
+      'Uses your times and straight-line walking estimates.';
+
+  @override
+  String timedCourseConflict(String days) {
+    return '$days · Check booking buffers, opening hours or arrival deadlines before using this order.';
+  }
+
+  @override
+  String planClear(String label) {
+    return 'Clear $label';
+  }
+
+  @override
+  String get planBounds => 'Day limits';
+
+  @override
+  String planBoundsHint(String place) {
+    return 'Set the earliest start and a train, flight or other deadline. The last stop is $place.';
+  }
+
+  @override
+  String get planEarliest => 'Earliest arrival at the first stop';
+
+  @override
+  String get planEnd => 'Departure or end of day';
+
+  @override
+  String get planReserve => 'Arrive this much earlier';
+
+  @override
+  String planReach(String place, String time) {
+    return 'Reach $place by $time';
+  }
+
+  @override
+  String get planBoundsInvalid =>
+      'The deadline is before the start. Adjust the times or the lead time.';
+
+  @override
+  String get planHoursHelp =>
+      'Enter local opening hours and weekly closures. Check the map for exceptions and overnight hours.';
+
+  @override
+  String get planViewHours => 'View place on map';
+
+  @override
+  String get planOpen => 'Opens';
+
+  @override
+  String get planClose => 'Closes';
+
+  @override
+  String get planDaysOff => 'Closed on';
+
+  @override
+  String get planHoursInvalid => 'Closing must be later than opening.';
+
+  @override
+  String get planClearHours => 'Clear hours and closures';
+
+  @override
+  String get planHours => 'Hours';
+
+  @override
+  String planOff(String days) {
+    return 'Closed $days';
+  }
+
+  @override
+  String get planClosed => 'Closed on this day.';
+
+  @override
+  String get planTooEarly => 'Your booking is before opening.';
+
+  @override
+  String get planTooLate => 'Your visit would run past closing.';
+
+  @override
+  String planWait(int n) {
+    return 'Wait $n min until opening';
+  }
+
+  @override
+  String planMissed(int n) {
+    return '$n min past the arrival deadline';
+  }
+
+  @override
+  String get paceSettingsPending =>
+      'Travel, stay and opening times will also be saved.';
+
+  @override
+  String get paceSettingsSaved =>
+      'Your planning inputs are saved on this device.';
+
+  @override
+  String get paceSaveAll => 'Save times and settings';
+
+  @override
+  String get paceRemember =>
+      'Saving the schedule keeps your own inputs and travel modes. Map estimates are discarded.';
+
+  @override
+  String get paceKeep => 'Keep settings and clear old estimates';
+
+  @override
+  String get paceApplyConditions => 'Apply settings';
+
+  @override
+  String delayStart(String place, String time) {
+    return 'Expected at $place · $time';
+  }
+
+  @override
+  String get delayPreview => 'Preview remaining stops';
+
+  @override
+  String get delayTitle => 'Running late';
+
+  @override
+  String delayBase(String place, String time) {
+    return '$place · From $time';
+  }
+
+  @override
+  String get delayHelp =>
+      'How late will you reach the first unvisited stop? Recalculate remaining stops using straight-line estimates for unfilled walks.';
+
+  @override
+  String get delayNoTime =>
+      'No scheduled time. This is a suggested start. You can pick your arrival time.';
+
+  @override
+  String get delayChoose => 'Pick an arrival time';
+
+  @override
+  String get delayNoChange => 'No estimates to change. Bookings are unchanged.';
+
+  @override
+  String get delayKeep => 'Visited stops and times you set are preserved.';
+
+  @override
+  String get delaySave => 'Save remaining schedule';
+
+  @override
+  String get delaySaved => 'Updated remaining stops.';
+
+  @override
+  String get draftFailed => 'Could not verify the draft.';
+
+  @override
+  String draftContinue(int n) {
+    return 'Resume a draft ($n)';
+  }
+
+  @override
+  String get draftUntitled => 'Untitled trip';
+
+  @override
+  String draftSummary(int days, int n) {
+    return '$days days · $n stops';
+  }
+
+  @override
+  String get draftRemove => 'Delete draft';
+
+  @override
+  String get draftRemoveCheck => 'Delete this unfinished trip?';
+
+  @override
+  String get draftRestored => 'Draft restored.';
+
+  @override
+  String get draftSaved => 'Draft saved on device';
+
+  @override
+  String get resetBookingDays => 'A day is empty · Reset booking days';
+
+  @override
+  String get bookingAuto => 'Assign day automatically';
+
+  @override
+  String bookingFixed(String day) {
+    return 'Keep booking on $day';
+  }
+
+  @override
+  String get wishTitle => 'Saved ideas';
+
+  @override
+  String get wishExists => 'Already saved.';
+
+  @override
+  String get wishSaved => 'Saved for later.';
+
+  @override
+  String get wishNameRequired => 'Name this place to save it for later.';
+
+  @override
+  String get wishStore => 'Save for later';
+
+  @override
+  String wishRemoveCheck(int n) {
+    return 'Remove $n saved ideas?';
+  }
+
+  @override
+  String get wishRemoveHint =>
+      'Stops already in your itinerary will stay there.';
+
+  @override
+  String get wishRemove => 'Remove from saved ideas';
+
+  @override
+  String wishConfirm(int n) {
+    return 'Add $n places to the trip?';
+  }
+
+  @override
+  String get wishKeep =>
+      'Adds each group at the end of the day, before a final stop with an arrival deadline. The candidates stay saved.';
+
+  @override
+  String wishAlreadyPlanned(String places) {
+    return 'Already on this day · $places';
+  }
+
+  @override
+  String get wishAddPlan => 'Add to itinerary';
+
+  @override
+  String get wishReload => 'Reload saved ideas';
+
+  @override
+  String get wishHelp =>
+      'Collect places before choosing a day. Select the ones you want to plan.';
+
+  @override
+  String get wishPlaceholder => 'One place per line';
+
+  @override
+  String get wishPaste => 'Import a list';
+
+  @override
+  String get wishNone => 'Deselect all';
+
+  @override
+  String get wishAll => 'Select all';
+
+  @override
+  String get wishEmpty =>
+      'No ideas saved yet.\nYou can also save places from Search.';
+
+  @override
+  String wishCount(int n, int count) {
+    return '$n ideas · $count selected';
+  }
+
+  @override
+  String get wishLinked => 'Map linked';
+
+  @override
+  String get wishName => 'Name only';
+
+  @override
+  String wishFrom(String day) {
+    return 'Add from $day';
+  }
+
+  @override
+  String wishAppend(int n) {
+    return 'Add $n selected places';
+  }
+
+  @override
+  String get wishPlan => 'Link places and plan a route';
+
+  @override
+  String get wishAdded => 'Added saved places to your trip.';
+
+  @override
+  String get shareCompact => 'One stop';
+
+  @override
+  String get shareOnlyDirection => 'One directions link for';
+
+  @override
+  String get cardAddLink => 'Include one directions link from this page';
+
+  @override
+  String get cardLinkHint =>
+      'The link travels as separate text. Some apps may omit it.';
+
+  @override
+  String get photoLinkPlace => 'Link a place';
+
+  @override
+  String get photoUnlinkPlace => 'Remove link';
+
+  @override
+  String get photoPlaceHint =>
+      'Find this photo by place name in your album. This won’t mark the stop as visited.';
+
+  @override
+  String photoPlaceNamed(String name) {
+    return '$name · Edit';
+  }
+
+  @override
+  String get recapFinished => 'Your trip in review';
+
+  @override
+  String recapProgress(int total, int done) {
+    return 'Checked in at $done of $total stops';
+  }
+
+  @override
+  String recapHighlight(int day) {
+    return 'Day $day has the most photos';
+  }
+
+  @override
+  String recapKept(int photos, int entries) {
+    return '$photos photos · $entries journal days';
+  }
+
+  @override
+  String recapLeft(int n) {
+    return 'Plan another trip with $n unchecked stops';
+  }
+
+  @override
+  String recapPreview(int day) {
+    return 'View Day $day photos';
+  }
+
+  @override
+  String get timedUnknown =>
+      'Some travel times are unknown. Enter them under Travel and stay times to compare routes.';
+
+  @override
+  String get timedLimitLocked =>
+      'The last stop is fixed to meet your arrival deadline.';
+
+  @override
+  String timedStartBy(String time) {
+    return 'Starting at $time';
+  }
+
+  @override
+  String get timedKeepOrder => 'Keep times and apply order';
+
+  @override
+  String get timedEditOrder => 'Keep editing';
+
+  @override
+  String get timedCourseConfirm => 'Review timing conflicts';
+
+  @override
+  String get timedCourseHotel =>
+      'The day starts at departure. Lodging hours and stay time apply only on return.';
+
+  @override
+  String delayFirstLate(int n) {
+    return 'You’ll be $n min late for the first booking. The booking stays as entered and later estimates adjust.';
+  }
+
+  @override
+  String get delayEstimate =>
+      'Based on earlier stops and entered or straight-line walking times.';
+
+  @override
+  String get planDayCopyReset =>
+      'Splitting days or adding lodging resets the original start, deadline and leg settings.';
+
+  @override
+  String photoSearchMatch(String name, int count) {
+    return 'View $count photos at $name';
+  }
+
+  @override
+  String photoSearchGroup(int count) {
+    return 'View $count matching photos';
+  }
+
+  @override
+  String get paceRestoreCheck =>
+      'Restore previous times, travel and stay durations and opening hours? Messages already sent stay as they are.';
+
+  @override
+  String get paceSavedOnly => 'Planning settings saved';
+
+  @override
+  String get draftUnreadable => 'Unreadable trip draft';
+
+  @override
+  String get draftUnavailable => 'The saved content is still on this device.';
+
+  @override
+  String wishUnreadable(int n) {
+    return 'Couldn’t open $n saved items. They’re preserved separately. You can still use the rest.';
+  }
+
+  @override
+  String get wishClean => 'Remove unreadable items';
+
+  @override
+  String get wishCleanCheck =>
+      'Removing the unreadable entries is permanent. Other saved places and trips are unchanged.';
+
+  @override
+  String wishCarry(int n) {
+    return 'When you create the trip, the $n places you set aside will be saved as candidates.';
+  }
+
+  @override
+  String get planOffline => 'You can plan without the map';
+
+  @override
+  String get retryPlanningMap => 'Retry map';
+
+  @override
+  String get startLocalDay => 'Pick a city or start with your places.';
+
+  @override
+  String get planOpenDays => 'Moved flexible stops to days when they’re open.';
 }

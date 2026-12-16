@@ -111,6 +111,8 @@ Future<List<_Write>> _open(
                     required changes,
                     required expectedLocks,
                     required lockChanges,
+                    required expectedEstimates,
+                    required estimates,
                   }) async {
                     writes.add((
                       travelId: travelId,

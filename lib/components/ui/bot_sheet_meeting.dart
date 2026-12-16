@@ -24,6 +24,7 @@ Future<void> showMeetingNotice(
   required ModelTravel travel,
   int? placeId,
   WriteDayTimes? onSaveTimes,
+  SaveSchedule? onSchedule,
   Map<int, String> labelOverrides = const {},
 }) async {
   final stops = meetingStops(
@@ -117,6 +118,7 @@ Future<void> showMeetingNotice(
       initialName: labelOf(stop),
       travel: travel,
       onSaveTimes: onSaveTimes,
+      onSchedule: onSchedule,
       labelOverrides: labelOverrides,
     ),
   );
@@ -128,12 +130,14 @@ class _MeetingSheet extends HookWidget {
     required this.initialName,
     required this.travel,
     required this.onSaveTimes,
+    required this.onSchedule,
     required this.labelOverrides,
   });
   final MeetingStop stop;
   final String initialName;
   final ModelTravel travel;
   final WriteDayTimes? onSaveTimes;
+  final SaveSchedule? onSchedule;
   final Map<int, String> labelOverrides;
 
   @override
@@ -194,6 +198,26 @@ class _MeetingSheet extends HookWidget {
         startId: stop.place.id,
         proposedTime: visitClock(minutes),
         labelOverrides: labelOverrides,
+        onSchedule: onSchedule == null
+            ? null
+            : (before, after) async {
+                await onSchedule!(before, after);
+                if (!context.mounted) return;
+                latest.value = latest.value.copyWith(
+                  trips: [
+                    for (final d in latest.value.trips)
+                      d.id == after.id ? after : d,
+                  ],
+                );
+                final i = after.places.indexWhere((p) => p.id == stop.place.id);
+                if (i < 0 ||
+                    before.places[i].visitTime == after.places[i].visitTime) {
+                  return;
+                }
+                savedMinutes.value = visitMinutes(after.places[i].visitTime);
+                base.value = savedMinutes.value;
+                delay.value = 0;
+              },
         onSave:
             ({
               required travelId,
@@ -202,6 +226,8 @@ class _MeetingSheet extends HookWidget {
               required changes,
               required expectedLocks,
               required lockChanges,
+              required expectedEstimates,
+              required estimates,
             }) async {
               await onSaveTimes!(
                 travelId: travelId,
@@ -210,12 +236,15 @@ class _MeetingSheet extends HookWidget {
                 changes: changes,
                 expectedLocks: expectedLocks,
                 lockChanges: lockChanges,
+                expectedEstimates: expectedEstimates,
+                estimates: estimates,
               );
               if (!context.mounted) return;
               latest.value = latest.value.withDayTimes(
                 tripId,
                 changes,
                 locks: lockChanges,
+                estimates: estimates,
               );
               // 다른 장소나 고정 설정만 바꿨다면 이 공지의 시각 초안을 유지한다.
               if (!changes.containsKey(stop.place.id)) return;

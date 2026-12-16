@@ -30,7 +30,7 @@ typedef RenamePlace = Future<void> Function(int placeId, String userLabel);
 /// 공유 직전에 실제로 보낼 본문을 그대로 보여 주는 시트.
 ///
 /// - 전체 일정이나 원하는 하루를 골라 미리보기와 같은 글을 복사하거나 보낸다.
-/// - 지도 링크는 장소 보기로 시작하고, 길찾기가 가능한 곳은 바로 안내받도록 바꿀 수 있다.
+/// - 홈은 전체 일정과 장소 보기, 지도는 보고 있는 하루와 길찾기로 시작한다.
 /// - 사용자가 이름을 정하지 않은 장소가 있으면 그 자리에서 이름을 적게 한다(기본값은 검색어).
 ///   적는 대로 미리보기가 바뀌고, 바꾼 이름은 [onRenamePlace]로 저장한다
 ///   (입력칸에서 완료를 누르거나 복사·보내기를 할 때).
@@ -44,26 +44,61 @@ class BotSheetSharePreview extends HookWidget {
     required this.travel,
     required this.onRenamePlace,
     this.onSaveTimes,
+    this.onSchedule,
     this.appLink,
+    this.initialDayId,
+    this.initialPlaceId,
+    this.initialDirections = false,
   });
 
   final ModelTravel travel;
   final RenamePlace onRenamePlace;
   final WriteDayTimes? onSaveTimes;
+  final SaveSchedule? onSchedule;
   final Uri? appLink;
+  final int? initialDayId;
+  final int? initialPlaceId;
+  final bool initialDirections;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final localeName = localeNameOf(context);
+    // 삭제되었거나 다른 여행의 일차를 요청했을 때 전체 일정으로 넓히지 않는다.
+    if (initialDayId != null &&
+        !this.travel.trips.any((day) => day.id == initialDayId)) {
+      return BotSheetFrame(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.screen),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                l10n.routeStale,
+                style: AppTextStyles.body.copyWith(color: colors.ink),
+              ),
+              const SizedBox(height: AppSpacing.l),
+              WeakButton(
+                label: l10n.cancel,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final current = useState(this.travel);
     final travel = current.value;
     final days = useMemoized(
-      () => travel.trips.where((trip) => trip.places.isNotEmpty).toList(),
+      () => travel.trips
+          .where((trip) => trip.places.isNotEmpty || trip.id == initialDayId)
+          .toList(),
       [travel],
     );
-    final selectedDay = useState<ModelTrip?>(null);
+    final selectedDay = useState<ModelTrip?>(
+      days.where((day) => day.id == initialDayId).firstOrNull,
+    );
     final selection = useMemoized(
       () => selectedDay.value == null
           ? travel
@@ -72,7 +107,10 @@ class BotSheetSharePreview extends HookWidget {
     );
     final includeMemo = useState(false);
     final includeAppLink = useState(false);
-    final useDirections = useState(false);
+    final includeGuide = useState(false);
+    final useDirections = useState(initialDirections || initialDayId != null);
+    final compact = useState(false);
+    final meetingId = useState(initialPlaceId);
     final canRoute = useMemoized(() => hasShareableDirections(selection), [
       selection,
     ]);
@@ -93,8 +131,29 @@ class BotSheetSharePreview extends HookWidget {
       selection,
     ]);
     final hasMemo = hasShareableMemo(selection);
-    final canSend = days.isNotEmpty;
+    final canSend = hasShareablePlace(selection);
 
+    final SaveSchedule? schedule = onSchedule == null
+        ? null
+        : (before, after) async {
+            await onSchedule!(before, after);
+            if (!context.mounted) return;
+            current.value = current.value.copyWith(
+              modifiedAt:
+                  before.places.indexed.any(
+                    (e) =>
+                        e.$2.visitTime != after.places[e.$1].visitTime ||
+                        e.$2.timeEstimated != after.places[e.$1].timeEstimated,
+                  )
+                  ? DateTime.now()
+                  : null,
+              trips: [
+                for (final d in current.value.trips)
+                  d.id == after.id ? after : d,
+              ],
+            );
+            if (selectedDay.value?.id == after.id) selectedDay.value = after;
+          };
     final WriteDayTimes? saveTimes = onSaveTimes == null
         ? null
         : ({
@@ -104,6 +163,8 @@ class BotSheetSharePreview extends HookWidget {
             required changes,
             required expectedLocks,
             required lockChanges,
+            required expectedEstimates,
+            required estimates,
           }) async {
             await onSaveTimes!(
               travelId: travelId,
@@ -112,12 +173,15 @@ class BotSheetSharePreview extends HookWidget {
               changes: changes,
               expectedLocks: expectedLocks,
               lockChanges: lockChanges,
+              expectedEstimates: expectedEstimates,
+              estimates: estimates,
             );
             if (!context.mounted) return;
             final updated = current.value.withDayTimes(
               tripId,
               changes,
               locks: lockChanges,
+              estimates: estimates,
             );
             current.value = updated;
             if (selectedDay.value?.id == tripId) {
@@ -147,6 +211,15 @@ class BotSheetSharePreview extends HookWidget {
         lastNameEdit = edited;
       }
     }
+    final choices = shareDirections(
+      selection,
+      l10n.placeLabel,
+      typedLabels.value,
+    );
+    final focus =
+        choices.where((v) => v.id == meetingId.value).firstOrNull ??
+        choices.firstOrNull;
+    final short = compact.value && focus != null;
     final preview = buildItineraryPreview(
       travel:
           lastNameEdit == null ||
@@ -159,16 +232,21 @@ class BotSheetSharePreview extends HookWidget {
       modifiedAtLabel: l10n.shareModifiedAt,
       includeMemo: includeMemo.value,
       useDirections: useDirections.value,
+      onlyDirectionsId: short ? focus.id : null,
       labelOverrides: typedLabels.value,
     );
-    final text = includeAppLink.value && appLink != null
-        ? '${preview.text}\n\n${l10n.appTitle} $appLink'
-        : preview.text;
+    final text = withCourseInvitation(
+      preview.text,
+      guide: includeGuide.value ? l10n.courseGuideLine : null,
+      appLink: includeAppLink.value ? appLink : null,
+      appTitle: l10n.appTitle,
+    );
 
     void onSelectDay(ModelTrip? day) {
       if (day == selectedDay.value) return;
       FocusScope.of(context).unfocus();
       selectedDay.value = day;
+      meetingId.value = null;
       // 범위를 넓혔을 때 다른 날의 개인 메모가 함께 전송되지 않게 한다.
       includeMemo.value = false;
       copyFailed.value = false;
@@ -280,6 +358,7 @@ class BotSheetSharePreview extends HookWidget {
                         context,
                         travel: selection,
                         onSave: saveTimes,
+                        onSchedule: schedule,
                         labelOverrides: typedLabels.value,
                       );
                     },
@@ -296,7 +375,14 @@ class BotSheetSharePreview extends HookWidget {
                     showMeetingNotice(
                       context,
                       travel: selection,
+                      placeId:
+                          selection.trips.any(
+                            (d) => d.places.any((p) => p.id == initialPlaceId),
+                          )
+                          ? initialPlaceId
+                          : null,
                       onSaveTimes: saveTimes,
+                      onSchedule: schedule,
                       labelOverrides: typedLabels.value,
                     );
                   },
@@ -309,6 +395,7 @@ class BotSheetSharePreview extends HookWidget {
                     FocusScope.of(context).unfocus();
                     showItineraryCards(
                       context,
+                      preferredId: short ? focus.id : null,
                       travel: selection,
                       labelOverrides: typedLabels.value,
                     );
@@ -327,10 +414,45 @@ class BotSheetSharePreview extends HookWidget {
           ],
           if (canRoute) ...[
             _LinkPicker(
-              useDirections: useDirections.value,
+              mode: short
+                  ? 2
+                  : useDirections.value
+                  ? 1
+                  : 0,
               onChanged: (value) {
                 FocusScope.of(context).unfocus();
-                useDirections.value = value;
+                compact.value = value == 2;
+                useDirections.value = value != 0;
+                if (value == 2) {
+                  includeMemo.value = false;
+                  includeGuide.value = false;
+                  includeAppLink.value = false;
+                }
+                copyFailed.value = false;
+              },
+            ),
+            const SizedBox(height: AppSpacing.s),
+          ],
+          if (short) ...[
+            DropdownButtonFormField<int>(
+              key: ValueKey(
+                'short-direction-${selectedDay.value?.id}-${focus.id}',
+              ),
+              initialValue: focus.id,
+              decoration: InputDecoration(labelText: l10n.shareOnlyDirection),
+              isExpanded: true,
+              items: [
+                for (final item in choices)
+                  DropdownMenuItem(
+                    value: item.id,
+                    child: Text(
+                      '${l10n.dayLabel(item.day)} · ${item.number}. ${item.label}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                meetingId.value = v;
                 copyFailed.value = false;
               },
             ),
@@ -340,7 +462,9 @@ class BotSheetSharePreview extends HookWidget {
             _PreviewBox(key: ValueKey(selectedDay.value?.id), text: text)
           else
             Text(
-              l10n.shareNothingToSend,
+              hasShareablePlace(travel)
+                  ? l10n.shareCurrentEmpty
+                  : l10n.shareNothingToSend,
               key: const ValueKey('share-nothing-to-send'),
               style: AppTextStyles.body.copyWith(color: colors.inkSub),
             ),
@@ -372,6 +496,15 @@ class BotSheetSharePreview extends HookWidget {
                 typedLabels.value = {...typedLabels.value, placeId: label};
               },
               onSubmitted: saveLabel,
+            ),
+          ],
+          if (canSend) ...[
+            const SizedBox(height: AppSpacing.s),
+            _ShareSwitch(
+              title: l10n.courseIncludeGuide,
+              subtitle: l10n.courseIncludeDetail,
+              value: includeGuide.value,
+              onChanged: (v) => includeGuide.value = v,
             ),
           ],
         ],
@@ -546,16 +679,16 @@ class _MissingLinks extends HookWidget {
 }
 
 class _LinkPicker extends StatelessWidget {
-  const _LinkPicker({required this.useDirections, required this.onChanged});
+  const _LinkPicker({required this.mode, required this.onChanged});
 
-  final bool useDirections;
-  final ValueChanged<bool> onChanged;
+  final int mode;
+  final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    Widget segment(bool directions, String label) => Padding(
+    Widget segment(int directions, String label) => Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s,
         vertical: AppSpacing.s,
@@ -565,7 +698,7 @@ class _LinkPicker extends StatelessWidget {
         child: Text(
           label,
           style: AppTextStyles.subStrong.copyWith(
-            color: useDirections == directions ? colors.ink : colors.inkSub,
+            color: mode == directions ? colors.ink : colors.inkSub,
           ),
         ),
       ),
@@ -581,16 +714,17 @@ class _LinkPicker extends StatelessWidget {
           l10n.shareMapLinks,
           style: AppTextStyles.sub.copyWith(color: colors.inkSub),
         ),
-        CupertinoSlidingSegmentedControl<bool>(
-          groupValue: useDirections,
+        CupertinoSlidingSegmentedControl<int>(
+          groupValue: mode,
           backgroundColor: colors.bgDeep,
           thumbColor: colors.ticket,
           children: {
-            false: segment(false, l10n.sharePlaceView),
-            true: segment(true, l10n.directions),
+            0: segment(0, l10n.sharePlaceView),
+            1: segment(1, l10n.directions),
+            2: segment(2, l10n.shareCompact),
           },
           onValueChanged: (value) {
-            if (value != null && value != useDirections) onChanged(value);
+            if (value != null && value != mode) onChanged(value);
           },
         ),
       ],
@@ -823,7 +957,11 @@ Future<String?> showSharePreview(
   required ModelTravel travel,
   required RenamePlace onRenamePlace,
   WriteDayTimes? onSaveTimes,
+  SaveSchedule? onSchedule,
   String appShareUrl = AppConfig.appShareUrl,
+  int? initialDayId,
+  int? initialPlaceId,
+  bool initialDirections = false,
 }) {
   return showModalBottomSheet<String>(
     context: context,
@@ -834,7 +972,11 @@ Future<String?> showSharePreview(
       travel: travel,
       onRenamePlace: onRenamePlace,
       onSaveTimes: onSaveTimes,
+      onSchedule: onSchedule,
       appLink: parseAppShareLink(appShareUrl),
+      initialDayId: initialDayId,
+      initialPlaceId: initialPlaceId,
+      initialDirections: initialDirections,
     ),
   );
 }

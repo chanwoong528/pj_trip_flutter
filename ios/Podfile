@@ -44,6 +44,10 @@ post_install do |installer|
     flutter_additional_ios_build_settings(target)
     # 일부 플러그인 Pod이 현재 Xcode가 지원하지 않는 낮은 배포 타깃(13/14)을 선언한다.
     target.build_configurations.each do |config|
+      if target.name == 'geolocator_apple'
+        config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
+        config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] << 'BYPASS_PERMISSION_LOCATION_ALWAYS=1'
+      end
       current_target = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
       if current_target.nil? || current_target.to_f < MIN_POD_DEPLOYMENT_TARGET.to_f
         config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = MIN_POD_DEPLOYMENT_TARGET

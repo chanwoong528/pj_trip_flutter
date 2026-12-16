@@ -85,6 +85,12 @@ class _MemoryPhotoRepository extends PhotoRepository {
   _MemoryPhotoRepository(super.database);
 
   final photoList = <ModelPhoto>[];
+  @override
+  Future<ModelPhoto> label(ModelPhoto photo, int? placeId) async {
+    final i = photoList.indexWhere((p) => p.id == photo.id);
+    return photoList[i] = photo.withPlace(placeId);
+  }
+
   final draftList = <ModelPhotoDraft>[];
   final confirmed = <String>[];
   final removedDrafts = <String>[];
@@ -285,6 +291,30 @@ void main() {
     expect(await (await repo.file(pending.filePath)).exists(), isFalse);
     await travel.deleteTravel(1);
     expect(await repo.usage(), (count: 0, bytes: 0));
+  });
+
+  test('장소 연결은 일차 안에서만 되고 이동이나 삭제로 사진과 방문 상태를 바꾸지 않는다', () async {
+    await add();
+    final original = (await repo.photos(1)).single;
+    await expectLater(repo.label(original, 2), throwsStateError);
+    final linked = await repo.label(original, 1);
+    expect(linked.placeId, 1);
+    expect((await repo.photos(1)).single.placeId, 1);
+    expect((await db.query('place', where: 'id=1')).single['visited'], 0);
+    await expectLater(repo.label(original, null), throwsStateError);
+    final plain = await repo.label(linked, null);
+    expect(plain.placeId, isNull);
+    await repo.label(plain, 1);
+    await travel.movePlace(1, 2);
+    expect((await repo.photos(1)).single.placeId, isNull);
+    expect(await repo.photos(2), isEmpty);
+    await expectLater(repo.label(linked, 1), throwsStateError);
+    await travel.movePlace(1, 1);
+    expect((await repo.photos(1)).single.placeId, 1);
+    await travel.deletePlace(1);
+    expect((await repo.photos(1)).single.placeId, isNull);
+    expect(await db.query('photo_label'), isEmpty);
+    expect(await (await repo.file(original.filePath)).exists(), isTrue);
   });
 
   test('day photos include legacy photos that still have a place', () async {
@@ -1155,6 +1185,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Link place'), findsNothing);
       expect(find.byIcon(CupertinoIcons.placemark), findsNothing);
+    });
+
+    testWidgets('사진 보기에서 선택한 사진만 연결하고 다시 해제한다', (tester) async {
+      final repo = _MemoryPhotoRepository(db)
+        ..photoList.addAll([_photo('a'), _photo('b')]);
+      await tester.pumpWidget(
+        _app(
+          repo,
+          ScreenPhotoViewer(day: day, photos: repo.photoList, initialIndex: 0),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('photo-tag')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('photo-tag-1')));
+      await tester.pumpAndSettle();
+      expect(repo.photoList.first.placeId, 1);
+      expect(repo.photoList.last.placeId, isNull);
+      expect(find.text('Place 1 · Edit'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('photo-tag')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('photo-untag')));
+      await tester.pumpAndSettle();
+      expect(repo.photoList.first.placeId, isNull);
+      expect(find.text('Link a place'), findsOneWidget);
     });
 
     testWidgets('viewer: day · index title, remove button, no place row', (

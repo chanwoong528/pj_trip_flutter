@@ -26,6 +26,8 @@ class TripMap extends HookConsumerWidget {
     this.onTapPin,
     this.onViewErrorChanged,
     this.unavailablePadding = EdgeInsets.zero,
+    this.offlinePins,
+    this.unavailableBuilder,
   });
 
   final bool isKorea;
@@ -52,6 +54,10 @@ class TripMap extends HookConsumerWidget {
 
   /// 지도 위에 뜨는 검색창 등이 오류 안내와 재시도 버튼을 가리지 않게 비워 둘 영역.
   final EdgeInsets unavailablePadding;
+
+  /// 검색에서 받은 좌표가 없는, 온전히 사용자 핀으로만 만든 하루의 약도.
+  final Widget Function(double height)? offlinePins;
+  final Widget Function(VoidCallback? retry)? unavailableBuilder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,8 +87,12 @@ class TripMap extends HookConsumerWidget {
     }
 
     if (retry != null || (isKorea && failedKakaoView.value)) {
+      if (unavailableBuilder case final build?) {
+        return build(isRetrying.value ? null : retryMap);
+      }
       return _UnavailableMap(
         padding: unavailablePadding,
+        offlinePins: offlinePins,
         onRetry: isRetrying.value ? null : retryMap,
       );
     }
@@ -112,7 +122,12 @@ class TripMap extends HookConsumerWidget {
 }
 
 class _UnavailableMap extends StatelessWidget {
-  const _UnavailableMap({required this.onRetry, required this.padding});
+  const _UnavailableMap({
+    required this.onRetry,
+    required this.padding,
+    required this.offlinePins,
+  });
+  final Widget Function(double height)? offlinePins;
 
   final VoidCallback? onRetry;
   final EdgeInsets padding;
@@ -139,6 +154,42 @@ class _UnavailableMap extends StatelessWidget {
         padding: padding + const EdgeInsets.symmetric(horizontal: AppSpacing.l),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final sketch = offlinePins;
+            if (sketch != null &&
+                constraints.maxHeight >= 184 &&
+                constraints.maxWidth >= 210) {
+              final height = (constraints.maxHeight - 94).clamp(90.0, 280.0);
+              return Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.pinSketchOffline,
+                              style: AppTextStyles.subStrong.copyWith(
+                                color: colors.ink,
+                              ),
+                            ),
+                          ),
+                          retry,
+                        ],
+                      ),
+                      sketch(height),
+                      const SizedBox(height: AppSpacing.s),
+                      Text(
+                        l10n.pinSketch,
+                        style: AppTextStyles.caption.copyWith(
+                          color: colors.inkSub,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             final compact =
                 constraints.maxHeight < 100 && constraints.maxWidth >= 360;
             return Center(

@@ -6,8 +6,10 @@ import 'package:pj_trip/components/ui/bot_sheet_share_preview.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/travel_card.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
+import 'package:pj_trip/domain/travel_course.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_journal.dart';
+import 'package:pj_trip/screens/screen_travel.dart';
 import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
 import 'package:pj_trip/store/pods_photo.dart';
@@ -71,6 +73,12 @@ class TravelListCard extends ConsumerWidget {
       final text = await showSharePreview(
         context,
         travel: travel,
+        onSchedule: (before, after) async {
+          await container
+              .read(travelRepositoryProvider)
+              .saveSchedule(before, after);
+          container.invalidate(travelListProvider);
+        },
         onSaveTimes:
             ({
               required travelId,
@@ -79,6 +87,8 @@ class TravelListCard extends ConsumerWidget {
               required changes,
               required expectedLocks,
               required lockChanges,
+              required expectedEstimates,
+              required estimates,
             }) async {
               await container
                   .read(travelRepositoryProvider)
@@ -89,6 +99,8 @@ class TravelListCard extends ConsumerWidget {
                     changes: changes,
                     expectedLocks: expectedLocks,
                     lockChanges: lockChanges,
+                    expectedEstimates: expectedEstimates,
+                    estimates: estimates,
                   );
               container.invalidate(travelListProvider);
             },
@@ -136,6 +148,16 @@ class TravelListCard extends ConsumerWidget {
       travel: travel,
       onTap: () => openTravelMap(context, ref, travel),
       onJournal: () => openTravelJournal(context, travel),
+      onReuse: hasShareablePlace(travel)
+          ? () => startCourseTravel(
+              context,
+              initial: TravelCourse.fromTravel(
+                travel,
+                travel.trips,
+                l10n.placeLabel,
+              ),
+            )
+          : null,
       onEdit: onEditTravel,
       onDelete: (_) => onDeleteTravel(),
       onShare: onShareTravel,

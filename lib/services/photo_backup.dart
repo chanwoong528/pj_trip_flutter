@@ -43,6 +43,7 @@ typedef _Attachment = ({
   int number,
   String createdAt,
   bool cover,
+  int? placeIndex,
 });
 typedef _Contents = ({
   Map<String, dynamic> backup,
@@ -181,6 +182,7 @@ class PhotoBackup {
           id: id,
           createdAt: picture.createdAt,
           cover: picture.cover,
+          placeIndex: picture.placeIndex,
         ));
       }
       return (
@@ -212,6 +214,25 @@ List<_Attachment> _attachments(Map<String, dynamic> backup, int count) {
     for (final (j, day) in days.indexed) {
       final photos = (day['photos'] as List).cast<Map<String, dynamic>>();
       _require(pictures.length + photos.length <= count);
+      final labels = <int, int>{};
+      if (day.containsKey('photoPlaces')) {
+        final entries = day['photoPlaces'] as List;
+        _require(entries.length <= photos.length);
+        final placeCount = (day['places'] as List).length;
+        for (final entry in entries.cast<Map<String, dynamic>>()) {
+          final p = entry['photo'] as int;
+          final k = entry['place'] as int;
+          _require(
+            entry.length == 2 &&
+                p >= 0 &&
+                p < photos.length &&
+                k >= 0 &&
+                k < placeCount &&
+                !labels.containsKey(p),
+          );
+          labels[p] = k;
+        }
+      }
       var hasCover = false;
       for (final (position, photo) in photos.indexed) {
         _require(
@@ -230,6 +251,7 @@ List<_Attachment> _attachments(Map<String, dynamic> backup, int count) {
           number: position + 1,
           createdAt: time,
           cover: cover,
+          placeIndex: labels[position],
         ));
       }
     }

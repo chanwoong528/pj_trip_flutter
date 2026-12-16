@@ -95,6 +95,24 @@ void main() {
     return container.read(currentTravelProvider)!;
   }
 
+  test('추천 후 방문 표시가 바뀐 장소를 오래된 추천으로 이동하지 않는다', () async {
+    final travel = await openTokyoTravel();
+    final tripId = travel.trips.first.id;
+    final current = container.read(currentTravelProvider.notifier);
+    final id = await current.addPlaceReturningId(tripId, _tower);
+    await current.addPlaceReturningId(tripId, NewPlace.nameOnly('점심'));
+    final expected = container.read(currentTravelProvider)!.trips.first;
+    await current.setVisited(tripId, id, true);
+    final plan = expected.copyWith(places: expected.places.reversed.toList());
+    await expectLater(
+      current.applyDayRoute(expected, plan),
+      throwsA(isA<StaleDayRoute>()),
+    );
+    final saved = (await repository.getTravel(travel.id))!.trips.first;
+    expect(saved.places.first.id, id);
+    expect(saved.places.first.visited, isTrue);
+  });
+
   test('addPlaceReturningId: 커밋 뒤 새로고침만 실패하면 저장 성공으로 ID를 돌려준다', () async {
     final travel = await openTokyoTravel();
     final dayOne = travel.trips.first;

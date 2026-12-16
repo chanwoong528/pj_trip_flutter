@@ -5,13 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kakao_map_sdk/kakao_map_sdk.dart' as kakao;
 import 'package:pj_trip/components/ui/map_top_bar.dart';
+import 'package:pj_trip/components/ui/pin_route_sketch.dart';
 import 'package:pj_trip/db/app_database.dart';
 import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/new_place.dart';
+import 'package:pj_trip/domain/travel_course.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
@@ -49,9 +52,13 @@ class _FlakyRepository extends TravelRepository {
     required PlaceCandidate destination,
     required int dayCount,
     DateTime? startDate,
+    String? draftKey,
+    TravelCourse? heldCourse,
   }) {
     if (failsCreate) throw StateError('create failed');
     return super.createTravel(
+      heldCourse: heldCourse,
+      draftKey: draftKey,
       travelName: travelName,
       destination: destination,
       dayCount: dayCount,
@@ -157,7 +164,7 @@ void main() {
       startsWith('일정 수정 '),
       '',
       '[2일차]',
-      '1. 해운대 https://place.map.kakao.com/123',
+      '1. 해운대 https://map.kakao.com/link/to/123',
       '2. 숙소 로비 집합',
     ]);
     final saved = await container.read(travelRepositoryProvider).getTravels();
@@ -466,6 +473,33 @@ void main() {
     final picker = find.byKey(const ValueKey('day-stop-picker'));
     final next = find.byKey(const ValueKey('day-stop-next'));
 
+    testWidgets('다음 약속의 출발 시각과 부족한 시간을 확인해도 일정은 그대로다', (tester) async {
+      await pumpMap(tester, travelOf(const [timedDay]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('day-next-departure')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('중간에 들르는 1곳'), findsOneWidget);
+      expect(find.byKey(const ValueKey('leave-directions')), findsNothing);
+      final field = find.byKey(const ValueKey('leave-minutes'));
+      await tester.enterText(field, '35');
+      await tester.pumpAndSettle();
+      expect(find.text('16:15까지 출발'), findsOneWidget);
+      expect(find.textContaining('4시간 15분'), findsOneWidget);
+      await tester.enterText(field, '295');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('5분 먼저'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, '0분'));
+      await tester.pumpAndSettle();
+      expect(find.text('12:05까지 출발'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final state = ProviderScope.containerOf(
+        tester.element(picker),
+        listen: false,
+      ).read(currentTravelProvider)!;
+      expect(state.trips.first, same(timedDay));
+    });
+
     testWidgets('지도에서 다음 약속을 골라 공지를 열고 일차를 바꿔도 방문 기록과 시각은 유지된다', (
       tester,
     ) async {
@@ -534,6 +568,78 @@ void main() {
       expect(next, findsNothing);
       expect(find.text('점심 예약').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('지도 연결 실패 시 사용자 핀만 그리며 번호를 눌러 길찾기 대상을 바꾼다', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final pinned = filledDay1.copyWith(
+        places: const [
+          ModelPlace(
+            id: 41,
+            tripId: 11,
+            placeOrder: 0,
+            provider: PlaceProvider.pin,
+            pin: GeoPoint(37.5, 126.9),
+            userLabel: '서쪽',
+          ),
+          ModelPlace(
+            id: 42,
+            tripId: 11,
+            placeOrder: 1,
+            provider: PlaceProvider.pin,
+            pin: GeoPoint(37.5, 127.1),
+            userLabel: '동쪽',
+          ),
+        ],
+      );
+      await pumpMap(
+        tester,
+        travelOf([
+          pinned,
+          emptyDay2.copyWith(
+            places: [...filledDay1.places, pinned.places.last],
+          ),
+        ]),
+        retryKakao: () async {},
+      );
+      await tester.pumpAndSettle();
+      final diagram = find.byKey(const ValueKey('offline-pin-route'));
+      expect(diagram, findsOneWidget);
+      final area = tester.getRect(diagram);
+      await tester.tapAt(Offset(area.right - 20, area.center.dy));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: picker, matching: find.text('동쪽')),
+        findsOneWidget,
+      );
+      await tester.tap(find.textContaining('DAY 02'));
+      await tester.pumpAndSettle();
+      expect(diagram, findsNothing);
+      expect(find.text('지도를 열 수 없어요.'), findsOneWidget);
+      expect(find.text('길찾기'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('겹친 핀과 경도 180도를 가로지르는 직선 약도를 영역 안에서 그린다', () {
+      const area = Size(260, 120);
+      final same = pinSketchLocations(const [
+        GeoPoint(0, 0),
+        GeoPoint(0, 0),
+      ], area);
+      expect(same, [area.center(Offset.zero), area.center(Offset.zero)]);
+      final nearDateLine = pinSketchLocations(const [
+        GeoPoint(45, 179.9),
+        GeoPoint(45, -179.9),
+        GeoPoint(45, -179.7),
+      ], area);
+      expect(nearDateLine.first.dx, lessThan(nearDateLine[1].dx));
+      expect(nearDateLine[1].dx, closeTo(130, 0.01));
+      expect(nearDateLine.last.dx, greaterThan(nearDateLine[1].dx));
+      for (final p in nearDateLine) {
+        expect((Offset.zero & area).contains(p), isTrue);
+      }
     });
 
     testWidgets('지도가 뜨지 않아도 일정을 열 수 있고 지도만 다시 시도한다', (tester) async {

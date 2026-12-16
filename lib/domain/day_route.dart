@@ -12,18 +12,24 @@ class DayRoutePlan {
     required this.missingCount,
     required this.knownBeforeMeters,
     required this.knownAfterMeters,
+    this.maxMovable = 0,
   });
 
   final List<int> order;
 
   /// 좌표가 없거나 유효하지 않은 장소 수. 하나라도 있으면 전체 거리는 알 수 없다.
   final int missingCount;
+
+  /// 위치를 아는 한 구간에서 실제로 순서를 교환할 수 있는 자리 수의 최댓값.
+  final int maxMovable;
   final double? beforeMeters;
   final double? afterMeters;
 
   /// 양쪽 좌표를 모두 아는 연속 구간만 더한 거리. 비교 가능한 구간이 없으면 null이다.
   final double? knownBeforeMeters;
   final double? knownAfterMeters;
+
+  bool get changed => order.indexed.any((e) => e.$1 != e.$2);
 
   bool get improved =>
       knownBeforeMeters != null &&
@@ -71,6 +77,7 @@ DayRoutePlan planDayRoute(
   var before = 0.0;
   var after = 0.0;
   var hasLeg = false;
+  var maxMovable = 0;
   var start = 0;
   for (var end = 0; end <= points.length; end++) {
     if (end < points.length) {
@@ -91,6 +98,7 @@ DayRoutePlan planDayRoute(
         for (var i = firstFree; i < endFree; i++)
           if (!lockedIndices.contains(i)) i - start,
       ];
+      maxMovable = math.max(maxMovable, slots.length);
       after += _planRun(run, slots, distance, order, start);
     }
     start = end + 1;
@@ -99,10 +107,49 @@ DayRoutePlan planDayRoute(
   return DayRoutePlan(
     order: order,
     missingCount: missing,
+    maxMovable: maxMovable,
     beforeMeters: complete ? before : null,
     afterMeters: complete ? after : null,
     knownBeforeMeters: complete || hasLeg ? before : null,
     knownAfterMeters: complete || hasLeg ? after : null,
+  );
+}
+
+/// 마지막에 담은 장소 하나만 기존 두 장소 사이에 넣는 선택지.
+/// 기존 장소의 상대 순서와 출발지는 유지한다. 원래 번호를 명시적으로
+/// 고정한 곳이나 이미 다녀온 곳을 넘지 않는다.
+DayRoutePlan? planLastStopInsertion(
+  List<GeoPoint?> points, {
+  required Set<int> protectedIndices,
+}) {
+  final last = points.length - 1;
+  if (last < 2 || protectedIndices.contains(last)) return null;
+  final before = dayRouteMeters(points);
+  if (before == null) return null;
+  final earliest = protectedIndices.fold<int>(0, math.max) + 1;
+  final stop = points.last!;
+  var best = _distance(points[last - 1]!, stop);
+  int? position;
+  for (var i = earliest; i < last; i++) {
+    final a = points[i - 1]!;
+    final b = points[i]!;
+    final added = _distance(a, stop) + _distance(stop, b) - _distance(a, b);
+    if (added < best - _epsilon) {
+      position = i;
+      best = added;
+    }
+  }
+  if (position == null) return null;
+  final order = List.generate(last, (i) => i)..insert(position, last);
+  final after = dayRouteMeters([for (final i in order) points[i]])!;
+  if (before - after < _minimumSaving) return null;
+  return DayRoutePlan(
+    order: order,
+    beforeMeters: before,
+    afterMeters: after,
+    missingCount: 0,
+    knownBeforeMeters: before,
+    knownAfterMeters: after,
   );
 }
 

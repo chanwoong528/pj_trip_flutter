@@ -20,10 +20,12 @@ class ModelPlace {
     this.memo = '',
     this.visitTime,
     this.timeLocked = false,
+    this.timeEstimated = false,
     this.userCategory,
     this.visited = false,
     this.routeLocked,
-  }) : assert(!timeLocked || visitTime != null);
+  }) : assert(!timeLocked || visitTime != null),
+       assert(!timeEstimated || (visitTime != null && !timeLocked));
 
   final int id;
   final int tripId;
@@ -44,7 +46,7 @@ class ModelPlace {
   /// 사용자가 직접 쓴 이름. 비어 있으면 null.
   final String? userLabel;
 
-  /// 사용자가 "직접 핀 찍기"로 고른 좌표.
+  /// 직접 지정하거나 공유 일정에서 확인한 사용자 핀. 검색 응답 좌표는 제외한다.
   final GeoPoint? pin;
   final PinSource? pinSource;
   final String memo;
@@ -55,6 +57,11 @@ class ModelPlace {
   /// 다음 시간표 편집에서도 이 장소의 시각을 보호한다. 동선 순서 고정과는 별개다.
   final bool timeLocked;
 
+  /// 이동·체류 시간에서 계산한 시각. 직접 지정하거나 고정한 약속과 구별한다.
+  final bool timeEstimated;
+  String? get appointment => timeEstimated ? null : visitTime;
+  String? get displayTime => timeEstimated ? '≈ $visitTime' : visitTime;
+
   /// 사용자가 직접 고른 분류. 자동(카카오 실시간 분류)으로 두면 null.
   final PlaceCategory? userCategory;
 
@@ -64,15 +71,33 @@ class ModelPlace {
   /// null이면 출발지와 시간 지정 장소를 자동으로 고정한다.
   final bool? routeLocked;
 
-  ModelPlace withVisitTime(String? time, {bool? locked}) =>
-      _copy(time, routeLocked, time != null && (locked ?? timeLocked));
+  ModelPlace withVisitTime(String? time, {bool? locked, bool? estimated}) {
+    final lock = time != null && (locked ?? timeLocked);
+    return _copy(
+      time,
+      routeLocked,
+      lock,
+      time != null &&
+          !lock &&
+          (estimated ?? (time == visitTime && timeEstimated)),
+    );
+  }
 
   ModelPlace withRouteLock(bool? locked) =>
-      _copy(visitTime, locked, timeLocked);
+      _copy(visitTime, locked, timeLocked, timeEstimated);
 
-  ModelPlace _copy(String? time, bool? routeLock, bool timeLock) => ModelPlace(
+  ModelPlace movedToDay(int day) =>
+      _copy(appointment, routeLocked, timeLocked, false, day: day);
+
+  ModelPlace _copy(
+    String? time,
+    bool? routeLock,
+    bool timeLock,
+    bool estimated, {
+    int? day,
+  }) => ModelPlace(
     id: id,
-    tripId: tripId,
+    tripId: day ?? tripId,
     placeOrder: placeOrder,
     provider: provider,
     providerPlaceId: providerPlaceId,
@@ -83,6 +108,7 @@ class ModelPlace {
     memo: memo,
     visitTime: time,
     timeLocked: timeLock,
+    timeEstimated: estimated,
     userCategory: userCategory,
     visited: visited,
     routeLocked: routeLock,
@@ -107,6 +133,7 @@ class ModelPlace {
       memo: map['memo'] as String? ?? '',
       visitTime: map['visitTime'] as String?,
       timeLocked: map['timeLocked'] == 1,
+      timeEstimated: map['timeEstimated'] == 1,
       userCategory: PlaceCategory.tryParse(map['userCategory']),
       visited: map['visited'] == 1,
       routeLocked: map['routeLocked'] == null ? null : map['routeLocked'] == 1,
@@ -125,6 +152,7 @@ class ModelPlace {
     'memo': memo,
     'visitTime': visitTime,
     if (timeLocked) 'timeLocked': true,
+    if (timeEstimated) 'timeEstimated': true,
     'userCategory': userCategory?.dbValue,
     if (visited) 'visited': true,
     if (routeLocked != null) 'routeLocked': routeLocked,

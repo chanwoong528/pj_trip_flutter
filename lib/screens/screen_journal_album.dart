@@ -7,6 +7,8 @@ import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_find_trip.dart';
 import 'package:pj_trip/components/ui/custom_text_field.dart';
 import 'package:pj_trip/components/ui/journal_editor.dart';
+import 'package:pj_trip/components/ui/photo/photo_actions.dart';
+import 'package:pj_trip/components/ui/photo/photo_day.dart';
 import 'package:pj_trip/components/ui/photo/photo_file_image.dart';
 import 'package:pj_trip/components/ui/ticket_shape.dart';
 import 'package:pj_trip/constant/app_theme.dart';
@@ -71,11 +73,12 @@ class _JournalAlbumState extends ConsumerState<JournalAlbum> {
     final today = DateTime.now();
     final failed = travelState.hasError || photoState.hasError;
     final ready = travelState.hasValue && photoState.hasValue;
-    final memories = journalMemories(
+    final found = journalMemories(
       travels,
       photoState.valueOrNull ?? const {},
       query: query,
     );
+    final memories = query.isEmpty ? anniversariesFirst(found, today) : found;
     final showSearch =
         ready && !failed && (memories.isNotEmpty || query.isNotEmpty);
 
@@ -218,6 +221,14 @@ class _MemoryTicket extends StatelessWidget {
     final date = memory.date;
     final trip = memory.trip;
     final cover = memory.cover;
+    final matches = memory.matchingPhotos;
+    final tags = matches.map((p) => p.placeId).toSet();
+    final place = tags.length == 1
+        ? trip.places
+              .where((p) => tags.contains(p.id))
+              .firstOrNull
+              ?.userGivenName
+        : null;
     final mood = trip.mood;
     final journal = trip.journal.trim().replaceAll(RegExp(r'\s+'), ' ');
     final visits = [
@@ -372,6 +383,22 @@ class _MemoryTicket extends StatelessWidget {
                           _Detail(CupertinoIcons.book, l.journalName),
                       ],
                     ),
+                    if (matches.isNotEmpty)
+                      TextButton.icon(
+                        key: ValueKey('album-photos-${trip.id}'),
+                        onPressed: () => openPhotoViewer(
+                          context,
+                          PhotoDay(trip: trip, date: date),
+                          matches,
+                          0,
+                        ),
+                        icon: const Icon(CupertinoIcons.tag, size: 18),
+                        label: Text(
+                          place == null
+                              ? l.photoSearchGroup(matches.length)
+                              : l.photoSearchMatch(place, matches.length),
+                        ),
+                      ),
                     if (visits.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.s),
                       Text(

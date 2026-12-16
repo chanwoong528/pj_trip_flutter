@@ -234,6 +234,8 @@ void main() {
             required changes,
             required expectedLocks,
             required lockChanges,
+            required expectedEstimates,
+            required estimates,
           }) async {
             expect(travelId, 1);
             expect(tripId, 3);
@@ -291,6 +293,8 @@ void main() {
             required changes,
             required expectedLocks,
             required lockChanges,
+            required expectedEstimates,
+            required estimates,
           }) async {
             expect(expected, {3: '11:30', 4: '12:00'});
             expect(expectedLocks, {3: writes == 1, 4: true});
@@ -338,6 +342,8 @@ void main() {
             required changes,
             required expectedLocks,
             required lockChanges,
+            required expectedEstimates,
+            required estimates,
           }) async => fail('다음 날은 공지 전용'),
     );
     await _tap(tester, find.text('+10분'));

@@ -78,6 +78,30 @@ const _stops = [
 ];
 
 void main() {
+  test('직접 연결한 사진은 방문 표시 없이도 장소로 찾고 미연결 사진은 제외한다', () {
+    final travel = _travel(1, [_day(1, 1, places: _stops)]);
+    final picture = _photo('food', 11);
+    expect(
+      journalMemories(
+        [travel],
+        {
+          11: [picture],
+        },
+        query: '예약만',
+      ),
+      isEmpty,
+    );
+    final match = journalMemories(
+      [travel],
+      {
+        11: [picture.withPlace(1)],
+      },
+      query: '예약만한식당',
+    ).single;
+    expect(match.photos.single.id, 'food');
+    expect(match.trip.places.first.visited, isFalse);
+  });
+
   test('방문 표시, 기분, 글, 확정 사진 중 하나라도 있는 날만 모은다', () {
     final travel = _travel(1, [
       _day(1, 1, places: _stops),

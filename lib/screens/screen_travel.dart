@@ -14,11 +14,18 @@ import 'package:pj_trip/constant/constant.dart';
 import 'package:pj_trip/db/travel_repository.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
+import 'package:pj_trip/domain/travel_course.dart';
+import 'package:pj_trip/db/planning_store.dart';
+import 'package:pj_trip/components/ui/trip_drafts.dart';
+import 'package:pj_trip/components/ui/travel_start.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/utils/city_code.dart';
 import 'package:pj_trip/screens/screen_map.dart';
+import 'package:pj_trip/screens/screen_course.dart';
+import 'package:pj_trip/screens/screen_course_plan.dart';
 import 'package:pj_trip/services/service_search.dart';
 import 'package:pj_trip/store/current_travel/pods_current_travel.dart';
+import 'package:pj_trip/store/map_sdk.dart';
 import 'package:pj_trip/store/pods_place_view.dart';
 import 'package:pj_trip/store/pods_travel.dart';
 import 'package:pj_trip/utils/camera_math.dart';
@@ -37,6 +44,48 @@ const double _stepperValueMinWidth = 56;
 
 /// 기간을 건드리지 않아도 만들 수 있도록 1일로 시작한다. 지도에서 일차를 쉽게 늘릴 수 있다.
 const int defaultTripDays = 1;
+
+/// 도시 이름이 로컬 목록에 정확히 일치하거나 직접 공유한 핀이 있는
+/// 경우만 지도를 채운다. 장소 ID에서 좌표나 지점을 추측하지 않는다.
+PlaceCandidate? courseDestination(TravelCourse course, String languageCode) {
+  if (course.localCity != null) return course.localCity;
+  for (final city in representativeCities) {
+    if (course.city == city.name ||
+        course.city.toLowerCase() == city.englishName.toLowerCase()) {
+      final candidate = city.toPlaceCandidate(languageCode: languageCode);
+      if (course.compatibleWith(isInKorea(candidate.lat, candidate.lng))) {
+        return candidate;
+      }
+    }
+  }
+  final pin = course.stops.map((stop) => stop.place.pin).nonNulls.firstOrNull;
+  if (pin == null ||
+      course.city.isEmpty ||
+      !course.compatibleWith(isInKorea(pin.lat, pin.lng))) {
+    return null;
+  }
+  return PlaceCandidate(
+    title: course.city,
+    address: '',
+    lat: pin.lat,
+    lng: pin.lng,
+  );
+}
+
+Future<void> startCourseTravel(
+  BuildContext context, {
+  TravelCourse? initial,
+}) async {
+  final navigator = Navigator.of(context);
+  final session = CourseEditorSession();
+  final course = await pickCourse(context, initial: initial, session: session);
+  if (course == null || !navigator.mounted) return;
+  await navigator.push<void>(
+    MaterialPageRoute(
+      builder: (_) => ScreenTravelHook(initialCourse: course, editor: session),
+    ),
+  );
+}
 
 /// [createOrReopenTravel]의 결과.
 sealed class CreateTravelOutcome {
@@ -92,7 +141,14 @@ Future<CreateTravelOutcome> createOrReopenTravel({
 /// 여행 만들기: 여행지(도시)를 검색해 고르고, 이름·기간·시작일을 입력한다.
 /// 이름은 고른 도시명으로 채우고, 기간은 1일이 기본이며 시작일은 선택이다.
 class ScreenTravelHook extends HookConsumerWidget {
-  const ScreenTravelHook({super.key, this.presetDestination});
+  const ScreenTravelHook({
+    super.key,
+    this.presetDestination,
+    this.initialCourse,
+    this.editor,
+  });
+  final TravelCourse? initialCourse;
+  final CourseEditorSession? editor;
 
   /// 홈 캐러셀에서 도시를 골라 들어온 경우 미리 선택된 여행지.
   final PlaceCandidate? presetDestination;
@@ -104,7 +160,20 @@ class ScreenTravelHook extends HookConsumerWidget {
     final serviceSearch = ref.watch(serviceSearchProvider);
     final languageCode = Localizations.localeOf(context).languageCode;
 
-    final destination = useState<PlaceCandidate?>(presetDestination);
+    final course = useState(initialCourse);
+    // 일차별로 재배치하면 원문 편집 스냅샷이 없다. 잠시 뺀 결과도 생성 전에는 복원한다.
+    final heldCourse = useRef<TravelCourse?>(null);
+    final session = useRef(editor ?? CourseEditorSession());
+    final beforePlan =
+        useState<
+          ({TravelCourse course, CourseEditorSession session, int days})?
+        >(null);
+    final destination = useState<PlaceCandidate?>(
+      presetDestination ??
+          (initialCourse == null
+              ? null
+              : courseDestination(initialCourse!, languageCode)),
+    );
     final searchController = useTextEditingController();
     final searchFocus = useFocusNode();
     final query = useListenableSelector(
@@ -113,11 +182,13 @@ class ScreenTravelHook extends HookConsumerWidget {
     );
     final latestRequestId = useRef(0);
     final travelNameController = useTextEditingController(
-      text: presetDestination?.title ?? '',
+      text: initialCourse?.localCity != null
+          ? l10n.courseCopyTitle(initialCourse!.title)
+          : initialCourse?.title ?? presetDestination?.title ?? '',
     );
     // 사용자가 이름을 직접 고친 뒤에는 도시를 다시 골라도 덮어쓰지 않는다.
-    final isNameEditedByUser = useRef(false);
-    final dayCount = useState(defaultTripDays);
+    final isNameEditedByUser = useRef(initialCourse?.title.isNotEmpty ?? false);
+    final dayCount = useState(initialCourse?.duration ?? defaultTripDays);
     final startDate = useState<DateTime?>(null);
     final searchResults = useState<List<PlaceCandidate>>([]);
     final isSearching = useState(false);
@@ -125,6 +196,56 @@ class ScreenTravelHook extends HookConsumerWidget {
     // 저장은 됐지만 열지 못한 여행. 있으면 만들기 버튼이 새로 만들지 않고 이 여행을 연다.
     final savedTravelId = useState<int?>(null);
     final canEdit = !isSaving.value && savedTravelId.value == null;
+    final store = ref.watch(planningStoreProvider);
+    final draftKey = useState(useMemoized(PlanningStore.newKey));
+    final writer = useMemoized(() => DraftWriter(store), [store]);
+    final startedDraft = useRef(false);
+    final originalName = useRef(travelNameController.text);
+    final originalCity = useRef(destination.value);
+    final draftStatus = useState<bool?>(null);
+    final draftName = useListenableSelector(
+      travelNameController,
+      () => travelNameController.text,
+    );
+    useEffect(
+      () {
+        if (!canEdit || store == null) return null;
+        // 홈의 추천 도시를 눌러 화면만 살펴본 경우 빈 초안을 만들지 않는다.
+        if (!startedDraft.value &&
+            identical(destination.value, originalCity.value) &&
+            draftName == originalName.value &&
+            identical(course.value, initialCourse) &&
+            heldCourse.value == null &&
+            dayCount.value == (initialCourse?.duration ?? defaultTripDays) &&
+            startDate.value == null) {
+          return null;
+        }
+        final draft = TripDraft(
+          key: draftKey.value,
+          name: draftName,
+          days: dayCount.value,
+          date: startDate.value,
+          destination: destination.value,
+          course: course.value ?? heldCourse.value,
+          held: course.value == null && heldCourse.value != null,
+        );
+        if (draft.meaningful) startedDraft.value = true;
+        writer.update(draft, (ok) {
+          if (context.mounted) draftStatus.value = ok;
+        });
+        return null;
+      },
+      [
+        store,
+        draftKey.value,
+        draftName,
+        dayCount.value,
+        startDate.value,
+        destination.value,
+        course.value,
+        canEdit,
+      ],
+    );
 
     void showMessage(String message, {bool isError = false}) {
       showAppSnackBar(context, message, isError: isError);
@@ -168,9 +289,15 @@ class ScreenTravelHook extends HookConsumerWidget {
     }
 
     void onSelectCity(PlaceCandidate city) {
+      if (course.value?.compatibleWith(isInKorea(city.lat, city.lng)) ==
+          false) {
+        showMessage(l10n.courseWrongCity, isError: true);
+        return;
+      }
       FocusManager.instance.primaryFocus?.unfocus();
       resetSearch();
       searchController.clear();
+      beforePlan.value = null;
       destination.value = city;
       if (!isNameEditedByUser.value) travelNameController.text = city.title;
     }
@@ -178,6 +305,75 @@ class ScreenTravelHook extends HookConsumerWidget {
     void onTravelNameChanged(String name) {
       // 이름을 모두 지우면 다시 도시명으로 자동 입력되게 한다.
       isNameEditedByUser.value = name.trim().isNotEmpty;
+    }
+
+    Future<void> arrange() async {
+      final previous = course.value;
+      final city = destination.value;
+      if (!canEdit || previous == null || city == null) return;
+      FocusScope.of(context).unfocus();
+      final result = await planCourse(
+        context,
+        course: previous,
+        city: city,
+        initialDays: dayCount.value,
+        startDate: startDate.value,
+      );
+      if (!context.mounted || result == null) return;
+      beforePlan.value = (
+        course: previous,
+        session: session.value,
+        days: dayCount.value,
+      );
+      session.value = CourseEditorSession();
+      course.value = result;
+      if (result.duration > 1) dayCount.value = result.duration;
+    }
+
+    void undoPlan() {
+      final old = beforePlan.value;
+      if (old == null) return;
+      session.value = old.session;
+      course.value = old.course;
+      dayCount.value = old.days;
+      beforePlan.value = null;
+    }
+
+    Future<void> editCourse() async {
+      if (!canEdit) return;
+      final original = course.value ?? heldCourse.value;
+      final result = await pickCourse(
+        context,
+        initial: original,
+        session: session.value,
+        startWithList: original == null,
+      );
+      if (!context.mounted || result == null) return;
+      final city = destination.value;
+      if (city == null ||
+          (original != null && result.city != original.city) ||
+          !result.compatibleWith(isInKorea(city.lat, city.lng))) {
+        resetSearch();
+        searchController.clear();
+        destination.value = courseDestination(result, languageCode);
+      }
+      if (travelNameController.text.trim() == original?.title) {
+        travelNameController.text = result.title.isNotEmpty
+            ? result.title
+            : destination.value?.title ?? '';
+        isNameEditedByUser.value = result.title.isNotEmpty;
+      }
+      heldCourse.value = null;
+      course.value = result;
+      if (result.duration > 1 || original?.duration != 1 && original != null) {
+        dayCount.value = result.duration;
+      }
+      beforePlan.value = null;
+      if (original == null &&
+          (result.stops.any((s) => !s.linked) ||
+              (dayCount.value > 1 && result.stops.length > 1))) {
+        await arrange();
+      }
     }
 
     Future<void> onCreateTravel() async {
@@ -195,14 +391,27 @@ class ScreenTravelHook extends HookConsumerWidget {
       final currentTravel = ref.read(currentTravelProvider.notifier);
       FocusManager.instance.primaryFocus?.unfocus();
       isSaving.value = true;
+      await writer.flush;
+      if (!context.mounted) return;
       final outcome = await createOrReopenTravel(
         savedTravelId: savedTravelId.value,
-        create: () => repository.createTravel(
-          travelName: travelName,
-          destination: selectedDestination,
-          dayCount: dayCount.value,
-          startDate: startDate.value,
-        ),
+        create: () => course.value == null
+            ? repository.createTravel(
+                heldCourse: heldCourse.value,
+                draftKey: store == null ? null : draftKey.value,
+                travelName: travelName,
+                destination: selectedDestination,
+                dayCount: dayCount.value,
+                startDate: startDate.value,
+              )
+            : repository.createFromCourse(
+                draftKey: store == null ? null : draftKey.value,
+                travelName: travelName,
+                destination: selectedDestination,
+                course: course.value!,
+                dayCount: dayCount.value,
+                startDate: startDate.value,
+              ),
         // 화면이 닫혔어도 홈 목록은 갱신되도록 커밋 직후 바로 다시 읽는다(목록 무효화 포함).
         open: currentTravel.selectById,
       );
@@ -228,6 +437,58 @@ class ScreenTravelHook extends HookConsumerWidget {
     }
 
     final selectedDestination = destination.value;
+    final unlinked = course.value?.stops.where((s) => !s.linked).length ?? 0;
+    final review = course.value == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WeakButton(
+                key: const ValueKey('review-trip-course'),
+                onPressed: canEdit ? editCourse : null,
+                icon: CupertinoIcons.list_bullet,
+                label: l10n.courseSummary(
+                  l10n.tripDayCount(dayCount.value),
+                  course.value!.stops.length,
+                ),
+              ),
+              if (course.value!.duration == 1 && dayCount.value > 1)
+                Text(
+                  l10n.courseFirstDayOnly,
+                  style: AppTextStyles.caption.copyWith(color: colors.inkSub),
+                ),
+              if (unlinked > 0 ||
+                  (course.value!.duration == 1 &&
+                      course.value!.stops.length > 1))
+                TextButton.icon(
+                  key: const ValueKey('arrange-course'),
+                  onPressed: canEdit ? arrange : null,
+                  icon: const Icon(Icons.route_outlined),
+                  label: Text(
+                    unlinked > 0
+                        ? l10n.coursePlanFix(unlinked)
+                        : l10n.coursePlanAgain,
+                  ),
+                ),
+              if (beforePlan.value != null)
+                TextButton(
+                  onPressed: canEdit ? undoPlan : null,
+                  child: Text(l10n.coursePlanUndo),
+                ),
+              if (initialCourse == null)
+                TextButton(
+                  key: const ValueKey('set-aside-course'),
+                  onPressed: canEdit
+                      ? () {
+                          beforePlan.value = null;
+                          heldCourse.value = course.value;
+                          course.value = null;
+                        }
+                      : null,
+                  child: Text(l10n.courseSetAside),
+                ),
+            ],
+          );
     final mapLat = selectedDestination?.lat ?? _defaultLat;
     final mapLng = selectedDestination?.lng ?? _defaultLng;
     // 여행지가 바뀔 때만 새 카메라 명령을 만든다(리빌드마다 지도가 움직이지 않도록).
@@ -350,6 +611,74 @@ class ScreenTravelHook extends HookConsumerWidget {
       ),
     );
 
+    final domestic = isInKorea(mapLat, mapLng);
+    final viewFailed = useState(false);
+    final mapOffline =
+        ref.watch(mapRetryProvider(domestic)) != null ||
+        (domestic && viewFailed.value);
+    final searching =
+        query.isNotEmpty || MediaQuery.viewInsetsOf(context).bottom > 0;
+    // 지도가 없을 때는 장소 목록, 임시 저장, 도시 선택을 한 번에 스크롤한다.
+    // 아래 시트가 큰 글씨나 작은 화면에서 첫 버튼을 가리지 않게 한다.
+    final inlineOptions =
+        mapOffline && !searching && selectedDestination == null;
+    final quickOptions =
+        (selectedDestination == null || query.isNotEmpty) &&
+            searchResults.value.isEmpty &&
+            quickCities.isNotEmpty
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (store != null &&
+                  selectedDestination == null &&
+                  query.isEmpty &&
+                  course.value == null &&
+                  heldCourse.value == null)
+                TripDrafts(
+                  store: store,
+                  onRestore: (draft) {
+                    resetSearch();
+                    searchController.clear();
+                    FocusScope.of(context).unfocus();
+                    draftKey.value = draft.key;
+                    travelNameController.text = draft.name;
+                    isNameEditedByUser.value = true;
+                    destination.value = draft.destination;
+                    dayCount.value = draft.days;
+                    startDate.value = draft.date;
+                    session.value = CourseEditorSession();
+                    heldCourse.value = draft.held ? draft.course : null;
+                    course.value = draft.held ? null : draft.course;
+                    beforePlan.value = null;
+                    showMessage(l10n.draftRestored);
+                  },
+                ),
+              if (review != null) ...[
+                review,
+                const SizedBox(height: AppSpacing.m),
+              ],
+              FieldLabel(
+                label: review == null
+                    ? l10n.quickDestinations
+                    : l10n.coursePickCity,
+                child: Wrap(
+                  spacing: AppSpacing.s,
+                  children: [
+                    for (final city in quickCities)
+                      ActionChip(
+                        label: Text(city.nameFor(languageCode)),
+                        onPressed: () => onSelectCity(
+                          city.toPlaceCandidate(languageCode: languageCode),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          )
+        : null;
+
     // 지도는 밝은 색이라 다크 모드에서도 상태 표시줄 글자를 어둡게 둔다.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -360,9 +689,21 @@ class ScreenTravelHook extends HookConsumerWidget {
           children: [
             Positioned.fill(
               child: TripMap(
-                isKorea: isInKorea(mapLat, mapLng),
+                isKorea: domestic,
+                onViewErrorChanged: (failed) => viewFailed.value = failed,
                 camera: camera,
                 searchedMarker: searchedMarker,
+                unavailableBuilder: (retry) => TravelStart(
+                  retry: retry,
+                  destination: selectedDestination,
+                  course: course.value,
+                  onChoose: canEdit ? onSelectCity : null,
+                  onList: canEdit ? editCourse : null,
+                  searchHeight:
+                      CustomTextField.floatingHeight(context) + _sectionGap * 2,
+                  searching: searching,
+                  options: inlineOptions ? quickOptions : null,
+                ),
               ),
             ),
             SafeArea(
@@ -388,6 +729,10 @@ class ScreenTravelHook extends HookConsumerWidget {
                             alignment: Alignment.bottomCenter,
                             child: _FormSheet(
                               child: TravelCreateForm(
+                                draftStatus: draftStatus.value,
+                                courseSummary: review,
+                                heldCount: heldCourse.value?.stops.length ?? 0,
+                                onStartList: canEdit ? editCourse : null,
                                 destination: selectedDestination,
                                 nameController: travelNameController,
                                 onNameChanged: onTravelNameChanged,
@@ -404,30 +749,10 @@ class ScreenTravelHook extends HookConsumerWidget {
                               ),
                             ),
                           ),
-                        if ((selectedDestination == null || query.isNotEmpty) &&
-                            searchResults.value.isEmpty &&
-                            quickCities.isNotEmpty)
+                        if (quickOptions != null && !inlineOptions)
                           Align(
                             alignment: Alignment.bottomCenter,
-                            child: _FormSheet(
-                              child: FieldLabel(
-                                label: l10n.quickDestinations,
-                                child: Wrap(
-                                  spacing: AppSpacing.s,
-                                  children: [
-                                    for (final city in quickCities)
-                                      ActionChip(
-                                        label: Text(city.nameFor(languageCode)),
-                                        onPressed: () => onSelectCity(
-                                          city.toPlaceCandidate(
-                                            languageCode: languageCode,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                            child: _FormSheet(child: quickOptions),
                           ),
                         if (searchResults.value.isNotEmpty)
                           Align(
@@ -489,6 +814,10 @@ class _FormSheet extends StatelessWidget {
 class TravelCreateForm extends HookWidget {
   const TravelCreateForm({
     super.key,
+    this.courseSummary,
+    this.draftStatus,
+    this.onStartList,
+    this.heldCount = 0,
     required this.destination,
     required this.nameController,
     required this.onNameChanged,
@@ -502,6 +831,10 @@ class TravelCreateForm extends HookWidget {
   });
 
   final PlaceCandidate destination;
+  final Widget? courseSummary;
+  final bool? draftStatus;
+  final VoidCallback? onStartList;
+  final int heldCount;
   final TextEditingController nameController;
 
   /// 사용자가 이름 칸을 직접 고쳤을 때만 불린다.
@@ -527,10 +860,23 @@ class TravelCreateForm extends HookWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ExcludeSemantics(
-          child: TicketCodeLabel(
-            '$kDepartureCityCode → ${cityCodeOf(destination.title)}',
-          ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.s,
+          children: [
+            ExcludeSemantics(
+              child: TicketCodeLabel(
+                '$kDepartureCityCode → ${cityCodeOf(destination.title)}',
+              ),
+            ),
+            if (draftStatus != null && !isSavedButNotOpened)
+              Text(
+                draftStatus! ? l10n.draftSaved : l10n.draftFailed,
+                style: AppTextStyles.caption.copyWith(
+                  color: draftStatus! ? colors.inkSub : colors.danger,
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
@@ -558,11 +904,29 @@ class TravelCreateForm extends HookWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.l),
-        TripDaysStepper(
-          dayCount: dayCount,
-          onChanged: canEdit ? onDayCountChanged : null,
-        ),
+        courseSummary ??
+            TripDaysStepper(
+              dayCount: dayCount,
+              onChanged: canEdit ? onDayCountChanged : null,
+            ),
+        if (courseSummary == null && onStartList != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('new-trip-list'),
+              onPressed: onStartList,
+              icon: const Icon(CupertinoIcons.list_bullet),
+              label: Text(
+                heldCount > 0 ? l10n.courseResumeList : l10n.coursePlanQuickAdd,
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.s),
+        if (heldCount > 0)
+          Text(
+            l10n.wishCarry(heldCount),
+            style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
+          ),
         if (isStartDateExpanded.value)
           IgnorePointer(
             ignoring: !canEdit,
@@ -597,7 +961,11 @@ class TravelCreateForm extends HookWidget {
         PrimaryButton(
           onPressed: onSubmit,
           isLoading: isSaving,
-          label: isSavedButNotOpened ? l10n.reopenTrip : l10n.createTrip,
+          label: isSavedButNotOpened
+              ? l10n.reopenTrip
+              : courseSummary == null
+              ? l10n.createTrip
+              : l10n.courseNew,
         ),
       ],
     );

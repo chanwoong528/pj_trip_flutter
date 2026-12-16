@@ -259,8 +259,11 @@ void main() {
       await probe.pump(tester, travel);
       const stamp = '일정 수정 2025년 8월 7일 09:04';
       expect(_previewText(tester).split('\n')[1], stamp);
+      await tester.ensureVisible(find.text('메모 포함'));
       await tester.tap(find.text('메모 포함'));
       await tester.pumpAndSettle();
+      expect(_previewText(tester), contains('수영복'));
+      await tester.ensureVisible(find.text('1일차'));
       await tester.tap(find.text('1일차'));
       await tester.pumpAndSettle();
       final preview = _previewText(tester);

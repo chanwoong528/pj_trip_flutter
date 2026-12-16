@@ -110,12 +110,19 @@ class ModelTravel {
     );
   }
 
-  /// 저장을 마쳐도 열려 있는 공유창의 사본에 새 시각을 반영한다.
-  ModelTravel withDayTimes(int tripId, Map<int, String?> changes) => copyWith(
-    modifiedAt: DateTime.now(),
+  /// 공유창에 새 시각과 고정을 반영한다. 고정만 바꾸면 공유 일정의 수정 시각을 유지한다.
+  ModelTravel withDayTimes(
+    int tripId,
+    Map<int, String?> changes, {
+    Map<int, bool> locks = const {},
+  }) => copyWith(
+    modifiedAt: changes.isEmpty ? modifiedAt : DateTime.now(),
     trips: [
       for (final trip in trips)
-        if (trip.id == tripId) trip.withVisitTimes(changes) else trip,
+        if (trip.id == tripId)
+          trip.withVisitTimes(changes, locks: locks)
+        else
+          trip,
     ],
   );
 

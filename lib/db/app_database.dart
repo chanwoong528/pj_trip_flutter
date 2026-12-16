@@ -14,7 +14,7 @@ import 'package:pj_trip/utils/safe_log.dart';
 /// 기존 마이그레이션 함수는 이미 배포된 기기에서 실행됐으므로 수정하지 않는다.
 abstract final class AppDatabase {
   static const String _fileName = 'pj_trip_v3.db';
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
 
   static OpenDatabaseOptions get openOptions => OpenDatabaseOptions(
     version: schemaVersion,
@@ -73,6 +73,7 @@ abstract final class AppDatabase {
     if (oldVersion < 6) await _migrateToV6(database);
     if (oldVersion < 7) await _migrateToV7(database);
     if (oldVersion < 8) await _migrateToV8(database);
+    if (oldVersion < 9) await _migrateToV9(database);
   }
 
   static Future<void> _createV1(Database database) async {
@@ -350,6 +351,16 @@ abstract final class AppDatabase {
         UPDATE trip SET coverPhotoId = NULL
         WHERE id = OLD.trip_id AND coverPhotoId = OLD.id;
       END
+    ''');
+  }
+
+  /// 시간표 일괄 조정에서 제외할 장소. 기존 일정의 시각과 동선 고정은 그대로 둔다.
+  static Future<void> _migrateToV9(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(place)');
+    if (columns.any((column) => column['name'] == 'timeLocked')) return;
+    await db.execute('''
+      ALTER TABLE place ADD COLUMN timeLocked INTEGER NOT NULL DEFAULT 0
+      CHECK (timeLocked = 0 OR (timeLocked = 1 AND visitTime IS NOT NULL))
     ''');
   }
 }

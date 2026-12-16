@@ -57,11 +57,17 @@ class ModelTrip {
     );
   }
 
-  ModelTrip withVisitTimes(Map<int, String?> times) => copyWith(
+  ModelTrip withVisitTimes(
+    Map<int, String?> times, {
+    Map<int, bool> locks = const {},
+  }) => copyWith(
     places: [
       for (final place in places)
-        if (times.containsKey(place.id))
-          place.withVisitTime(times[place.id])
+        if (times.containsKey(place.id) || locks.containsKey(place.id))
+          place.withVisitTime(
+            times.containsKey(place.id) ? times[place.id] : place.visitTime,
+            locked: locks[place.id],
+          )
         else
           place,
     ],

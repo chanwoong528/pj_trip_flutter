@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_frame.dart';
@@ -10,9 +11,11 @@ import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_photo_camera.dart';
 import 'package:pj_trip/screens/screen_photo_review.dart';
+import 'package:pj_trip/screens/screen_photo_share.dart';
 import 'package:pj_trip/screens/screen_photo_viewer.dart';
 import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/utils/safe_log.dart';
+import 'package:pj_trip/utils/trip_label.dart';
 
 enum _AddPhotoChoice { camera, pick }
 
@@ -109,6 +112,46 @@ Future<void> openPhotoReview(BuildContext context, PhotoDay day) {
     context,
     MaterialPageRoute(builder: (_) => ScreenPhotoReview(day: day)),
   );
+}
+
+Future<void> openPhotoShare(
+  BuildContext context,
+  PhotoDay day,
+  List<ModelPhoto> photos,
+) {
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ScreenPhotoShare(day: day, photos: photos),
+    ),
+  );
+}
+
+/// 사진 보기와 일차별 선택 화면에서 같은 JPEG 사본을 사용한다.
+/// 공유창을 닫거나 결과를 알 수 없을 때는 선택 화면을 유지한다.
+Future<bool> sharePhotoSelection(
+  BuildContext context,
+  PhotoDay day,
+  List<ModelPhoto> selected,
+) async {
+  if (selected.isEmpty) return false;
+  final repository = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(photoRepositoryProvider);
+  final files = await repository.filesForShare(day.tripId, selected);
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
+    return false;
+  }
+  final result = await SharePlus.instance.share(
+    ShareParams(
+      files: [
+        for (final file in files) XFile(file.path, mimeType: 'image/jpeg'),
+      ],
+      sharePositionOrigin: globalRectOf(context),
+    ),
+  );
+  return result.status == ShareResultStatus.success;
 }
 
 Future<void> openPhotoViewer(

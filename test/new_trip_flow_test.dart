@@ -431,6 +431,111 @@ void main() {
     final hint = find.text('첫 장소를 담아 보세요');
     final searchButton = find.widgetWithText(FilledButton, '장소 검색');
 
+    const timedDay = ModelTrip(
+      id: 11,
+      travelId: 1,
+      tripName: 'Day 1',
+      tripOrder: 1,
+      places: [
+        ModelPlace(
+          id: 101,
+          tripId: 11,
+          placeOrder: 0,
+          provider: PlaceProvider.unlinked,
+          userLabel: '점심 예약',
+          visitTime: '12:00',
+        ),
+        ModelPlace(
+          id: 102,
+          tripId: 11,
+          placeOrder: 1,
+          provider: PlaceProvider.unlinked,
+          userLabel: '해변',
+        ),
+        ModelPlace(
+          id: 103,
+          tripId: 11,
+          placeOrder: 2,
+          provider: PlaceProvider.unlinked,
+          userLabel: '강릉역',
+          visitTime: '17:00',
+          timeLocked: true,
+        ),
+      ],
+    );
+    final picker = find.byKey(const ValueKey('day-stop-picker'));
+    final next = find.byKey(const ValueKey('day-stop-next'));
+
+    testWidgets('지도에서 다음 약속을 골라 공지를 열고 일차를 바꿔도 방문 기록과 시각은 유지된다', (
+      tester,
+    ) async {
+      await pumpMap(tester, travelOf(const [timedDay, emptyDay2]));
+      await tester.pumpAndSettle();
+      expect(find.text('사이에 미정 1곳'), findsOneWidget);
+      expect(find.text('17:00'), findsOneWidget);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(next, findsNothing);
+      expect(
+        find.descendant(of: picker, matching: find.text('강릉역')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('day-stop-meeting')));
+      await tester.pumpAndSettle();
+      final notice = tester
+          .widget<SelectableText>(find.byKey(const ValueKey('meeting-preview')))
+          .data!;
+      expect(notice, contains('17:00'));
+      expect(notice, contains('3. 강릉역'));
+      expect(notice, isNot(contains('https://')));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('DAY 02'));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      await tester.tap(find.textContaining('DAY 01'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: picker, matching: find.text('강릉역')),
+        findsOneWidget,
+      );
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-stop-102')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: picker, matching: find.text('해변')),
+        findsOneWidget,
+      );
+      expect(find.text('위치 연결'), findsOneWidget);
+      expect(find.text('17:00'), findsOneWidget);
+      final state = ProviderScope.containerOf(
+        tester.element(picker),
+        listen: false,
+      ).read(currentTravelProvider)!;
+      expect(state.trips.first, same(timedDay));
+      await tester.tap(find.byKey(const ValueKey('day-stop-directions')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScreenSearchHook), findsOneWidget);
+    });
+
+    testWidgets('작은 화면과 큰 글씨에서도 다음 약속과 전체 목록이 겹치지 않는다', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpMap(tester, travelOf(const [timedDay]), withPhoto: true);
+      await tester.pumpAndSettle();
+      expect(next.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('서울 여행'));
+      await tester.pumpAndSettle();
+      expect(next, findsNothing);
+      expect(find.text('점심 예약').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('지도가 뜨지 않아도 일정을 열 수 있고 지도만 다시 시도한다', (tester) async {
       final setup = Completer<void>();
       var attempts = 0;

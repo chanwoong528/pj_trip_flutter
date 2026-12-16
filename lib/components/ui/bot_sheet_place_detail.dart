@@ -458,6 +458,28 @@ class BotSheetPlaceDetail extends HookWidget {
                       ),
                     ],
                   ),
+                  if (place.timeLocked) ...[
+                    const SizedBox(height: AppSpacing.s),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          CupertinoIcons.lock_fill,
+                          size: 15,
+                          color: colors.inkSub,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            l10n.timingDetailLock,
+                            style: AppTextStyles.caption.copyWith(
+                              color: colors.inkSub,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.l),
                   FieldLabel(
                     label: l10n.placeCategory,

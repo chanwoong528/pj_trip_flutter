@@ -1284,7 +1284,8 @@ void main() {
     expect(travel.startDate, DateTime(2027, 3, 14));
     expect(travel.trips.single.places.single.userLabel, '전망대');
     expect(await migrated.query('place'), [
-      for (final place in places) {...place, 'visited': 0, 'routeLocked': null},
+      for (final place in places)
+        {...place, 'visited': 0, 'routeLocked': null, 'timeLocked': 0},
     ]);
     expect(travel.trips.single.journal, isEmpty);
     expect(travel.trips.single.mood, isNull);

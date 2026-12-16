@@ -1,22 +1,54 @@
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/domain/visit_time.dart';
 
-/// 한 일차의 방문 시각을 목록 순서대로 편집한다. 저장할 때만 [changes]를 사용한다.
+/// 한 일차의 방문 시각과 고정을 목록 순서대로 편집한다.
 class DayTiming {
   DayTiming(ModelTrip trip)
     : original = Map.unmodifiable({
         for (final place in trip.places) place.id: place.visitTime,
+      }),
+      originalLocks = Map.unmodifiable({
+        for (final place in trip.places)
+          place.id: place.timeLocked && place.visitTime != null,
       });
 
   final Map<int, String?> original;
+  final Map<int, bool> originalLocks;
+  late final Set<int> _initialLocks = Set.unmodifiable(
+    originalLocks.keys.where((id) => originalLocks[id]!),
+  );
   late Map<int, String?> values = original;
-  Set<int> locked = const {};
+  late Set<int> locked = _initialLocks;
   final _history = <(Map<int, String?>, Set<int>)>[];
 
   Map<int, String?> get changes => {
     for (final id in original.keys)
       if (values[id] != original[id]) id: values[id],
   };
+
+  /// 시각이 없는 장소에서 누른 자물쇠는 이번 자동 채우기에서만 제외한다.
+  Map<int, bool> get savedLocks => {
+    for (final id in original.keys)
+      id: values[id] != null && locked.contains(id),
+  };
+
+  /// 이미 고정된 시각을 직접 바꿔 재고정한 경우에도 그 의사를 명시한다.
+  Map<int, bool> get lockChanges => {
+    for (final entry in savedLocks.entries)
+      if (originalLocks[entry.key] != entry.value ||
+          (entry.value && values[entry.key] != original[entry.key]))
+        entry.key: entry.value,
+  };
+
+  bool get hasChanges => original.keys.any(
+    (id) =>
+        values[id] != original[id] ||
+        (values[id] != null && locked.contains(id) != originalLocks[id]),
+  );
+  bool get canReset =>
+      hasChanges ||
+      locked.length != _initialLocks.length ||
+      !locked.containsAll(_initialLocks);
 
   bool get canUndo => _history.isNotEmpty;
 
@@ -28,10 +60,10 @@ class DayTiming {
   }
 
   void reset() {
-    if (locked.isEmpty && changes.isEmpty) return;
+    if (!canReset) return;
     _history.add((values, locked));
     values = original;
-    locked = const {};
+    locked = _initialLocks;
   }
 
   void toggleLock(int placeId) {
@@ -45,6 +77,13 @@ class DayTiming {
   bool setTime(int placeId, String? value) {
     if (!original.containsKey(placeId) || locked.contains(placeId)) return true;
     if (value != null && visitMinutes(value) == null) return false;
+    return _apply({placeId: value});
+  }
+
+  /// 집합 공지에서 제안한 시각은 사용자가 직접 선택해야 기존 고정을 바꾼다.
+  bool replaceLockedTime(int placeId, String value) {
+    if (!locked.contains(placeId) || values[placeId] == null) return false;
+    if (visitMinutes(value) == null) return false;
     return _apply({placeId: value});
   }
 

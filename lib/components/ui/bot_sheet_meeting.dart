@@ -200,19 +200,26 @@ class _MeetingSheet extends HookWidget {
               required tripId,
               required expected,
               required changes,
+              required expectedLocks,
+              required lockChanges,
             }) async {
               await onSaveTimes!(
                 travelId: travelId,
                 tripId: tripId,
                 expected: expected,
                 changes: changes,
+                expectedLocks: expectedLocks,
+                lockChanges: lockChanges,
               );
               if (!context.mounted) return;
-              latest.value = latest.value.withDayTimes(tripId, changes);
-              final time = changes.containsKey(stop.place.id)
-                  ? changes[stop.place.id]
-                  : expected[stop.place.id];
-              savedMinutes.value = visitMinutes(time);
+              latest.value = latest.value.withDayTimes(
+                tripId,
+                changes,
+                locks: lockChanges,
+              );
+              // 다른 장소나 고정 설정만 바꿨다면 이 공지의 시각 초안을 유지한다.
+              if (!changes.containsKey(stop.place.id)) return;
+              savedMinutes.value = visitMinutes(changes[stop.place.id]);
               base.value = savedMinutes.value;
               delay.value = 0;
             },

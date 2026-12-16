@@ -105,6 +105,8 @@ class CurrentTravel extends _$CurrentTravel {
     required int tripId,
     required Map<int, String?> expected,
     required Map<int, String?> changes,
+    Map<int, bool> expectedLocks = const {},
+    Map<int, bool> lockChanges = const {},
   }) async {
     // 이전 여행에서 열린 편집창이나 되돌리기 버튼이 남아 있을 수 있다.
     if (state?.id != travelId) throw const StaleDayTimes();
@@ -114,6 +116,8 @@ class CurrentTravel extends _$CurrentTravel {
         tripId: tripId,
         expected: expected,
         changes: changes,
+        expectedLocks: expectedLocks,
+        lockChanges: lockChanges,
       ),
     );
   }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 
 /// 텍스트 크기와 상관없는 티켓 높이(머리 띠·여백·절취선·도장 등).
@@ -77,6 +76,14 @@ class TicketDeck extends StatelessWidget {
   /// 화면 낭독기가 현재·다음·이전 티켓을 알려 줄 때 쓰는 이름.
   final String Function(int index) itemLabelOf;
 
+  /// 앞 티켓은 0, 그 뒤에 완전히 쌓인 티켓은 1이다.
+  static double depthOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TicketDepth>()?.depth ?? 0;
+
+  static bool hasCardBehind(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TicketDepth>()?.hasNext ??
+      false;
+
   @override
   Widget build(BuildContext context) {
     if (itemCount == 0) return const SizedBox.shrink();
@@ -97,6 +104,22 @@ class TicketDeck extends StatelessWidget {
       itemLabelOf: itemLabelOf,
     );
   }
+}
+
+class _TicketDepth extends InheritedWidget {
+  const _TicketDepth({
+    required this.depth,
+    required this.hasNext,
+    required super.child,
+  });
+
+  final bool hasNext;
+
+  final double depth;
+
+  @override
+  bool updateShouldNotify(_TicketDepth oldWidget) =>
+      depth != oldWidget.depth || hasNext != oldWidget.hasNext;
 }
 
 class _TicketDeckStack extends StatefulWidget {
@@ -236,7 +259,8 @@ class _TicketDeckStackState extends State<_TicketDeckStack>
           children: [
             for (var index = last; index >= first; index--)
               _DeckCard(
-                key: ValueKey(index),
+                // 뒤로 간 티켓의 공유·삭제 버튼이 다음 티켓 밑에 남지 않게 한다.
+                key: ValueKey((index, index == frontIndex)),
                 pose: _DeckCardPose.of(
                   index - position,
                   cardExtent: _cardExtent,
@@ -246,7 +270,11 @@ class _TicketDeckStackState extends State<_TicketDeckStack>
                 isFront: index == frontIndex,
                 dimColor: dimColor,
                 onSelect: () => onMoveToCard(index),
-                child: widget.itemBuilder(context, index),
+                child: _TicketDepth(
+                  depth: (index - position).clamp(0.0, 1.0),
+                  hasNext: index < _lastIndex,
+                  child: widget.itemBuilder(context, index),
+                ),
               ),
           ],
         );
@@ -254,7 +282,7 @@ class _TicketDeckStackState extends State<_TicketDeckStack>
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.l),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Column(
         children: [
           // 화면 낭독기에는 조절 가능한 목록: 위아래로 쓸어 이전·다음 티켓으로 옮긴다.
@@ -289,7 +317,14 @@ class _TicketDeckStackState extends State<_TicketDeckStack>
               ),
             ),
           ),
-          ExcludeSemantics(child: TicketCodeLabel(positionText(frontIndex))),
+          ExcludeSemantics(
+            child: Text(
+              positionText(frontIndex),
+              style: AppTextStyles.monoChip.copyWith(
+                color: AppColors.of(context).inkMuted,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -342,7 +377,6 @@ class _DeckCardPose {
 
 /// 덱의 카드 한 장. 카드를 칸 위쪽에 두고, 칸보다 크면 비율을 유지해 줄인다.
 /// 앞이 아닌 카드는 안쪽 탭·밀기를 막고, 탭하면 그 카드를 앞으로 옮긴다.
-/// 앞 카드가 바뀌어도 위젯 구조는 그대로 두어 티켓 상태(밀어 둔 정도 등)가 다시 만들어지지 않게 한다.
 class _DeckCard extends StatelessWidget {
   const _DeckCard({
     super.key,
@@ -394,19 +428,7 @@ class _DeckCard extends StatelessWidget {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: isFront ? null : onSelect,
-                        child: AbsorbPointer(
-                          absorbing: !isFront,
-                          // 절취선 구멍·노치로 뒤 카드가 비치지 않게 카드 뒤를 바탕색으로 막는다.
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: dimColor,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.ticket,
-                              ),
-                            ),
-                            child: child,
-                          ),
-                        ),
+                        child: AbsorbPointer(absorbing: !isFront, child: child),
                       ),
                     ),
                   ),

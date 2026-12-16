@@ -15,6 +15,8 @@ typedef _Write = ({
   int tripId,
   Map<int, String?> expected,
   Map<int, String?> changes,
+  Map<int, bool> expectedLocks,
+  Map<int, bool> lockChanges,
 });
 
 // 장소를 재정렬한 경우처럼 ID 순서와 화면 순서를 다르게 둔다.
@@ -34,6 +36,7 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 Future<List<_Write>> _open(
   WidgetTester tester, {
   List<String?> times = _times,
+  Set<int> locked = const {},
   bool chooseDay = false,
   bool stale = false,
   int? startId,
@@ -77,6 +80,7 @@ Future<List<_Write>> _open(
               provider: PlaceProvider.unlinked,
               userLabel: _names[index],
               visitTime: times[index],
+              timeLocked: locked.contains(id),
               memo: '개인 예약번호',
             ),
         ],
@@ -105,12 +109,16 @@ Future<List<_Write>> _open(
                     required tripId,
                     required expected,
                     required changes,
+                    required expectedLocks,
+                    required lockChanges,
                   }) async {
                     writes.add((
                       travelId: travelId,
                       tripId: tripId,
                       expected: Map.of(expected),
                       changes: Map.of(changes),
+                      expectedLocks: Map.of(expectedLocks),
+                      lockChanges: Map.of(lockChanges),
                     ));
                     if (stale) throw const StaleDayTimes();
                   },
@@ -126,12 +134,140 @@ Future<List<_Write>> _open(
 }
 
 void main() {
+  testWidgets('좁은 시간표에서도 미정과 예약 시각은 같은 열에 놓이고 분 조정 버튼은 44 이상이다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _open(tester, times: ['09:00', null, '14:00', null], locked: {73});
+    final column = tester.getCenter(_key('timing-time-81')).dx;
+    for (final id in _ids.skip(1)) {
+      expect(
+        tester.getCenter(_key('timing-time-$id')).dx,
+        closeTo(column, 0.5),
+      );
+    }
+    final shift = find.widgetWithText(FilledButton, '+30분');
+    expect(shift.hitTestable(), findsOneWidget);
+    expect(tester.getSize(shift).height, greaterThanOrEqualTo(44));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('예약 시각 고정만 저장해도 복원할 수 있고 보낼 공지가 생기지 않는다', (tester) async {
+    final writes = await _open(tester);
+    await _tap(tester, _key('timing-lock-73'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('계속 편집'));
+    await _tap(tester, find.text('시간 고정 설정 저장'));
+    expect(writes.single.changes, isEmpty);
+    expect(writes.single.expectedLocks, {
+      81: false,
+      42: false,
+      73: false,
+      5: false,
+    });
+    expect(writes.single.lockChanges, {73: true});
+    expect(find.text('시간 고정 설정을 저장했어요'), findsOneWidget);
+    expect(find.text('3. 예약 공연 · 14:00 · 시간 고정'), findsOneWidget);
+    expect(_key('timing-preview'), findsNothing);
+    expect(find.text('변경만 공유'), findsNothing);
+    const revert = '저장 전 상태로 복원';
+    await _tap(tester, find.text(revert));
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(revert),
+      ),
+    );
+    expect(writes.last.expectedLocks, {
+      ...writes.first.expectedLocks,
+      73: true,
+    });
+    expect(writes.last.lockChanges, {73: false});
+    expect(writes.last.changes, isEmpty);
+    expect(find.text('고정'), findsNothing);
+  });
+
+  testWidgets('다시 열어도 고정 시간은 일괄 변경에서 빠지고 초기화는 기존 고정을 복구한다', (tester) async {
+    final writes = await _open(tester, locked: {73});
+    expect(find.text('고정'), findsOneWidget);
+    await _tap(tester, _key('timing-lock-73'));
+    expect(find.text('고정'), findsNothing);
+    await _tap(tester, find.byTooltip('처음으로 되돌리기'));
+    expect(find.text('고정'), findsOneWidget);
+    await _tap(tester, find.text('+30분'));
+    await _tap(tester, find.text('3곳 시간 저장'));
+    expect(writes.single.expectedLocks[73], isTrue);
+    expect(writes.single.lockChanges, isEmpty);
+    expect(writes.single.changes, {81: '09:30', 42: '11:30', 5: '17:30'});
+  });
+
+  testWidgets('고정된 집합 시간은 사용자가 직접 공지 시간으로 재고정해야 변경된다', (tester) async {
+    final writes = await _open(
+      tester,
+      locked: {42},
+      startId: 42,
+      proposedTime: '11:30',
+    );
+    expect(find.text('11:00'), findsOneWidget);
+    expect(find.text('공지 시간으로 고정 · 11:30'), findsOneWidget);
+    expect(find.text('1곳 시간 저장'), findsNothing);
+    await _tap(tester, _key('timing-proposal-42'));
+    expect(find.text('11:30'), findsOneWidget);
+    expect(_key('timing-proposal-42'), findsNothing);
+    await _tap(tester, find.byTooltip('한 단계 취소'));
+    await _tap(tester, _key('timing-proposal-42'));
+    await _tap(tester, find.text('시간과 고정 설정 저장'));
+    expect(writes.single.expectedLocks[42], isTrue);
+    expect(writes.single.lockChanges, {42: true});
+    expect(writes.single.changes, {42: '11:30'});
+  });
+
+  testWidgets('빈 시간 채우기에서만 제외하는 동작으로는 저장이 활성화되지 않는다', (tester) async {
+    final writes = await _open(tester, times: ['09:00', null, null, '17:00']);
+    await _tap(tester, _key('timing-lock-42'));
+    expect(find.text('채우기 제외'), findsOneWidget);
+    expect(find.text('시간 고정 설정 저장'), findsNothing);
+    await _tap(tester, find.text('빈 시간 채우기'));
+    await _tap(tester, find.text('적용'));
+    await _tap(tester, find.text('1곳 시간 저장'));
+    expect(writes.single.changes.keys, [73]);
+    expect(writes.single.lockChanges, isEmpty);
+  });
+
+  testWidgets('고정만 바꾼 경우 저장 중 충돌하면 편집 화면에서 다시 확인한다', (tester) async {
+    final writes = await _open(
+      tester,
+      locked: {42},
+      stale: true,
+      times: ['09:00', '11:00', '11:00', '17:00'],
+    );
+    await _tap(tester, _key('timing-lock-42'));
+    await _tap(tester, find.text('시간 고정 설정 저장'));
+    expect(writes.single.changes, isEmpty);
+    expect(writes.single.expectedLocks[42], isTrue);
+    expect(writes.single.lockChanges, {42: false});
+    expect(find.textContaining('다른 곳에서 일정이 바뀌었어요'), findsOneWidget);
+    expect(find.text('시간 고정 설정을 저장했어요'), findsNothing);
+    expect(find.text('시간 고정 설정 저장'), findsOneWidget);
+  });
+
+  testWidgets('대상 장소가 사라진 집합 시각을 다른 예약에 적용하지 않는다', (tester) async {
+    final writes = await _open(tester, startId: 999, proposedTime: '10:00');
+    expect(find.text('10:00'), findsNothing);
+    expect(find.text('09:00'), findsOneWidget);
+    expect(writes, isEmpty);
+  });
+
   testWidgets('집합 공지로 바꾼 시간 차이만 뒤에 적용하고 예약과 집합 시간은 유지한다', (tester) async {
     final writes = await _open(tester, startId: 42, proposedTime: '11:30');
     await _tap(tester, _key('timing-lock-73'));
     await _tap(tester, find.text('이후 일정도 +30분'));
     expect(find.text('이후 일정도 +30분'), findsNothing);
-    await _tap(tester, find.text('2곳 시간 저장'));
+    await _tap(tester, find.text('시간과 고정 설정 저장'));
     expect(writes.single.changes, {42: '11:30', 5: '17:30'});
   });
   testWidgets('좁은 화면에서 예약을 고정하고 시작점 이후만 조정·취소·저장한 뒤 변경 공지에서 복원한다', (
@@ -155,13 +291,14 @@ void main() {
     expect(find.text('17:10'), findsOneWidget);
     expect(writes, isEmpty);
 
-    await _tap(tester, find.text('2곳 시간 저장'));
+    await _tap(tester, find.text('시간과 고정 설정 저장'));
     final save = writes.single;
     expect(save.travelId, 7);
     expect(save.tripId, 73);
     expect(save.expected.keys, _ids);
     expect(save.expected.values, _times);
     expect(save.changes, {42: '11:10', 5: '17:10'});
+    expect(save.lockChanges, {73: true});
     final notice = tester.widget<SelectableText>(_key('timing-preview')).data!;
     expect(notice.split('\n'), [
       '[일정 시간 변경] · 부산 여행 · 3일차',
@@ -169,7 +306,7 @@ void main() {
       '4. 바닷길  17:00 → 17:10',
     ]);
 
-    const revert = '저장 전 시간으로 복원';
+    const revert = '저장 전 상태로 복원';
     await _tap(tester, find.text(revert));
     expect(find.textContaining('이미 보낸 공지'), findsOneWidget);
     expect(writes, hasLength(1));
@@ -187,8 +324,10 @@ void main() {
     expect(restore.expected.keys, _ids);
     expect(restore.expected, {...save.expected, ...save.changes});
     expect(restore.changes, {42: '11:00', 5: '17:00'});
+    expect(restore.expectedLocks, {...save.expectedLocks, ...save.lockChanges});
+    expect(restore.lockChanges, {73: false});
     expect(_key('timing-preview'), findsNothing);
-    expect(find.text('저장 전 시간으로 복원했어요.'), findsOneWidget);
+    expect(find.text('저장 전 상태로 복원했어요.'), findsOneWidget);
     expect(find.text('11:10'), findsNothing);
     expect(tester.takeException(), isNull);
   });

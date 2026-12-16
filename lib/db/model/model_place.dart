@@ -19,10 +19,11 @@ class ModelPlace {
     this.pinSource,
     this.memo = '',
     this.visitTime,
+    this.timeLocked = false,
     this.userCategory,
     this.visited = false,
     this.routeLocked,
-  });
+  }) : assert(!timeLocked || visitTime != null);
 
   final int id;
   final int tripId;
@@ -51,6 +52,9 @@ class ModelPlace {
   /// 방문 예정 시각. "HH:mm" 형식, 미정이면 null.
   final String? visitTime;
 
+  /// 다음 시간표 편집에서도 이 장소의 시각을 보호한다. 동선 순서 고정과는 별개다.
+  final bool timeLocked;
+
   /// 사용자가 직접 고른 분류. 자동(카카오 실시간 분류)으로 두면 null.
   final PlaceCategory? userCategory;
 
@@ -60,11 +64,13 @@ class ModelPlace {
   /// null이면 출발지와 시간 지정 장소를 자동으로 고정한다.
   final bool? routeLocked;
 
-  ModelPlace withVisitTime(String? time) => _copy(time, routeLocked);
+  ModelPlace withVisitTime(String? time, {bool? locked}) =>
+      _copy(time, routeLocked, time != null && (locked ?? timeLocked));
 
-  ModelPlace withRouteLock(bool? locked) => _copy(visitTime, locked);
+  ModelPlace withRouteLock(bool? locked) =>
+      _copy(visitTime, locked, timeLocked);
 
-  ModelPlace _copy(String? time, bool? locked) => ModelPlace(
+  ModelPlace _copy(String? time, bool? routeLock, bool timeLock) => ModelPlace(
     id: id,
     tripId: tripId,
     placeOrder: placeOrder,
@@ -76,9 +82,10 @@ class ModelPlace {
     pinSource: pinSource,
     memo: memo,
     visitTime: time,
+    timeLocked: timeLock,
     userCategory: userCategory,
     visited: visited,
-    routeLocked: locked,
+    routeLocked: routeLock,
   );
 
   factory ModelPlace.fromMap(Map<String, dynamic> map) {
@@ -99,6 +106,7 @@ class ModelPlace {
       pinSource: PinSource.tryParse(map['pinSource']),
       memo: map['memo'] as String? ?? '',
       visitTime: map['visitTime'] as String?,
+      timeLocked: map['timeLocked'] == 1,
       userCategory: PlaceCategory.tryParse(map['userCategory']),
       visited: map['visited'] == 1,
       routeLocked: map['routeLocked'] == null ? null : map['routeLocked'] == 1,
@@ -116,6 +124,7 @@ class ModelPlace {
     'pinSource': pinSource?.dbValue,
     'memo': memo,
     'visitTime': visitTime,
+    if (timeLocked) 'timeLocked': true,
     'userCategory': userCategory?.dbValue,
     if (visited) 'visited': true,
     if (routeLocked != null) 'routeLocked': routeLocked,

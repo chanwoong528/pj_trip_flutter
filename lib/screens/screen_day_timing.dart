@@ -23,6 +23,8 @@ typedef WriteDayTimes =
       required int tripId,
       required Map<int, String?> expected,
       required Map<int, String?> changes,
+      required Map<int, bool> expectedLocks,
+      required Map<int, bool> lockChanges,
     });
 
 /// 지도에서는 현재 일차를, 공유 화면에서는 공유 범위 안의 일차를 연다.
@@ -124,7 +126,7 @@ class _DayEditorState extends State<_DayEditor> {
   int get startId => widget.trip.places[start].id;
   ModelTravel get draft =>
       widget.travel.copyWith(trips: [widget.trip.withVisitTimes(plan.values)]);
-  bool get dirty => !saved && plan.changes.isNotEmpty;
+  bool get dirty => !saved && plan.hasChanges;
 
   @override
   void initState() {
@@ -132,13 +134,30 @@ class _DayEditorState extends State<_DayEditor> {
     plan = DayTiming(widget.trip);
     start = widget.trip.places.indexWhere((p) => p.id == widget.startId);
     if (start < 0) start = 0;
-    if (widget.proposedTime != null) plan.setTime(startId, widget.proposedTime);
+    if (widget.proposedTime != null &&
+        widget.startId == startId &&
+        !plan.locked.contains(startId)) {
+      plan.setTime(startId, widget.proposedTime);
+    }
     if (start > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final target = _firstFocus.currentContext;
         if (target != null) Scrollable.ensureVisible(target, alignment: .35);
       });
     }
+  }
+
+  String? proposedLockTime(int id) {
+    final proposed = widget.proposedTime;
+    if (id != widget.startId ||
+        visitMinutes(proposed) == null ||
+        plan.originalLocks[id] != true ||
+        !plan.locked.contains(id) ||
+        plan.values[id] != plan.original[id] ||
+        plan.values[id] == proposed) {
+      return null;
+    }
+    return proposed;
   }
 
   void edit(bool success) {
@@ -184,16 +203,20 @@ class _DayEditorState extends State<_DayEditor> {
   }
 
   Future<void> persist({bool revert = false}) async {
-    if (busy || plan.changes.isEmpty) return;
+    if (busy || !plan.hasChanges) return;
+    final changes = plan.changes;
+    final lockChanges = plan.lockChanges;
     if (revert) {
-      if (!await confirm(l.timingRevertCheck, l.timingRevert)) return;
-    } else if (scheduleConflictsOf(draft).isNotEmpty) {
+      final accepted = lockChanges.isEmpty
+          ? await confirm(l.timingRevertCheck, l.timingRevert)
+          : await confirm(l.timingRestoreAllCheck, l.timingRestoreAll);
+      if (!accepted) return;
+    } else if (changes.isNotEmpty && scheduleConflictsOf(draft).isNotEmpty) {
       if (!await confirm(l.timingConflict, l.save)) return;
     }
     if (!mounted) return;
     setState(() => busy = true);
     try {
-      final changes = plan.changes;
       await widget.onSave(
         travelId: widget.travel.id,
         tripId: widget.trip.id,
@@ -201,11 +224,18 @@ class _DayEditorState extends State<_DayEditor> {
         changes: revert
             ? {for (final id in changes.keys) id: plan.original[id]}
             : changes,
+        expectedLocks: revert ? plan.savedLocks : plan.originalLocks,
+        lockChanges: revert
+            ? {for (final id in lockChanges.keys) id: plan.originalLocks[id]!}
+            : lockChanges,
       );
       if (!mounted) return;
       if (revert) {
         plan = DayTiming(widget.trip);
-        showAppSnackBar(context, l.timingRestored);
+        showAppSnackBar(
+          context,
+          lockChanges.isEmpty ? l.timingRestored : l.timingRestoredAll,
+        );
       }
       saved = !revert;
     } catch (error) {
@@ -289,8 +319,7 @@ class _DayEditorState extends State<_DayEditor> {
                   ),
                   IconButton(
                     tooltip: l.timingReset,
-                    onPressed:
-                        !busy && (changes.isNotEmpty || plan.locked.isNotEmpty)
+                    onPressed: !busy && plan.canReset
                         ? () => setState(plan.reset)
                         : null,
                     icon: const Icon(CupertinoIcons.arrow_counterclockwise),
@@ -306,6 +335,7 @@ class _DayEditorState extends State<_DayEditor> {
                     travel: widget.travel,
                     trip: trip,
                     changes: changes,
+                    lockChanges: plan.lockChanges,
                     labelOverrides: widget.labelOverrides,
                     onRevert: () => persist(revert: true),
                     onDone: close,
@@ -342,40 +372,7 @@ class _DayEditorState extends State<_DayEditor> {
                               ),
                               const SizedBox(height: AppSpacing.l),
                               ScheduleWarning(travel: draft),
-                              for (final (index, place) in trip.places.indexed)
-                                Padding(
-                                  key: place.id == widget.startId
-                                      ? _firstFocus
-                                      : null,
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.s,
-                                  ),
-                                  child: _TimeRow(
-                                    number: index + 1,
-                                    id: place.id,
-                                    label:
-                                        (widget.labelOverrides[place.id]
-                                                ?.trim()
-                                                .isNotEmpty ??
-                                            false)
-                                        ? widget.labelOverrides[place.id]!
-                                              .trim()
-                                        : place.userGivenName ??
-                                              l.placeLabel(index + 1),
-                                    original: plan.original[place.id],
-                                    value: plan.values[place.id],
-                                    selected: start == index,
-                                    locked: plan.locked.contains(place.id),
-                                    onSelect: () =>
-                                        setState(() => start = index),
-                                    onTime: () => pick(place.id),
-                                    onClear: () =>
-                                        edit(plan.setTime(place.id, null)),
-                                    onLock: () => setState(
-                                      () => plan.toggleLock(place.id),
-                                    ),
-                                  ),
-                                ),
+                              _timeTable(trip),
                             ],
                           ),
                         ),
@@ -389,7 +386,45 @@ class _DayEditorState extends State<_DayEditor> {
     );
   }
 
+  Widget _timeTable(ModelTrip trip) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: Column(
+        children: [
+          for (final (index, place) in trip.places.indexed)
+            _TimeRow(
+              key: place.id == widget.startId ? _firstFocus : null,
+              number: index + 1,
+              id: place.id,
+              label:
+                  (widget.labelOverrides[place.id]?.trim().isNotEmpty ?? false)
+                  ? widget.labelOverrides[place.id]!.trim()
+                  : place.userGivenName ?? l.placeLabel(index + 1),
+              original: plan.original[place.id],
+              value: plan.values[place.id],
+              selected: start == index,
+              locked: plan.locked.contains(place.id),
+              proposal: proposedLockTime(place.id),
+              onApplyProposal: (time) =>
+                  edit(plan.replaceLockedTime(place.id, time)),
+              onSelect: () => setState(() => start = index),
+              onTime: () => pick(place.id),
+              onClear: () => edit(plan.setTime(place.id, null)),
+              onLock: () => setState(() => plan.toggleLock(place.id)),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _controls(int count) {
+    final hasLocks = plan.lockChanges.isNotEmpty;
+    final saveLabel = switch ((count > 0, hasLocks)) {
+      (true, true) => l.timingSaveAll,
+      (true, false) => l.timingSave(count),
+      (false, true) => l.timingLocksSave,
+      (false, false) => l.save,
+    };
     final active = plan.values.entries
         .skip(start)
         .where((e) => !plan.locked.contains(e.key));
@@ -454,10 +489,13 @@ class _DayEditorState extends State<_DayEditor> {
                 for (final n in [-30, -10, 10, 30]) ...[
                   if (n != -30) const SizedBox(width: AppSpacing.xs),
                   Expanded(
-                    child: WeakButton(
-                      label: n > 0 ? l.meetingAdjust(n) : l.timingShift(n),
-                      isSmall: true,
-                      onPressed: () => edit(plan.shift(startId, n)),
+                    child: SizedBox(
+                      height: AppSizes.touchTarget,
+                      child: WeakButton(
+                        label: n > 0 ? l.meetingAdjust(n) : l.timingShift(n),
+                        isSmall: true,
+                        onPressed: () => edit(plan.shift(startId, n)),
+                      ),
                     ),
                   ),
                 ],
@@ -466,8 +504,8 @@ class _DayEditorState extends State<_DayEditor> {
           ],
           const SizedBox(height: AppSpacing.s),
           PrimaryButton(
-            label: count == 0 ? l.save : l.timingSave(count),
-            onPressed: count == 0 ? null : () => persist(),
+            label: saveLabel,
+            onPressed: count > 0 || hasLocks ? () => persist() : null,
             isLoading: busy,
           ),
         ],
@@ -478,6 +516,7 @@ class _DayEditorState extends State<_DayEditor> {
 
 class _TimeRow extends StatelessWidget {
   const _TimeRow({
+    super.key,
     required this.number,
     required this.id,
     required this.label,
@@ -485,6 +524,8 @@ class _TimeRow extends StatelessWidget {
     required this.original,
     required this.selected,
     required this.locked,
+    required this.proposal,
+    required this.onApplyProposal,
     required this.onSelect,
     required this.onTime,
     required this.onLock,
@@ -492,8 +533,9 @@ class _TimeRow extends StatelessWidget {
   });
   final int number, id;
   final String label;
-  final String? value, original;
+  final String? value, original, proposal;
   final bool selected, locked;
+  final ValueChanged<String> onApplyProposal;
   final VoidCallback onSelect, onTime, onLock, onClear;
 
   @override
@@ -501,6 +543,10 @@ class _TimeRow extends StatelessWidget {
     final c = AppColors.of(context);
     final l = AppLocalizations.of(context);
     final changed = original != value;
+    final skipEmpty = value == null && locked;
+    final lockTooltip = value == null
+        ? (locked ? l.timingIncludeEmpty : l.timingSkipEmpty)
+        : (locked ? l.timingUnlock : l.timingLock);
     final place = Semantics(
       selected: selected,
       button: true,
@@ -515,19 +561,15 @@ class _TimeRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 26,
+              SizedBox(
+                width: 20,
                 height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? c.ink : c.bgDeep,
-                  shape: BoxShape.circle,
-                ),
                 child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Text(
                     '$number',
                     style: AppTextStyles.badgeNumber.copyWith(
-                      color: selected ? c.onInk : c.ink,
+                      color: selected ? c.coralText : c.inkMuted,
                     ),
                   ),
                 ),
@@ -545,7 +587,11 @@ class _TimeRow extends StatelessWidget {
                     ),
                     if (selected || locked)
                       Text(
-                        locked ? l.timingFixed : l.timingSelect,
+                        skipEmpty
+                            ? l.timingSkipped
+                            : locked
+                            ? l.timingFixed
+                            : l.timingSelect,
                         style: AppTextStyles.caption.copyWith(color: c.inkSub),
                       ),
                   ],
@@ -556,37 +602,49 @@ class _TimeRow extends StatelessWidget {
         ),
       ),
     );
+    final timeSize = MediaQuery.textScalerOf(context).scale(15);
     final controls = <Widget>[
       Tooltip(
         message: l.timingSet,
         child: TextButton(
           key: ValueKey('timing-time-$id'),
           onPressed: locked ? null : onTime,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (changed)
-                Text(
-                  original ?? l.visitTimeNotSet,
-                  style: AppTextStyles.caption.copyWith(
-                    color: c.inkSub,
-                    decoration: TextDecoration.lineThrough,
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.all(AppSpacing.s),
+          ),
+          // 시각과 '미정'의 글자 수가 달라도 잠금 버튼 옆의 같은 열을 쓴다.
+          child: SizedBox(
+            width: timeSize * 3.6,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (changed)
+                  Text(
+                    original ?? l.visitTimeNotSet,
+                    style: AppTextStyles.caption.copyWith(
+                      color: c.inkSub,
+                      decoration: TextDecoration.lineThrough,
+                    ),
                   ),
+                Text(
+                  value ?? l.visitTimeNotSet,
+                  style: value == null
+                      ? AppTextStyles.subStrong.copyWith(
+                          color: changed ? c.coralText : c.inkMuted,
+                        )
+                      : AppTextStyles.monoChip.copyWith(
+                          fontSize: 15,
+                          color: changed ? c.coralText : c.ink,
+                        ),
                 ),
-              Text(
-                value ?? l.visitTimeNotSet,
-                style: AppTextStyles.monoChip.copyWith(
-                  fontSize: 15,
-                  color: changed ? c.coral : c.ink,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
       IconButton(
         key: ValueKey('timing-lock-$id'),
-        tooltip: locked ? l.timingUnlock : l.timingLock,
+        tooltip: lockTooltip,
         onPressed: onLock,
         icon: Icon(
           locked ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
@@ -609,35 +667,47 @@ class _TimeRow extends StatelessWidget {
         const SizedBox(width: 48),
     ];
     return Material(
-      clipBehavior: Clip.antiAlias,
       color: selected ? c.coralWeak : c.ticket,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        side: BorderSide(
-          color: selected ? c.coral : c.line,
-          width: selected ? 1.5 : 1,
+      shape: Border(
+        left: BorderSide(
+          color: selected ? c.coral : Colors.transparent,
+          width: 3,
         ),
+        top: number == 1
+            ? BorderSide.none
+            : BorderSide(color: c.line, width: 0.7),
       ),
       child: LayoutBuilder(
         builder: (context, bounds) {
-          final largeText = MediaQuery.textScalerOf(context).scale(15);
-          if (bounds.maxWidth < 135 + 12 * largeText) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                place,
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: controls,
-                ),
-              ],
-            );
-          }
-          return Row(
+          final row = bounds.maxWidth < 135 + 12 * timeSize
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    place,
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: controls,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: place),
+                    ...controls,
+                  ],
+                );
+          if (proposal == null) return row;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: place),
-              ...controls,
+              row,
+              TextButton.icon(
+                key: ValueKey('timing-proposal-$id'),
+                onPressed: () => onApplyProposal(proposal!),
+                icon: const Icon(CupertinoIcons.lock_fill, size: AppSizes.icon),
+                label: Text(l.timingLockProposal(proposal!)),
+              ),
             ],
           );
         },

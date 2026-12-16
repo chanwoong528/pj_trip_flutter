@@ -102,15 +102,23 @@ class BotSheetSharePreview extends HookWidget {
             required tripId,
             required expected,
             required changes,
+            required expectedLocks,
+            required lockChanges,
           }) async {
             await onSaveTimes!(
               travelId: travelId,
               tripId: tripId,
               expected: expected,
               changes: changes,
+              expectedLocks: expectedLocks,
+              lockChanges: lockChanges,
             );
             if (!context.mounted) return;
-            final updated = current.value.withDayTimes(tripId, changes);
+            final updated = current.value.withDayTimes(
+              tripId,
+              changes,
+              locks: lockChanges,
+            );
             current.value = updated;
             if (selectedDay.value?.id == tripId) {
               selectedDay.value = updated.trips.firstWhere(
@@ -263,6 +271,7 @@ class BotSheetSharePreview extends HookWidget {
               children: [
                 if (saveTimes != null)
                   TextButton.icon(
+                    style: AppButtonStyles.tool(colors),
                     icon: const Icon(CupertinoIcons.clock, size: AppSizes.icon),
                     label: Text(l10n.dayTiming),
                     onPressed: () {
@@ -276,6 +285,7 @@ class BotSheetSharePreview extends HookWidget {
                     },
                   ),
                 TextButton.icon(
+                  style: AppButtonStyles.tool(colors),
                   icon: const Icon(
                     CupertinoIcons.person_2,
                     size: AppSizes.icon,
@@ -292,6 +302,7 @@ class BotSheetSharePreview extends HookWidget {
                   },
                 ),
                 TextButton.icon(
+                  style: AppButtonStyles.tool(colors),
                   icon: const Icon(CupertinoIcons.photo, size: AppSizes.icon),
                   label: Text(l10n.itineraryCards),
                   onPressed: () {
@@ -755,6 +766,7 @@ class _PreviewBox extends StatelessWidget {
         color: colors.ticket,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: colors.line),
+        boxShadow: AppShadows.subtle,
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.l),
@@ -763,7 +775,10 @@ class _PreviewBox extends StatelessWidget {
           child: SelectableText(
             text,
             key: const ValueKey('share-preview-text'),
-            style: AppTextStyles.subRegular.copyWith(color: colors.ink),
+            style: AppTextStyles.subRegular.copyWith(
+              color: colors.ink,
+              height: 1.52,
+            ),
           ),
         ),
       ),

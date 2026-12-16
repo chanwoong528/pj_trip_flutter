@@ -1,4 +1,8 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -391,6 +395,81 @@ void main() {
     );
   });
 
+  testWidgets('공유 영역에 뒷장의 색 띠와 여행명이 함께 보인다', (tester) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(key: key, child: _app(_fiveTravels)),
+    );
+    await tester.pumpAndSettle();
+    final front = tester.getRect(_cardOf(5));
+    await tester.drag(_cardOf(5), const Offset(110, 0));
+    await tester.pumpAndSettle();
+    final back = tester.getRect(_cardOf(4));
+    final button = tester.getRect(find.widgetWithText(TextButton, '공유'));
+    final title = tester.getRect(find.text('여행 4'));
+    final x = back.left.round() + 9;
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final data = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        int pixel(int x, int y) => data.getUint32(4 * (image.width * y + x));
+        // 앞 티켓 윗변의 위·아래가 같은 뒷장 머리 띠다. 그 아래는 종이색이다.
+        final top = front.top.round();
+        final band = pixel(x, top - 4);
+        expect(pixel(x, top + 8), band);
+        expect(pixel(x, top + 40), isNot(band));
+        // 같은 색의 빈 사각형으로 대체하는 회귀도 실제 렌더링에서 검출한다.
+        final ink = [
+          for (var y = title.top.ceil(); y < title.bottom.floor(); y++)
+            for (var i = title.left.ceil(); i < button.right.floor(); i++)
+              if (pixel(i, y) != band) pixel(i, y),
+        ];
+        expect(ink, isNotEmpty);
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+
+  testWidgets('공유를 열고 덱을 넘긴 뒤 다른 여행을 밀면 버튼이 겹치지 않는다', (tester) async {
+    await _pumpDeck(tester, textScale: 1.5);
+    await _dragDeck(tester, -_cardExtent() * .9);
+    expect(_frontTravelId(tester), 4);
+    await tester.drag(_cardOf(4), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('공유').hitTestable(), findsOneWidget);
+    await _dragDeck(tester, _cardExtent() * .9);
+    expect(_frontTravelId(tester), 5);
+    expect(find.text('공유'), findsNothing);
+    await tester.drag(_cardOf(5), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('공유'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('공유 글자를 누르면 원만 내려가고 취소하면 미리 보기 없이 돌아온다', (tester) async {
+    await _pumpDeck(tester);
+    await tester.drag(_cardOf(5), const Offset(120, 0));
+    await tester.pumpAndSettle();
+
+    final icon = find.byIcon(CupertinoIcons.share);
+    final label = find.text('공유');
+    final restingCenter = tester.getCenter(icon);
+    final labelCenter = tester.getCenter(label);
+    final press = await tester.startGesture(labelCenter);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(icon).dy, greaterThan(restingCenter.dy));
+    expect(tester.getCenter(label), labelCenter);
+    await press.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(icon), restingCenter);
+    expect(find.text('보내기 전에 확인'), findsNothing);
+  });
+
   testWidgets('앞 카드를 오른쪽으로 밀어 공유하면 공유 미리 보기가 열린다', (tester) async {
     await _pumpDeck(tester);
 
@@ -438,6 +517,30 @@ void main() {
     ]);
     expect(_frontTravelId(tester), 1);
     semantics.dispose();
+  });
+
+  testWidgets('해가 바뀌는 긴 날짜도 앞 티켓의 폭을 줄이지 않는다', (tester) async {
+    final trip = ModelTravel(
+      id: 12,
+      travelName: '새해 부산 여행',
+      placeName: '부산',
+      lat: 35.18,
+      lng: 129.08,
+      startDate: DateTime(DateTime.now().year + 1, 12, 31),
+      trips: const [
+        ModelTrip(id: 1, travelId: 12, tripName: '', tripOrder: 1),
+        ModelTrip(id: 2, travelId: 12, tripName: '', tripOrder: 2),
+      ],
+    );
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpWidget(_app([trip, _travel(5)], textScale: 1.5));
+    await tester.pumpAndSettle();
+    final date = find.textContaining('12월 31일');
+    expect(date, findsOneWidget);
+    final ticket = tester.getRect(_cardOf(trip.id));
+    expect(ticket.width, closeTo(280, 0.5));
+    expect(ticket.contains(tester.getCenter(date)), isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('텍스트 1.5배에서도 덱 카드가 넘치지 않는다', (tester) async {

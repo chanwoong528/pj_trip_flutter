@@ -727,6 +727,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get photoShare => '사진 공유';
 
   @override
+  String get photoShareTitle => '사진 공유';
+
+  @override
+  String get photoSelectAll => '전체 선택';
+
+  @override
+  String get photoDeselectAll => '전체 해제';
+
+  @override
+  String photoShareCount(int count) {
+    return '사진 $count장 공유하기';
+  }
+
+  @override
+  String photoShareMissing(int index) {
+    return '$index번째 사진을 열 수 없어요. 이 사진을 빼고 다시 시도해 주세요.';
+  }
+
+  @override
+  String get photoShareError => '공유창을 열지 못했어요. 다시 시도해 주세요.';
+
+  @override
   String get placeCategory => '분류';
 
   @override
@@ -938,7 +960,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get timingPickDay => '조정할 일차를 선택하세요';
 
   @override
-  String get timingHint => '장소를 눌러 시작점을 고르고, 예약 시간은 자물쇠로 고정하세요.';
+  String get timingHint => '조정을 시작할 장소를 누르세요. 예약 시간을 고정하고 저장하면 다음 조정에도 유지돼요.';
 
   @override
   String get timingUndo => '한 단계 취소';
@@ -947,7 +969,63 @@ class AppLocalizationsKo extends AppLocalizations {
   String get timingReset => '처음으로 되돌리기';
 
   @override
-  String get timingLock => '이번 조정에서 시간 고정';
+  String get timingLock => '시간 고정';
+
+  @override
+  String get timingSkipEmpty => '이번 채우기에서 제외';
+
+  @override
+  String get timingIncludeEmpty => '빈 시간 채우기에 포함';
+
+  @override
+  String get timingSkipped => '채우기 제외';
+
+  @override
+  String get timingLockSaved => '시간 고정 설정을 저장했어요';
+
+  @override
+  String get timingLocksSave => '시간 고정 설정 저장';
+
+  @override
+  String get timingSaveAll => '시간과 고정 설정 저장';
+
+  @override
+  String get timingDetailLock => '시간표를 조정해도 이 시간은 유지돼요. 시간을 지우면 고정도 풀려요.';
+
+  @override
+  String get timingRestoreAll => '저장 전 상태로 복원';
+
+  @override
+  String get timingRestoreAllCheck =>
+      '이번에 저장한 시간과 고정 설정을 되돌릴까요? 이미 보낸 공지는 변경되지 않아요.';
+
+  @override
+  String get timingRestoredAll => '저장 전 상태로 복원했어요.';
+
+  @override
+  String timingLockProposal(String time) {
+    return '공지 시간으로 고정 · $time';
+  }
+
+  @override
+  String get mapPickStop => '갈 곳 선택';
+
+  @override
+  String get mapNextStop => '다음';
+
+  @override
+  String mapUntimedBetween(int count) {
+    return '사이에 미정 $count곳';
+  }
+
+  @override
+  String get mapConnect => '위치 연결';
+
+  @override
+  String get mapTimeLocked => '고정된 시간';
+
+  @override
+  String get mapChangeStop => '장소 바꾸기';
 
   @override
   String get timingUnlock => '시간 고정 해제';

@@ -275,7 +275,7 @@ class _RoutePreviewState extends State<_RoutePreview> {
                         Text(
                           _distance(after),
                           style: AppTextStyles.title.copyWith(
-                            color: colors.coral,
+                            color: colors.coralText,
                           ),
                         ),
                       ],
@@ -286,7 +286,7 @@ class _RoutePreviewState extends State<_RoutePreview> {
                     Text(
                       l.routeShorter(_distance(before - after)),
                       style: AppTextStyles.headline.copyWith(
-                        color: colors.coral,
+                        color: colors.coralText,
                       ),
                     ),
                   ] else if (order.length > 2)
@@ -427,14 +427,14 @@ class _RoutePreviewState extends State<_RoutePreview> {
                           Text(
                             l.routeFrom(original + 1),
                             style: AppTextStyles.subStrong.copyWith(
-                              color: colors.coral,
+                              color: colors.coralText,
                             ),
                           ),
                         if (missing)
                           Text(
                             l.routeCheck,
                             style: AppTextStyles.subStrong.copyWith(
-                              color: colors.coral,
+                              color: colors.coralText,
                             ),
                           ),
                       ],

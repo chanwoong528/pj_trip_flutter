@@ -59,6 +59,7 @@ const _trip = ModelTrip(
 Future<void> _open(
   WidgetTester tester, {
   bool narrow = false,
+  Map<int, bool> lockChanges = const {},
   Future<void> Function()? onRevert,
   VoidCallback? onDone,
 }) async {
@@ -88,6 +89,7 @@ Future<void> _open(
               trips: const [_trip],
             ),
             trip: _trip,
+            lockChanges: lockChanges,
             changes: const {
               4: null,
               3: '12:30',
@@ -136,7 +138,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
     });
-    await _open(tester);
+    await _open(tester, lockChanges: {1: true});
+    expect(find.text('1. 변경 없음 · 09:00 · 시간 고정'), findsOneWidget);
     expect(find.text('시간표를 저장했어요'), findsOneWidget);
     final day = formatTripLabel(
       dayLabel: '2일차',
@@ -161,6 +164,18 @@ void main() {
     expect(shared?.arguments['originWidth'], greaterThan(0));
     expect(shared?.arguments['originHeight'], greaterThan(0));
     expect(_preview(tester), preview);
+  });
+
+  testWidgets('작은 화면에서 고정 설정과 시간 변경을 별도로 표시하고 고정만 바뀐 장소를 공유에서 뺀다', (
+    tester,
+  ) async {
+    await _open(tester, narrow: true, lockChanges: {1: true, 2: false});
+    expect(find.textContaining('09:00 · Lock time'), findsOneWidget);
+    expect(find.textContaining('10:40 · Unlock time'), findsOneWidget);
+    expect(_preview(tester), isNot(contains('변경 없음')));
+    expect(_preview(tester), isNot(contains('Unlock time')));
+    expect(find.text('Restore previous settings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('공유 창이 열리지 않아도 저장 결과가 남고 다시 공유할 수 있다', (tester) async {

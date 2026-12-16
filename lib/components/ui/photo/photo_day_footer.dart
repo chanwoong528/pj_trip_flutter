@@ -18,7 +18,7 @@ const double _textButtonInset = AppSpacing.m;
 
 /// 일차 장소 목록 끝의 사진 섹션.
 ///
-/// 머리("PHOTOS · N" + [사진 넣기]) → 복구 상태(고르지 않은 사진·사진첩 저장 실패) → 사진 줄.
+/// 머리("PHOTOS · N" + [공유] [사진 넣기]) → 복구 상태(고르지 않은 사진·사진첩 저장 실패) → 사진 줄.
 /// 사진도 초안도 없으면 머리만 보여 준다.
 class PhotoDayFooter extends ConsumerStatefulWidget {
   const PhotoDayFooter({super.key, required this.day, this.onJournal});
@@ -75,6 +75,9 @@ class _PhotoDayFooterState extends ConsumerState<PhotoDayFooter> {
           _PhotoSectionHeader(
             onJournal: _isBusy ? null : widget.onJournal,
             photoCount: photos.length,
+            onSharePhotos: _isBusy
+                ? null
+                : () => openPhotoShare(context, day, photos),
             onAddPhotos: _isBusy
                 ? null
                 : () => _runExclusively(() => startAddPhotos(context, day)),
@@ -140,16 +143,18 @@ class _PhotoDayFooterState extends ConsumerState<PhotoDayFooter> {
   }
 }
 
-/// 섹션 머리: 왼쪽 모노 라벨("PHOTOS · N" 또는 "PHOTOS"), 오른쪽 [사진 넣기] 글자 버튼.
+/// 확정 사진이 있을 때만 [공유]를 표시한다. 큰 글자에서는 버튼이 다음 줄로 흐른다.
 class _PhotoSectionHeader extends StatelessWidget {
   const _PhotoSectionHeader({
     required this.onJournal,
     required this.photoCount,
+    required this.onSharePhotos,
     required this.onAddPhotos,
   });
 
   final int photoCount;
   final VoidCallback? onJournal;
+  final VoidCallback? onSharePhotos;
   final VoidCallback? onAddPhotos;
 
   @override
@@ -159,50 +164,85 @@ class _PhotoSectionHeader extends StatelessWidget {
     final label = photoCount > 0
         ? l10n.photoStripLabel(photoCount)
         : l10n.photoSectionLabel;
+    final width = MediaQuery.sizeOf(context).width;
+    final scaler = MediaQuery.textScalerOf(context);
+    final compact = photoCount > 0 && onJournal != null;
+    final inset = compact ? AppSpacing.s : _textButtonInset;
+
+    Widget action({
+      required IconData icon,
+      required String text,
+      required VoidCallback? onPressed,
+      required double minLabelWidth,
+      String? tooltip,
+    }) {
+      if (width < scaler.scale(minLabelWidth)) {
+        return IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip ?? text,
+          icon: Icon(icon),
+        );
+      }
+      final button = TextButton.icon(
+        onPressed: onPressed,
+        style: compact
+            ? TextButton.styleFrom(
+                padding: EdgeInsets.all(inset),
+                textStyle: AppTextStyles.subStrong,
+              )
+            : null,
+        icon: Icon(icon),
+        label: Text(text),
+      );
+      return tooltip == null
+          ? button
+          : Tooltip(message: tooltip, child: button);
+    }
 
     return Padding(
-      padding: const EdgeInsets.only(
+      padding: EdgeInsets.only(
         left: AppSpacing.screen,
-        right: AppSpacing.screen - _textButtonInset,
+        right: AppSpacing.screen - inset,
       ),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                label,
-                style: AppTextStyles.monoLabel.copyWith(color: colors.inkMuted),
-              ),
+          Semantics(
+            header: true,
+            child: Text(
+              label,
+              style: AppTextStyles.monoLabel.copyWith(color: colors.inkMuted),
             ),
           ),
-          if (onJournal != null)
-            if (MediaQuery.sizeOf(context).width <
-                MediaQuery.textScalerOf(context).scale(350))
-              IconButton(
-                onPressed: onJournal,
-                tooltip: l10n.journalName,
-                icon: const Icon(CupertinoIcons.book),
-              )
-            else
-              TextButton.icon(
-                onPressed: onJournal,
-                icon: const Icon(CupertinoIcons.book),
-                label: Text(l10n.journalShort),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (onJournal != null)
+                action(
+                  icon: CupertinoIcons.book,
+                  text: l10n.journalShort,
+                  tooltip: l10n.journalName,
+                  onPressed: onJournal,
+                  minLabelWidth: 350,
+                ),
+              if (photoCount > 0)
+                action(
+                  icon: CupertinoIcons.share,
+                  text: l10n.share,
+                  tooltip: l10n.photoShareTitle,
+                  onPressed: onSharePhotos,
+                  minLabelWidth: 220,
+                ),
+              action(
+                icon: CupertinoIcons.camera,
+                text: l10n.photoAdd,
+                onPressed: onAddPhotos,
+                minLabelWidth: 245,
               ),
-          if (MediaQuery.sizeOf(context).width <
-              MediaQuery.textScalerOf(context).scale(245))
-            IconButton(
-              onPressed: onAddPhotos,
-              icon: const Icon(CupertinoIcons.camera),
-              tooltip: l10n.photoAdd,
-            )
-          else
-            TextButton.icon(
-              onPressed: onAddPhotos,
-              icon: const Icon(CupertinoIcons.camera),
-              label: Text(l10n.photoAdd),
-            ),
+            ],
+          ),
         ],
       ),
     );

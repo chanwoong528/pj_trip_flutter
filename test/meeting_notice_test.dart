@@ -232,6 +232,8 @@ void main() {
             required tripId,
             required expected,
             required changes,
+            required expectedLocks,
+            required lockChanges,
           }) async {
             expect(travelId, 1);
             expect(tripId, 3);
@@ -271,6 +273,59 @@ void main() {
     expect(pages.last.stops.last.time, '12:30');
   });
 
+  testWidgets('고정만 저장해도 공지 초안은 남고 다시 연 시간표는 최신 고정을 사용한다', (tester) async {
+    final travel = _trip.withDayTimes(
+      3,
+      {3: '11:30', 4: '12:00'},
+      locks: {4: true},
+    );
+    var writes = 0;
+    await _open(
+      tester,
+      travel: travel,
+      onSaveTimes:
+          ({
+            required travelId,
+            required tripId,
+            required expected,
+            required changes,
+            required expectedLocks,
+            required lockChanges,
+          }) async {
+            expect(expected, {3: '11:30', 4: '12:00'});
+            expect(expectedLocks, {3: writes == 1, 4: true});
+            if (writes++ == 0) {
+              expect(changes, isEmpty);
+              expect(lockChanges, {3: true});
+            } else {
+              expect(changes, {4: '12:30'});
+              expect(lockChanges, {4: true});
+            }
+          },
+    );
+    await _tap(tester, find.text('3일차'));
+    await _tap(tester, find.text('집합 공지'));
+    await _tap(tester, _key('meeting-stop-4'));
+    await _tap(tester, find.text('+30분'));
+    await _tap(tester, find.text('시간표에도 반영'));
+    await _tap(tester, _key('timing-lock-3'));
+    await _tap(tester, find.text('시간 고정 설정 저장'));
+    expect(_key('timing-preview'), findsNothing);
+    await _tap(tester, find.text('완료'));
+    expect(_preview(tester), contains('12:30'));
+    await _tap(tester, find.text('시간표에도 반영'));
+    await _tap(tester, find.text('공지 시간으로 고정 · 12:30'));
+    await _tap(tester, find.text('시간과 고정 설정 저장'));
+    expect(_preview(tester, 'timing-preview'), isNot(contains('고정')));
+    await _tap(tester, find.text('완료'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final preview = _preview(tester, 'share-preview-text');
+    expect(preview, contains('12:30 부산역'));
+    expect(preview, isNot(contains('고정')));
+    expect(writes, 2);
+  });
+
   testWidgets('다음 날의 집합 공지가 같은 날 시각을 덮어쓰지 않는다', (tester) async {
     await _open(
       tester,
@@ -281,6 +336,8 @@ void main() {
             required tripId,
             required expected,
             required changes,
+            required expectedLocks,
+            required lockChanges,
           }) async => fail('다음 날은 공지 전용'),
     );
     await _tap(tester, find.text('+10분'));

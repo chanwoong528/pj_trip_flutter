@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:pj_trip/constant/app_theme.dart';
 
-/// 화면의 주 행동. 높이 56, 반경 16, primary 배경.
-/// 접근성·테스트에서 주 버튼으로 찾을 수 있게 [ElevatedButton](그림자 0)을 쓴다.
+/// 화면의 주 행동. 높이 56인 [ElevatedButton].
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -37,7 +36,7 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-/// primaryWeak 배경 + primary 글자. [isSmall]이면 높이 34(목록 행 끝 버튼).
+/// 보조 버튼. [isSmall]이면 높이 34(목록 행 끝 버튼).
 class WeakButton extends StatelessWidget {
   const WeakButton({
     super.key,
@@ -140,7 +139,7 @@ class DialogButtonRow extends StatelessWidget {
   }
 }
 
-/// 입력칸 위 라벨(13/500 textSub)과 입력칸.
+/// 입력칸 위 라벨과 입력칸.
 class FieldLabel extends StatelessWidget {
   const FieldLabel({super.key, required this.label, required this.child});
 

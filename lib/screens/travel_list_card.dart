@@ -77,6 +77,8 @@ class TravelListCard extends ConsumerWidget {
               required tripId,
               required expected,
               required changes,
+              required expectedLocks,
+              required lockChanges,
             }) async {
               await container
                   .read(travelRepositoryProvider)
@@ -85,6 +87,8 @@ class TravelListCard extends ConsumerWidget {
                     tripId: tripId,
                     expected: expected,
                     changes: changes,
+                    expectedLocks: expectedLocks,
+                    lockChanges: lockChanges,
                   );
               container.invalidate(travelListProvider);
             },

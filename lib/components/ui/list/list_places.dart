@@ -132,6 +132,7 @@ class _PlaceTile extends StatelessWidget {
     final rowLabel = [
       placeViewCategoryLabel(view, l10n),
       if (visitTime != null) _spokenVisitTime(visitTime, l10n),
+      if (place.timeLocked) l10n.mapTimeLocked,
       title,
     ].join(', ');
 
@@ -181,17 +182,25 @@ class _PlaceTile extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (place.timeLocked) ...[
+                                    Icon(
+                                      CupertinoIcons.lock_fill,
+                                      size: 15,
+                                      color: colors.inkSub,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                  ],
                                   Text(
                                     circledNumber(index + 1),
-                                    style: _titleStyle.copyWith(
-                                      color: colors.coral,
+                                    style: AppTextStyles.rowTitle.copyWith(
+                                      color: colors.coralText,
                                     ),
                                   ),
                                   const SizedBox(width: AppSpacing.xs),
                                   Flexible(
                                     child: Text(
                                       title,
-                                      style: _titleStyle.copyWith(
+                                      style: AppTextStyles.rowTitle.copyWith(
                                         color: colors.ink,
                                       ),
                                       maxLines: 2,
@@ -258,15 +267,6 @@ String _spokenVisitTime(String visitTime, AppLocalizations l10n) {
   if (minute == 0) return l10n.visitTimeSpokenHour('$hour');
   return l10n.visitTimeSpoken('$hour', parts[1]);
 }
-
-/// 타임라인 제목: Pretendard 15/600.
-const TextStyle _titleStyle = TextStyle(
-  fontFamily: kAppFontFamily,
-  fontSize: 15,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.3,
-  height: 1.3,
-);
 
 /// 원문자 번호가 있는 범위(①~⑳).
 const int _circledNumberMax = 20;

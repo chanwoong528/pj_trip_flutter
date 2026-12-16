@@ -3,14 +3,17 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/day_pill_row.dart';
 import 'package:pj_trip/components/ui/list/list_places.dart';
 import 'package:pj_trip/components/ui/photo/photo_jump.dart';
 import 'package:pj_trip/components/ui/photo/photo_day.dart';
 import 'package:pj_trip/components/ui/photo/photo_day_footer.dart';
+import 'package:pj_trip/components/ui/photo/photo_file_image.dart';
 import 'package:pj_trip/components/ui/photo/photo_thumbnails.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/app_database.dart';
@@ -23,6 +26,7 @@ import 'package:pj_trip/domain/place_provider.dart';
 import 'package:pj_trip/domain/place_view.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/screens/screen_photo_review.dart';
+import 'package:pj_trip/screens/screen_photo_share.dart';
 import 'package:pj_trip/screens/screen_photo_viewer.dart';
 import 'package:pj_trip/services/photo_platform.dart';
 import 'package:pj_trip/store/pods_photo.dart';
@@ -84,9 +88,26 @@ class _MemoryPhotoRepository extends PhotoRepository {
   final draftList = <ModelPhotoDraft>[];
   final confirmed = <String>[];
   final removedDrafts = <String>[];
+  String? missingPhoto;
 
   @override
-  Future<List<ModelPhoto>> photos(int tripId) async => [...photoList];
+  Future<List<ModelPhoto>> photos(int tripId) async =>
+      photoList.where((photo) => photo.tripId == tripId).toList();
+
+  @override
+  Future<List<File>> filesForShare(
+    int tripId,
+    List<ModelPhoto> selected,
+  ) async {
+    final files = <File>[];
+    for (final photo in selected) {
+      if (photo.id == missingPhoto || photo.tripId != tripId) {
+        throw PhotoShareUnavailable(photo.id);
+      }
+      files.add(File('/test/${photo.filePath}'));
+    }
+    return files;
+  }
 
   @override
   Future<List<ModelPhotoDraft>> drafts(int tripId) async => draftList
@@ -281,6 +302,59 @@ void main() {
       fresh.id,
     ]);
   });
+
+  test(
+    'sharing resolves confirmed JPEGs in order and rejects stale selections',
+    () async {
+      await add();
+      await add();
+      final pending = await repo.stage(
+        1,
+        input.path,
+        source: PhotoSource.picker,
+      );
+      final selected = await repo.photos(1);
+      expect(selected, hasLength(2));
+      final files = await repo.filesForShare(1, selected.reversed.toList());
+      expect(files.map((file) => file.path), [
+        for (final photo in selected.reversed) '${dir.path}/${photo.filePath}',
+      ]);
+      expect((await repo.drafts(1)).single.id, pending.id);
+      final unavailable = throwsA(isA<PhotoShareUnavailable>());
+      await expectLater(repo.filesForShare(2, selected), unavailable);
+      await db.update(
+        'photo',
+        {'trip_id': 2},
+        where: 'id = ?',
+        whereArgs: [selected.first.id],
+      );
+      await expectLater(repo.filesForShare(1, selected), unavailable);
+      expect(await files.last.exists(), isTrue);
+    },
+  );
+
+  test(
+    'a missing or empty file blocks a batch without changing the day',
+    () async {
+      await add();
+      await add();
+      final selected = await repo.photos(1);
+      final broken = await repo.file(selected.last.filePath);
+      final failure = throwsA(
+        isA<PhotoShareUnavailable>().having(
+          (error) => error.photoId,
+          'photoId',
+          selected.last.id,
+        ),
+      );
+      await broken.writeAsBytes([]);
+      await expectLater(repo.filesForShare(1, selected), failure);
+      await broken.delete();
+      await expectLater(repo.filesForShare(1, selected), failure);
+      expect(await repo.filesForShare(1, [selected.first]), hasLength(1));
+      expect(await repo.photos(1), hasLength(2));
+    },
+  );
 
   group('A1 discard keeps originals missing from the gallery', () {
     test('discard refuses an unsaved original', () async {
@@ -581,6 +655,213 @@ void main() {
     });
   });
 
+  group('day photo sharing', () {
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    setUpAll(() => initializeDateFormatting('ko'));
+
+    void mockShare(
+      WidgetTester tester,
+      Future<String> Function(MethodCall call) handler,
+    ) {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, handler);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<_MemoryPhotoRepository> openShare(WidgetTester tester) async {
+      final memory = _MemoryPhotoRepository(db)
+        ..photoList.addAll([_photo('a'), _photo('b'), _photo('c')])
+        ..draftList.add(_draft('pending'));
+      await tester.pumpWidget(_app(memory, const PhotoDayFooter(day: day)));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byTooltip('Share photos'));
+      expect(find.byType(ScreenPhotoShare), findsOneWidget);
+      expect(find.text('Day 1'), findsOneWidget);
+      expect(find.text('Share 3 photos'), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsNWidgets(3));
+      return memory;
+    }
+
+    testWidgets(
+      'shares only the checked JPEGs in day order and keeps the selection on cancel',
+      (tester) async {
+        final calls = <MethodCall>[];
+        mockShare(tester, (call) async {
+          calls.add(call);
+          return '';
+        });
+        final memory = await openShare(tester);
+        await tap(tester, find.bySemanticsLabel('Day 1 photo 2 of 3'));
+        await tap(tester, find.bySemanticsLabel('Day 1 photo 1 of 3'));
+        await tap(tester, find.bySemanticsLabel('Day 1 photo 1 of 3'));
+        expect(calls, isEmpty);
+        await tap(tester, find.text('Share 2 photos'));
+        expect(calls.single.method, 'share');
+        final args = calls.single.arguments as Map;
+        expect(args['paths'], ['/test/photos/a.jpg', '/test/photos/c.jpg']);
+        expect(args['mimeTypes'], ['image/jpeg', 'image/jpeg']);
+        expect(args['text'], isNull);
+        expect(args['subject'], isNull);
+        expect(args['originWidth'], greaterThan(0));
+        expect(args['originHeight'], greaterThan(0));
+        expect(find.text('Share 2 photos'), findsOneWidget);
+        expect(find.byIcon(Icons.check), findsNWidgets(2));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(memory.photoList.map((p) => p.id), ['a', 'b', 'c']);
+        expect(memory.draftList.single.isSelected, isTrue);
+        await tap(tester, find.byTooltip('Share photos'));
+        expect(find.text('Share 3 photos'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'none disables sharing, select all restores it and success returns to the day',
+      (tester) async {
+        final pending = Completer<String>();
+        final calls = <MethodCall>[];
+        mockShare(tester, (call) {
+          calls.add(call);
+          return pending.future;
+        });
+        await openShare(tester);
+        await tap(tester, find.text('Deselect all'));
+        expect(find.byIcon(Icons.check), findsNothing);
+        expect(
+          tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed,
+          isNull,
+        );
+        await tap(tester, find.text('Share 0 photos'));
+        expect(calls, isEmpty);
+        await tap(tester, find.text('Select all'));
+        await tester.tap(find.text('Share 3 photos'));
+        await tester.tap(find.text('Share 3 photos'));
+        await tester.pump();
+        expect(find.byType(CupertinoActivityIndicator), findsOneWidget);
+        expect(calls.single.arguments['paths'], hasLength(3));
+        pending.complete('shared');
+        await tester.pumpAndSettle();
+        expect(find.byType(ScreenPhotoShare), findsNothing);
+        expect(find.text('PHOTOS · 3'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a missing photo blocks the entire batch until deselected', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      mockShare(tester, (call) async {
+        calls.add(call);
+        return '';
+      });
+      final memory = await openShare(tester);
+      memory.missingPhoto = 'c';
+      await tap(tester, find.byKey(const ValueKey('a')));
+      await tap(tester, find.text('Share 2 photos'));
+      expect(find.textContaining('Can’t open photo 3'), findsOneWidget);
+      expect(calls, isEmpty);
+      await tap(tester, find.byKey(const ValueKey('c')));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Share 1 photo'));
+      expect(calls.single.arguments['paths'], ['/test/photos/b.jpg']);
+    });
+
+    testWidgets('platform failure keeps the selection available for retry', (
+      tester,
+    ) async {
+      var attempts = 0;
+      mockShare(tester, (call) async {
+        if (++attempts == 1) throw PlatformException(code: 'failed');
+        return 'shared';
+      });
+      await openShare(tester);
+      await tap(tester, find.byKey(const ValueKey('a')));
+      await tap(tester, find.text('Share 2 photos'));
+      expect(
+        find.textContaining('Couldn’t open the share sheet'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.check), findsNWidgets(2));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Share 2 photos'));
+      expect(attempts, 2);
+      expect(find.byType(ScreenPhotoShare), findsNothing);
+    });
+
+    testWidgets(
+      'narrow Korean dark mode shows only this day, with a full single photo',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final datedDay = PhotoDay(trip: day.trip, date: DateTime(2026, 6, 12));
+        final memory = _MemoryPhotoRepository(db)
+          ..photoList.addAll([
+            _photo('first'),
+            const ModelPhoto(
+              id: 'other',
+              tripId: 2,
+              filePath: 'photos/other.jpg',
+              sortOrder: 0,
+              createdAt: '',
+            ),
+          ]);
+        await tester.pumpWidget(
+          _app(
+            memory,
+            PhotoDayFooter(day: datedDay, onJournal: () {}),
+            locale: const Locale('ko'),
+            dark: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('PHOTOS · 1'), findsOneWidget);
+        expect(find.byTooltip('여행 일기').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('사진 넣기').hitTestable(), findsOneWidget);
+        await tap(tester, find.byTooltip('사진 공유'));
+        expect(find.text('1일차 · 6월 12일'), findsOneWidget);
+        expect(find.text('사진 1장 공유하기'), findsOneWidget);
+        final preview = tester.widget<PhotoFileImage>(
+          find.byType(PhotoFileImage),
+        );
+        expect(preview.fit, BoxFit.contain);
+        expect(preview.relativePath, 'photos/first.jpg');
+        await tap(tester, find.bySemanticsLabel('1일차 사진 1/1'));
+        expect(find.text('사진 0장 공유하기'), findsOneWidget);
+        await tap(tester, find.text('전체 선택'));
+        expect(find.text('사진 1장 공유하기'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('the original viewer still shares only the open photo', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      mockShare(tester, (call) async {
+        calls.add(call);
+        return 'shared';
+      });
+      final memory = _MemoryPhotoRepository(db)
+        ..photoList.addAll([_photo('first'), _photo('second')]);
+      await tester.pumpWidget(_app(memory, const PhotoDayFooter(day: day)));
+      await tester.pumpAndSettle();
+      await tap(tester, find.bySemanticsLabel('Day 1 photo 2 of 2'));
+      await tap(tester, find.byTooltip('Share photo'));
+      expect(calls.single.arguments['paths'], ['/test/photos/second.jpg']);
+      expect(find.byType(ScreenPhotoViewer), findsOneWidget);
+    });
+  });
+
   group('UI v4 day panel', () {
     const smallScreen = Size(375, 667);
     const largeTextScale = 1.5;
@@ -785,11 +1066,18 @@ void main() {
           -40,
           scrollable: placeListScrollable(),
         );
+        await tester.pumpAndSettle();
+        expect(find.text('Search places').hitTestable(), findsOneWidget);
         await tester.tap(find.text('Search places'));
         await tester.scrollUntilVisible(
           find.text('Drop a pin on the map'),
           40,
           scrollable: placeListScrollable(),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Drop a pin on the map').hitTestable(),
+          findsOneWidget,
         );
         await tester.tap(find.text('Drop a pin on the map'));
         expect(searchCount, 1);
@@ -807,6 +1095,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('PHOTOS'), findsOneWidget);
       expect(find.text('Add photos'), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.share), findsNothing);
       expect(find.byType(ListView), findsNothing, reason: 'no empty strip');
     });
 
@@ -825,6 +1114,7 @@ void main() {
       expect(find.text('Continue choosing'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       expect(find.text('Discard'), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.share), findsNothing);
       expect(find.byType(IconButton), findsNothing);
     });
 
@@ -902,7 +1192,12 @@ void main() {
   });
 }
 
-Widget _app(PhotoRepository repository, Widget home) {
+Widget _app(
+  PhotoRepository repository,
+  Widget home, {
+  Locale locale = const Locale('en'),
+  bool dark = false,
+}) {
   return ProviderScope(
     overrides: [
       photoRepositoryProvider.overrideWithValue(repository),
@@ -911,8 +1206,8 @@ Widget _app(PhotoRepository repository, Widget home) {
       ),
     ],
     child: MaterialApp(
-      theme: AppTheme.lightTheme,
-      locale: const Locale('en'),
+      theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(body: home),

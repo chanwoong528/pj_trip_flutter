@@ -16,20 +16,20 @@ const String kMonoFontFamily = 'IBMPlexMono';
 /// 테마 밖(지도 마커 비트맵처럼 Theme이 없는 곳)에서도 쓰는 원색 값.
 /// 라이트 토큰과 같은 값이다.
 abstract final class AppPalette {
-  static const Color coral = Color(0xFFE2553A);
-  static const Color coralDark = Color(0xFFFF7A5C);
-  static const Color ink = Color(0xFF1C2740);
-  static const Color paper = Color(0xFFF6F1E7);
-  static const Color lineStrong = Color(0xFFCFC5B0);
-  static const Color lineStrongDark = Color(0xFF3A4560);
-  static const Color danger = Color(0xFFD93A3A);
+  static const Color coral = Color(0xFFE45133);
+  static const Color coralDark = Color(0xFFFF906F);
+  static const Color ink = Color(0xFF172641);
+  static const Color paper = Color(0xFFF7F5EF);
+  static const Color lineStrong = Color(0xFFCBC9C0);
+  static const Color lineStrongDark = Color(0xFF47556B);
+  static const Color danger = Color(0xFFBE2C36);
   static const Color white = Color(0xFFFFFFFF);
   static const Color black = Color(0xFF000000);
 
   /// 그림자 색(ink 기반).
-  static const Color shadowInk = Color(0xFF1C2740);
+  static const Color shadowInk = ink;
 
-  // 장소 분류 색. 흰 아이콘을 올리므로 모두 흰색 대비 3:1 이상이다(먹거리 3.75, 나머지 4.9 이상).
+  // 장소 분류 색. 흰 아이콘을 올리므로 모두 흰색 대비 3:1 이상이다.
   // 지도는 다크 모드에서도 밝아서 라이트·다크 구분 없이 같은 색을 쓴다.
   static const Color categoryFood = coral;
   static const Color categoryDrink = Color(0xFF8A5A3B);
@@ -44,11 +44,11 @@ abstract final class AppPalette {
   // 모두 그 글자색과 대비 4.5:1 이상이다.
   static const List<Color> ticketHeadersLight = [
     ink, // 남색
-    Color(0xFF1F4E5A), // 청록
-    Color(0xFF45325E), // 자주
-    Color(0xFF2B4B3B), // 숲
-    Color(0xFF5E2B37), // 버건디
-    Color(0xFF2F4068), // 슬레이트 블루
+    Color(0xFF124F59), // 청록
+    Color(0xFF493868), // 자주
+    Color(0xFF235345), // 숲
+    Color(0xFF722F40), // 버건디
+    Color(0xFF304979), // 슬레이트 블루
   ];
   static const List<Color> ticketHeadersDark = [
     Color(0xFFF3EEE3), // 크림
@@ -73,6 +73,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.line,
     required this.lineStrong,
     required this.coral,
+    required this.coralText,
     required this.coralWeak,
     required this.danger,
   });
@@ -101,40 +102,55 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// 포인트 한 색.
   final Color coral;
+
+  /// 작은 글자에는 밝은 종이 위에서도 읽히는 짙은 코랄을 쓴다.
+  final Color coralText;
   final Color coralWeak;
   final Color danger;
 
-  /// coral 위 글자.
-  Color get onCoral => AppPalette.white;
+  /// 강조 버튼 위의 글자.
+  Color get onCoral => bg;
 
   /// ink 배경 위 글자(주 버튼·스낵바·선택 칩).
   Color get onInk => bg;
 
+  /// 시간 조정·복사 등 보조 버튼. 코랄은 선택과 변경 표시에 남겨 둔다.
+  Color get secondaryButton =>
+      Color.alphaBlend(ink.withValues(alpha: 0.075), ticket);
+
+  /// 이름 쪽은 고유색을 유지하고 바코드 쪽으로 갈수록 종이색을 섞는다.
+  LinearGradient ticketHeader(Color header) => LinearGradient(
+    colors: [header, Color.lerp(header, ticket, 0.13)!],
+    stops: const [0.2, 1],
+  );
+
   static const AppColors light = AppColors(
     bg: AppPalette.paper,
-    bgDeep: Color(0xFFE9E1D2),
-    ticket: Color(0xFFFFFDF8),
+    bgDeep: Color(0xFFEAE8E1),
+    ticket: Color(0xFFFFFEFB),
     ink: AppPalette.ink,
-    inkSub: Color(0xFF4A5468),
-    inkMuted: Color(0xFF6D6658),
-    line: Color(0xFFE3DACA),
+    inkSub: Color(0xFF46536B),
+    inkMuted: Color(0xFF606978),
+    line: Color(0xFFDFDFD7),
     lineStrong: AppPalette.lineStrong,
     coral: AppPalette.coral,
-    coralWeak: Color(0xFFFBE3DC),
+    coralText: Color(0xFFB73C23),
+    coralWeak: Color(0xFFFCE9DF),
     danger: AppPalette.danger,
   );
 
   static const AppColors dark = AppColors(
-    bg: Color(0xFF121826),
-    bgDeep: Color(0xFF0C111C),
-    ticket: Color(0xFF1B2336),
-    ink: Color(0xFFF3EEE3),
-    inkSub: Color(0xFFB9C0CF),
-    inkMuted: Color(0xFF959DAE),
-    line: Color(0xFF2A3348),
+    bg: Color(0xFF101724),
+    bgDeep: Color(0xFF0A101B),
+    ticket: Color(0xFF1D293C),
+    ink: Color(0xFFF6F4EF),
+    inkSub: Color(0xFFC3CBDA),
+    inkMuted: Color(0xFFA3AEC2),
+    line: Color(0xFF334157),
     lineStrong: AppPalette.lineStrongDark,
     coral: AppPalette.coralDark,
-    coralWeak: Color(0xFF3A2220),
+    coralText: AppPalette.coralDark,
+    coralWeak: Color(0xFF402728),
     danger: Color(0xFFFF6B6B),
   );
 
@@ -153,6 +169,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? line,
     Color? lineStrong,
     Color? coral,
+    Color? coralText,
     Color? coralWeak,
     Color? danger,
   }) {
@@ -166,6 +183,7 @@ class AppColors extends ThemeExtension<AppColors> {
       line: line ?? this.line,
       lineStrong: lineStrong ?? this.lineStrong,
       coral: coral ?? this.coral,
+      coralText: coralText ?? this.coralText,
       coralWeak: coralWeak ?? this.coralWeak,
       danger: danger ?? this.danger,
     );
@@ -185,6 +203,7 @@ class AppColors extends ThemeExtension<AppColors> {
       line: mix(line, other.line),
       lineStrong: mix(lineStrong, other.lineStrong),
       coral: mix(coral, other.coral),
+      coralText: mix(coralText, other.coralText),
       coralWeak: mix(coralWeak, other.coralWeak),
       danger: mix(danger, other.danger),
     );
@@ -201,30 +220,30 @@ abstract final class AppTextStyles {
   /// 모노 글꼴에 없는 한글은 본문 글꼴로 그린다.
   static const List<String> _monoFallback = [kAppFontFamily];
 
-  /// 화면 큰 제목(홈 "나의 여행"). 명조 30 Bold.
+  /// 홈 큰 제목.
   static const TextStyle largeTitle = TextStyle(
     fontFamily: kSerifFontFamily,
-    fontSize: 30,
+    fontSize: 34,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
-    height: _titleHeight,
+    letterSpacing: -0.9,
+    height: 1.18,
   );
 
-  /// 지도 패널 머리 도시명. 명조 24 Bold.
+  /// 지도 패널과 여행 만들기의 큰 제목.
   static const TextStyle panelTitle = TextStyle(
-    fontFamily: kSerifFontFamily,
+    fontFamily: kAppFontFamily,
     fontSize: 24,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.3,
+    letterSpacing: -0.65,
     height: _titleHeight,
   );
 
-  /// 시트 제목·여행 만들기 도시명. 명조 22 Bold.
+  /// 펼친 시트의 제목.
   static const TextStyle cityTitle = TextStyle(
-    fontFamily: kSerifFontFamily,
-    fontSize: 22,
+    fontFamily: kAppFontFamily,
+    fontSize: 21,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.3,
+    letterSpacing: -0.65,
     height: _titleHeight,
   );
 
@@ -313,7 +332,7 @@ abstract final class AppTextStyles {
   static const TextStyle fieldLabel = TextStyle(
     fontFamily: kAppFontFamily,
     fontSize: 13,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w600,
     letterSpacing: _bodyLetterSpacing,
     height: _bodyHeight,
   );
@@ -338,23 +357,23 @@ abstract final class AppTextStyles {
     height: 1.15,
   );
 
-  /// 대문자 모노 라벨(DATE, MY TRIPS 등). 10~11px, 자간 1.5.
+  /// 대문자 모노 라벨(DATE, MY TRIPS 등).
   static const TextStyle monoLabel = TextStyle(
     fontFamily: kMonoFontFamily,
     fontFamilyFallback: _monoFallback,
     fontSize: 10,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 1.5,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 1.25,
     height: 1.3,
   );
 
-  /// 화면·패널 머리의 모노 라벨. 11px, 자간 2.
+  /// 화면·패널 머리의 모노 라벨.
   static const TextStyle monoLabelLarge = TextStyle(
     fontFamily: kMonoFontFamily,
     fontFamilyFallback: _monoFallback,
     fontSize: 11,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 2,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 1.75,
     height: 1.3,
   );
 
@@ -406,18 +425,18 @@ abstract final class AppRadius {
   static const double chip = 10;
 
   /// 입력칸·지도 위 떠 있는 바·다이얼로그 버튼.
-  static const double control = 14;
+  static const double control = 12;
 
-  /// PrimaryButton·썸네일.
-  static const double card = 16;
+  /// 정보 카드·썸네일.
+  static const double card = 15;
 
   /// 티켓 카드(홈 여행 카드, 추천 여행지 카드).
-  static const double ticket = 18;
-  static const double feature = 18;
-  static const double dialog = 20;
+  static const double ticket = 17;
+  static const double feature = 20;
+  static const double dialog = 24;
 
   /// 시트·패널 상단.
-  static const double sheet = 26;
+  static const double sheet = 24;
   static const double pill = 999;
 }
 
@@ -447,27 +466,59 @@ abstract final class AppSizes {
 }
 
 abstract final class AppShadows {
-  /// 베이지 바닥 위에 놓인 종이 티켓: 맞닿는 그림자 0 1 2 rgba(28,39,64,.16)와
-  /// 아래로만 번지는 들뜬 그림자 0 6 16 -4 rgba(28,39,64,.20).
-  /// 음수 퍼짐으로 위쪽 번짐을 줄여, 절취선 아래 조각의 그림자가 위 조각을 덮지 않게 한다.
+  /// 공유 버튼의 얇은 아래 테두리와 종이 위로 번지는 그림자.
+  static List<BoxShadow> ticketAction(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final base = dark ? AppPalette.black : AppPalette.shadowInk;
+    return [
+      BoxShadow(
+        color: base.withValues(alpha: dark ? 0.55 : 0.24),
+        offset: const Offset(0, 4),
+        blurRadius: 6,
+      ),
+      BoxShadow(
+        color: base.withValues(alpha: 0.85),
+        offset: const Offset(0, 1.5),
+      ),
+    ];
+  }
+
+  /// 절취선 가까이에는 짧은 그림자, 카드 아래에는 부드러운 그림자.
   static const List<BoxShadow> ticket = [
-    BoxShadow(color: Color(0x291C2740), offset: Offset(0, 1), blurRadius: 2),
+    BoxShadow(color: Color(0x20172641), offset: Offset(0, 1), blurRadius: 2),
     BoxShadow(
-      color: Color(0x331C2740),
-      offset: Offset(0, 6),
-      blurRadius: 16,
-      spreadRadius: -4,
+      color: Color(0x30172641),
+      offset: Offset(0, 8),
+      blurRadius: 18,
+      spreadRadius: -6,
     ),
   ];
 
-  /// 지도 위에 떠 있는 것(검색 바, 후보 카드): 0 4 14 rgba(28,39,64,.12).
+  /// 공유 글이 적힌 종이 아래의 약한 그림자.
+  static const List<BoxShadow> subtle = [
+    BoxShadow(color: Color(0x10172641), offset: Offset(0, 1), blurRadius: 2),
+    BoxShadow(
+      color: Color(0x14172641),
+      offset: Offset(0, 4),
+      blurRadius: 10,
+      spreadRadius: -3,
+    ),
+  ];
+
+  /// 지도 위에 떠 있는 검색 바와 후보 카드.
   static const List<BoxShadow> floating = [
-    BoxShadow(color: Color(0x1F1C2740), offset: Offset(0, 4), blurRadius: 14),
+    BoxShadow(color: Color(0x1A172641), offset: Offset(0, 1), blurRadius: 3),
+    BoxShadow(
+      color: Color(0x24172641),
+      offset: Offset(0, 6),
+      blurRadius: 18,
+      spreadRadius: -3,
+    ),
   ];
 
   /// 지도 위로 올라온 패널(그림자가 위로 진다).
   static const List<BoxShadow> panel = [
-    BoxShadow(color: Color(0x1F1C2740), offset: Offset(0, -4), blurRadius: 14),
+    BoxShadow(color: Color(0x21172641), offset: Offset(0, -4), blurRadius: 22),
   ];
 }
 
@@ -549,8 +600,8 @@ abstract final class AppButtonStyles {
   );
 
   static ButtonStyle weak(AppColors colors) => _filled(
-    background: colors.coralWeak,
-    foreground: colors.coral,
+    background: colors.secondaryButton,
+    foreground: colors.ink,
     colors: colors,
     height: AppSizes.primaryButtonHeight,
     radius: AppRadius.card,
@@ -558,13 +609,13 @@ abstract final class AppButtonStyles {
   );
 
   static ButtonStyle weakSmall(AppColors colors) => _filled(
-    background: colors.coralWeak,
-    foreground: colors.coral,
+    background: colors.secondaryButton,
+    foreground: colors.ink,
     colors: colors,
     height: AppSizes.smallButtonHeight,
-    radius: AppRadius.pill,
+    radius: AppRadius.chip,
     textStyle: AppTextStyles.subStrong,
-    padding: const EdgeInsets.symmetric(horizontal: 14),
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
   );
 
   /// 회색 보조(다이얼로그 취소 등).
@@ -587,12 +638,23 @@ abstract final class AppButtonStyles {
     textStyle: AppTextStyles.button,
   );
 
+  /// 지도와 공유 시트의 바로가기. 아이콘으로 강조하고 글자는 잉크색으로 맞춘다.
+  static ButtonStyle tool(AppColors colors) => TextButton.styleFrom(
+    foregroundColor: colors.ink,
+    iconColor: colors.coralText,
+    textStyle: AppTextStyles.subStrong,
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.chip),
+    ),
+  );
+
   static ButtonStyle text(AppColors colors) {
     return ButtonStyle(
       foregroundColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.disabled)
             ? colors.inkMuted
-            : colors.coral,
+            : colors.coralText,
       ),
       backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
       overlayColor: _pressedOverlay(colors.coral),
@@ -621,14 +683,14 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: c.coral,
+      primary: c.coralText,
       onPrimary: c.onCoral,
       primaryContainer: c.coralWeak,
-      onPrimaryContainer: c.coral,
-      secondary: c.coral,
+      onPrimaryContainer: c.coralText,
+      secondary: c.coralText,
       onSecondary: c.onCoral,
       secondaryContainer: c.coralWeak,
-      onSecondaryContainer: c.coral,
+      onSecondaryContainer: c.coralText,
       error: c.danger,
       onError: c.onCoral,
       surface: c.bg,
@@ -677,7 +739,7 @@ class AppTheme {
       fontFamily: kAppFontFamily,
       colorScheme: colorScheme,
       textTheme: textTheme,
-      primaryColor: c.coral,
+      primaryColor: c.coralText,
       scaffoldBackgroundColor: c.bg,
       canvasColor: c.bg,
       cardColor: c.ticket,
@@ -698,7 +760,7 @@ class AppTheme {
       ),
       cupertinoOverrideTheme: CupertinoThemeData(
         brightness: brightness,
-        primaryColor: c.coral,
+        primaryColor: c.coralText,
         textTheme: CupertinoTextThemeData(
           textStyle: colored(AppTextStyles.body, c.ink),
         ),
@@ -814,7 +876,9 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.ink,
         contentTextStyle: AppTextStyles.body.copyWith(color: c.onInk),
-        actionTextColor: c.coral,
+        actionTextColor: isDark
+            ? AppColors.light.coralText
+            : AppColors.dark.coralText,
         elevation: 0,
         insetPadding: const EdgeInsets.fromLTRB(
           AppSpacing.screen,

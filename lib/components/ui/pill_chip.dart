@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:pj_trip/constant/app_theme.dart';
 
-/// 일차 고르기 등에 쓰는 칩. 높이 34, 반경 10, 모노 글자.
-/// 선택: ink 배경 + bg 글자(체크 표시 없음). 비선택: lineStrong 1.5 테두리 + inkSub.
+/// 선택한 항목에는 잉크색을 채우고 다른 항목은 가는 선으로 표시한다.
 /// 접근성·테스트에서 선택 칩으로 인식되도록 [ChoiceChip]을 그대로 쓴다.
 class PillChip extends StatelessWidget {
   const PillChip({
@@ -38,9 +37,7 @@ class PillChip extends StatelessWidget {
         color: WidgetStatePropertyAll(
           isSelected ? colors.ink : Colors.transparent,
         ),
-        side: isSelected
-            ? BorderSide(color: colors.ink, width: 1.5)
-            : BorderSide(color: colors.lineStrong, width: 1.5),
+        side: BorderSide(color: isSelected ? colors.ink : colors.lineStrong),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.chip),
         ),

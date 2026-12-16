@@ -1,4 +1,60 @@
-import 'package:flutter/painting.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+
+/// 탑승권에 인쇄된 지구본. 절취선과 모서리를 포함한 종이 면 안에만 그린다.
+class TicketGlobePainter extends CustomPainter {
+  const TicketGlobePainter({
+    required this.color,
+    required this.paper,
+    required this.center,
+    required this.radius,
+  });
+
+  final Color color;
+  final ShapeBorder paper;
+  final Alignment center;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final origin = center.alongSize(size);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = color;
+
+    canvas.save();
+    canvas.clipPath(paper.getOuterPath(Offset.zero & size));
+    canvas.translate(origin.dx, origin.dy);
+    canvas.rotate(-math.pi / 8);
+    canvas.drawCircle(Offset.zero, radius, pen);
+    canvas.drawLine(Offset(0, -radius), Offset(0, radius), pen);
+    for (final scale in const [0.38, 0.71, 0.92]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: 2 * radius * scale,
+          height: 2 * radius,
+        ),
+        pen,
+      );
+    }
+    for (var i = -3; i <= 3; i++) {
+      final y = radius * math.sin(i * math.pi / 8);
+      final x = radius * math.cos(i * math.pi / 8);
+      canvas.drawLine(Offset(-x, y), Offset(x, y), pen);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(TicketGlobePainter oldDelegate) =>
+      color != oldDelegate.color ||
+      paper != oldDelegate.paper ||
+      center != oldDelegate.center ||
+      radius != oldDelegate.radius;
+}
 
 /// 절취선 치수: 양 끝 반원 노치와, 그 사이에 실제로 뚫린 굵은 구멍들.
 /// 스플래시 탑승권(assets/branding/splash.svg)의 절취선과 같은 문법이다.
@@ -30,10 +86,10 @@ const PerforationStyle kTicketPerforation = PerforationStyle(
 
 /// 출발 안내 미니 티켓의 세로 절취선.
 const PerforationStyle kMiniTicketPerforation = PerforationStyle(
-  notchRadius: 7,
-  holeLength: 6,
-  holeThickness: 4,
-  holeGap: 5,
+  notchRadius: 5,
+  holeLength: 5,
+  holeThickness: 2.5,
+  holeGap: 4,
 );
 
 /// [start]에서 [end]까지 이어지는 절취선의 "뚫린 자리" 경로.

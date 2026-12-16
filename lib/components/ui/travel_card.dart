@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
+import 'package:pj_trip/components/ui/ticket_deck.dart';
 import 'package:pj_trip/components/ui/ticket_shape.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
@@ -22,9 +24,8 @@ const double _maxStubTilt = 3 * math.pi / 180;
 /// D-day 도장 기울기(-6도).
 const double _stampAngle = -6 * math.pi / 180;
 
-/// 출발·도착 코드 사이 경로 표시(점선 + 비행기 화살표) 너비.
-const double _routeMarkWidth = 90;
-const double _routeMarkHeight = 20;
+/// 출발지와 도착지 사이를 잇는 항로 위의 비행기.
+const double _planeSize = 21;
 
 /// 홈의 여행 티켓(보딩패스). 탭하면 열고, ⋯ 메뉴에서 열기·정보 수정·공유·삭제를 고른다.
 /// 옆으로 밀기(공유·삭제)는 같은 기능의 지름길로 남겨 둔다.
@@ -55,6 +56,13 @@ class TravelCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final borderRadius = BorderRadius.circular(AppRadius.ticket);
+    final headerColor = ticketHeaderColorOf(context, travel.id);
+    final depth = TicketDeck.depthOf(context);
+    // 덱을 닫았을 때 위로 보이는 뒷장에는 글자와 바코드가 걸리지 않게 한다.
+    final titleSize = AppTextStyles.headline.fontSize!;
+    final titleScale =
+        MediaQuery.textScalerOf(context).scale(titleSize) / titleSize;
+    final backTitleScale = math.min(1.0, titleScale);
 
     final summary = _TravelSummary.of(
       travel,
@@ -85,8 +93,12 @@ class TravelCard extends StatelessWidget {
         children: [
           _TicketAction(
             onPressed: onShare,
+            raised: true,
             color: colors.ink,
-            backgroundColor: colors.ticket,
+            backgroundColor: Color.alphaBlend(
+              headerColor.withValues(alpha: 0.06),
+              colors.bg,
+            ),
             icon: CupertinoIcons.share,
             label: l10n.share,
           ),
@@ -115,6 +127,8 @@ class TravelCard extends StatelessWidget {
             excludeSemantics: true,
             child: Pressable(
               onTap: onTap,
+              // 절취선 사이의 바탕도 티켓과 함께 밀려야 뒤 티켓의 모서리가 보인다.
+              color: colors.bg,
               borderRadius: borderRadius,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,7 +141,7 @@ class TravelCard extends StatelessWidget {
                       shape: TicketHalfBorder(
                         isSeamAtBottom: true,
                         cornerRadius: AppRadius.ticket,
-                        side: BorderSide(color: colors.lineStrong),
+                        side: BorderSide(color: colors.line, width: 0.8),
                       ),
                     ),
                     child: Column(
@@ -143,43 +157,65 @@ class TravelCard extends StatelessWidget {
                           ),
                           alignment: Alignment.centerLeft,
                           decoration: BoxDecoration(
-                            color: ticketHeaderColorOf(context, travel.id),
+                            gradient: colors.ticketHeader(headerColor),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(AppRadius.ticket),
                             ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  travel.travelName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyles.headline.copyWith(
-                                    fontFamily: kSerifFontFamily,
-                                    color: colors.onInk,
+                          child: Transform.translate(
+                            offset: Offset(0, AppSpacing.xs * depth),
+                            child: Opacity(
+                              opacity: 1 - 0.4 * depth,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      travel.travelName,
+                                      textScaler: TextScaler.linear(
+                                        titleScale +
+                                            (backTitleScale - titleScale) *
+                                                depth,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.headline.copyWith(
+                                        fontFamily: kSerifFontFamily,
+                                        color: colors.onInk,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: AppSpacing.s),
+                                  CustomPaint(
+                                    size: const Size(
+                                      _barcodeWidth,
+                                      AppSpacing.xl,
+                                    ),
+                                    painter: _BarcodePainter(colors.onInk),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: AppSpacing.s),
-                              CustomPaint(
-                                size: const Size(_barcodeWidth, AppSpacing.xl),
-                                painter: _BarcodePainter(colors.onInk),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                        _TicketRoute(travel: travel, summary: summary),
+                        // 맨 뒤로 갈수록 출발·도착 정보만 비워 공유·삭제 버튼 자리를 남긴다.
+                        Opacity(
+                          opacity: 1 - depth,
+                          child: _TicketRoute(travel: travel, summary: summary),
+                        ),
                         SizedBox(height: kTicketPerforation.notchRadius),
                       ],
                     ),
                   ),
                   _TicketStub(
+                    headerColor: headerColor,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SizedBox(height: kTicketPerforation.notchRadius),
-                        _TicketDetails(summary: summary),
+                        Opacity(
+                          opacity: 1 - 0.58 * depth,
+                          child: _TicketDetails(summary: summary),
+                        ),
                       ],
                     ),
                   ),
@@ -241,6 +277,7 @@ class _TicketAction extends StatelessWidget {
     required this.backgroundColor,
     required this.icon,
     required this.label,
+    this.raised = false,
   });
 
   final ValueChanged<BuildContext> onPressed;
@@ -248,37 +285,110 @@ class _TicketAction extends StatelessWidget {
   final Color backgroundColor;
   final IconData icon;
   final String label;
+  final bool raised;
+
+  Widget _buildIcon(BuildContext context, double size, bool pressed) {
+    final border = Border.all(color: color);
+    final glyph = Icon(icon, size: AppSizes.icon, color: color);
+    if (!raised) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: backgroundColor,
+          border: border,
+        ),
+        child: glyph,
+      );
+    }
+
+    final brightness = Theme.brightnessOf(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final highlight = AppPalette.white.withValues(
+      alpha: brightness == Brightness.dark ? 0.14 : 0.8,
+    );
+    return AnimatedContainer(
+      width: size,
+      height: size,
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 90),
+      curve: Curves.easeOut,
+      transform: Matrix4.translationValues(
+        0,
+        pressed && !reduceMotion ? 1.5 : 0,
+        0,
+      ),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: border,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.alphaBlend(highlight, backgroundColor),
+            backgroundColor,
+          ],
+        ),
+        boxShadow: pressed ? const [] : AppShadows.ticketAction(brightness),
+      ),
+      child: glyph,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final overTicket = TicketDeck.hasCardBehind(context);
+    // 뒷장이 있으면 색 띠와 절취선 사이에 맞춘다. 버튼 터치 영역은 아이콘과 글자를 포함한다.
+    final circle = overTicket ? 38.0 : AppSizes.touchTarget;
+    final fromStart = ActionPane.of(context)!.fromStart;
     return Expanded(
-      child: Center(
-        child: TextButton(
-          onPressed: () {
-            Slidable.of(context)?.close();
-            onPressed(context);
-          },
-          style: TextButton.styleFrom(
-            foregroundColor: colors.ink,
-            padding: const EdgeInsets.all(AppSpacing.xs),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: AppSizes.touchTarget,
-                height: AppSizes.touchTarget,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: backgroundColor,
-                  border: Border.all(color: color),
-                ),
-                child: Icon(icon, size: AppSizes.icon, color: color),
+      child: Align(
+        alignment: overTicket ? Alignment.topCenter : Alignment.center,
+        child: Padding(
+          padding: overTicket
+              ? EdgeInsetsDirectional.only(
+                  top: AppSpacing.xxl + AppSpacing.s,
+                  start: fromStart ? AppSpacing.s : 0,
+                  end: fromStart ? 0 : AppSpacing.s,
+                )
+              : EdgeInsets.zero,
+          child: TextButton(
+            clipBehavior: Clip.none,
+            onPressed: () {
+              Slidable.of(context)?.close();
+              onPressed(context);
+            },
+            style: ButtonStyle(
+              foregroundColor: WidgetStatePropertyAll(colors.ink),
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.all(AppSpacing.xs),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(label, textAlign: TextAlign.center),
-            ],
+              // 원이 눌릴 때 글자와 절취선까지 사각형으로 덮지 않는다.
+              overlayColor: WidgetStateProperty.fromMap({
+                if (raised) WidgetState.pressed: Colors.transparent,
+                WidgetState.pressed | WidgetState.focused: colors.ink
+                    .withValues(alpha: 0.1),
+                WidgetState.hovered: colors.ink.withValues(alpha: 0.08),
+                WidgetState.any: Colors.transparent,
+              }),
+              foregroundBuilder: (context, states, child) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildIcon(
+                    context,
+                    circle,
+                    states.contains(WidgetState.pressed),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  child!,
+                ],
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, maxLines: 1, textAlign: TextAlign.center),
+            ),
           ),
         ),
       ),
@@ -336,44 +446,39 @@ class _TicketRoute extends StatelessWidget {
         AppSpacing.xl,
         AppSpacing.s,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: _CityCode(
-                  code: kDepartureCityCode,
-                  name: l10n.departureCity,
-                  alignment: CrossAxisAlignment.start,
-                ),
+          Expanded(
+            child: _CityCode(
+              code: kDepartureCityCode,
+              name: l10n.departureCity,
+              alignment: CrossAxisAlignment.start,
+            ),
+          ),
+          Expanded(
+            child: CustomPaint(
+              painter: _RouteMarkPainter(
+                colors.inkMuted.withValues(alpha: 0.62),
               ),
-              SizedBox(
-                width: _routeMarkWidth,
-                height: _routeMarkHeight,
-                child: CustomPaint(
-                  painter: _RouteMarkPainter(colors.lineStrong),
-                  child: Center(
-                    child: RotatedBox(
-                      quarterTurns: 1,
-                      child: Icon(
-                        Icons.flight,
-                        size: _routeMarkHeight,
-                        color: isUpcoming ? colors.coral : colors.ink,
-                      ),
-                    ),
+              child: Center(
+                child: RotatedBox(
+                  quarterTurns: 1,
+                  child: Icon(
+                    Icons.flight,
+                    size: _planeSize,
+                    color: isUpcoming ? colors.coral : colors.ink,
                   ),
                 ),
               ),
-              Expanded(
-                child: _CityCode(
-                  code: arrivalCode,
-                  name: summary.destination,
-                  alignment: CrossAxisAlignment.end,
-                ),
-              ),
-            ],
+            ),
+          ),
+          Expanded(
+            child: _CityCode(
+              code: arrivalCode,
+              name: summary.destination,
+              alignment: CrossAxisAlignment.end,
+            ),
           ),
         ],
       ),
@@ -407,47 +512,45 @@ class _CityCode extends StatelessWidget {
             style: AppTextStyles.monoCode.copyWith(color: colors.ink),
           ),
         ),
-        if (name case final cityName?)
-          Text(
-            cityName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.micro.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w400,
-              color: colors.inkMuted,
-            ),
+        // 여행 이름과 목적지가 같아서 도시명을 생략해도 두 코드의 기준선은 맞춘다.
+        Text(
+          name ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.micro.copyWith(
+            fontSize: 11,
+            color: colors.inkSub,
           ),
+        ),
       ],
     );
   }
 }
 
-/// 가운데 가로 점선과 비행기 모양 화살표.
+/// 수평으로 놓인 비행기를 꼭짓점에 두고 양쪽 도시로 완만한 점선을 잇는다.
 class _RouteMarkPainter extends CustomPainter {
   const _RouteMarkPainter(this.color);
 
-  static const double _dotRadius = 2;
-  static const double _dash = 3;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final paint = Paint()
+    const radius = 2.25;
+    final center = size.center(Offset.zero);
+    final half = center.dx - radius;
+    if (half <= _planeSize / 2) return;
+    final pen = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawCircle(Offset(_dotRadius, y), _dotRadius, paint);
-    canvas.drawCircle(Offset(size.width - _dotRadius, y), _dotRadius, paint);
-    final end = (size.width - _routeMarkHeight) / 2;
-    for (var x = AppSpacing.s; x + _dash < end; x += _dash + _dotRadius) {
-      canvas.drawLine(Offset(x, y), Offset(x + _dash, y), paint);
-      canvas.drawLine(
-        Offset(size.width - x, y),
-        Offset(size.width - x - _dash, y),
-        paint,
-      );
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.15;
+    for (final sign in const [-1, 1]) {
+      Offset point(double x) =>
+          center + Offset(sign * x, 8 * (x / half) * (x / half));
+      canvas.drawCircle(point(half), radius, pen);
+      for (var x = _planeSize / 2 + 4; x + 2 < half - 4; x += 5) {
+        canvas.drawLine(point(x), point(x + 2), pen);
+      }
     }
   }
 
@@ -459,24 +562,34 @@ class _RouteMarkPainter extends CustomPainter {
 /// 티켓 아래 조각. 위 가장자리에 절취선 반쪽이 파인다.
 /// 카드를 공유 쪽으로 밀면 민 만큼 오른쪽 끝을 축으로 꺾여, 절취선을 따라 찢어지다 만 모양이 된다.
 class _TicketStub extends StatelessWidget {
-  const _TicketStub({required this.child});
+  const _TicketStub({required this.headerColor, required this.child});
 
+  final Color headerColor;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final paper = TicketHalfBorder(
+      isSeamAtBottom: false,
+      cornerRadius: AppRadius.ticket,
+      side: BorderSide(color: colors.line, width: 0.8),
+    );
     final stub = DecoratedBox(
       decoration: ShapeDecoration(
         color: colors.ticket,
         shadows: AppShadows.ticket,
-        shape: TicketHalfBorder(
-          isSeamAtBottom: false,
-          cornerRadius: AppRadius.ticket,
-          side: BorderSide(color: colors.lineStrong),
-        ),
+        shape: paper,
       ),
-      child: child,
+      child: CustomPaint(
+        painter: TicketGlobePainter(
+          color: headerColor.withValues(alpha: 0.105),
+          paper: paper,
+          center: const Alignment(0.63, 0.98),
+          radius: 64,
+        ),
+        child: child,
+      ),
     );
 
     final controller = Slidable.of(context);
@@ -484,7 +597,8 @@ class _TicketStub extends StatelessWidget {
 
     return AnimatedBuilder(
       animation: controller.animation,
-      child: stub,
+      // 회전 중에도 절취선과 그림자, 인쇄 무늬는 같은 조각을 쓴다.
+      child: RepaintBoundary(child: stub),
       builder: (context, stub) {
         final shareExtent = controller.startActionPaneExtentRatio;
         final isOpeningShare = controller.ratio > 0 && shareExtent > 0;
@@ -503,7 +617,7 @@ class _TicketStub extends StatelessWidget {
 }
 
 /// 티켓 아래: DATE / DAYS / STOPS 라벨과 값, 오른쪽 D-day 도장.
-class _TicketDetails extends StatelessWidget {
+class _TicketDetails extends HookWidget {
   const _TicketDetails({required this.summary});
 
   final _TravelSummary summary;
@@ -511,30 +625,24 @@ class _TicketDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-
+    final colors = AppColors.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
     final date = summary.dateRange;
-    final divider = VerticalDivider(
-      width: AppSpacing.l,
-      thickness: 1,
-      color: AppColors.of(context).lineStrong,
+    final dateStyle = AppTextStyles.caption.copyWith(
+      fontWeight: FontWeight.w600,
+      color: colors.ink,
     );
-    final details = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: _TicketField(
-            label: l10n.ticketDays,
-            value: summary.dayCountText,
-          ),
-        ),
-        divider,
-        Flexible(
-          child: _TicketField(
-            label: l10n.ticketStops,
-            value: summary.stopCountText,
-          ),
-        ),
-      ],
+    // 덱을 넘기는 동안 매 프레임 같은 날짜를 다시 측정하지 않는다.
+    final dateWidth = useMemoized(
+      () => date == null
+          ? 0.0
+          : TextPainter.computeWidth(
+              text: TextSpan(text: date, style: dateStyle),
+              textDirection: direction,
+              textScaler: scaler,
+            ),
+      [date, dateStyle, scaler, direction],
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -543,41 +651,79 @@ class _TicketDetails extends StatelessWidget {
         AppSpacing.xl,
         AppSpacing.l,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (date != null) ...[
-            Row(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 55),
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            // 일수·장소 수·도장과 필드 사이의 여백을 빼고도 날짜가 길면 위에 따로 쓴다.
+            final remaining =
+                bounds.maxWidth - scaler.scale(128) - 2 * AppSpacing.xxl;
+            final separateDate = date != null && dateWidth > remaining;
+            final fields = Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.xxl,
               children: [
-                Text(
-                  l10n.ticketDate,
-                  style: AppTextStyles.monoLabel.copyWith(
-                    color: AppColors.of(context).inkMuted,
-                  ),
+                if (date != null && !separateDate)
+                  _TicketField(label: l10n.ticketDate, value: date),
+                _TicketField(
+                  label: l10n.ticketDays,
+                  value: summary.dayCountText,
                 ),
-                const SizedBox(width: AppSpacing.s),
-                Expanded(
-                  child: Text(
-                    date,
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.of(context).ink,
+                _TicketField(
+                  label: l10n.ticketStops,
+                  value: summary.stopCountText,
+                ),
+              ],
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: AppSpacing.xs,
+              children: [
+                if (separateDate)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppSpacing.s,
+                      children: [
+                        Text(
+                          l10n.ticketDate,
+                          style: AppTextStyles.monoLabel.copyWith(
+                            color: colors.inkMuted,
+                          ),
+                        ),
+                        Text(date, style: dateStyle),
+                      ],
                     ),
                   ),
+                Row(
+                  spacing: AppSpacing.s,
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: fields,
+                      ),
+                    ),
+                    if (summary.departure case final departure?)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: bounds.maxWidth * 0.32,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _DepartureStamp(departure: departure),
+                        ),
+                      ),
+                  ],
                 ),
               ],
-            ),
-            const SizedBox(height: AppSpacing.s),
-          ],
-          IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(child: details),
-                if (summary.departure case final departure?)
-                  _DepartureStamp(departure: departure),
-              ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -629,11 +775,11 @@ class _DepartureStamp extends StatelessWidget {
     final (text, color) = switch (departure) {
       _UpcomingDeparture(:final daysLeft) => (
         l10n.ticketDDay(daysLeft),
-        colors.coral,
+        colors.coralText,
       ),
       _OngoingDeparture(:final day) => (
         l10n.dayChip(padDayNumber(day)),
-        colors.coral,
+        colors.coralText,
       ),
       _PastDeparture() => (l10n.ticketDone, colors.inkMuted),
     };
@@ -641,17 +787,18 @@ class _DepartureStamp extends StatelessWidget {
     return Transform.rotate(
       angle: _stampAngle,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s,
+          vertical: 4,
+        ),
         decoration: BoxDecoration(
+          color: colors.ticket,
           border: Border.all(color: color, width: 1.5),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
+          borderRadius: BorderRadius.circular(AppSpacing.xs),
         ),
         child: Text(
           text,
-          style: AppTextStyles.monoLabel.copyWith(
-            color: color,
-            letterSpacing: 0.5,
-          ),
+          style: AppTextStyles.monoChip.copyWith(color: color, fontSize: 14),
         ),
       ),
     );

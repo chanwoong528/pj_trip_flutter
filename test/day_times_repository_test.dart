@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pj_trip/db/app_database.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/day_timing.dart';
 import 'package:pj_trip/domain/new_place.dart';
 import 'package:pj_trip/domain/place_candidate.dart';
 import 'package:pj_trip/domain/place_category.dart';
@@ -67,12 +70,19 @@ void main() {
 
   tearDown(() => database.close());
 
-  Future<void> save(Map<int, String?> changes, {Map<int, String?>? expected}) {
+  Future<void> save(
+    Map<int, String?> changes, {
+    Map<int, String?>? expected,
+    Map<int, bool> expectedLocks = const {},
+    Map<int, bool> lockChanges = const {},
+  }) {
     return repository.updateDayTimes(
       travelId: travelId,
       tripId: day,
       expected: expected ?? original,
       changes: changes,
+      expectedLocks: expectedLocks,
+      lockChanges: lockChanges,
     );
   }
 
@@ -102,6 +112,159 @@ void main() {
     await save({});
     await save(original);
     expect(await edited(travelId), oldTime);
+  });
+
+  test('시각 고정만 저장하고 해제하면 동선 고정과 공유 일정의 수정 시각은 유지한다', () async {
+    final before = await allPlaces();
+    final travel = (await repository.getTravel(travelId))!;
+    final locks = {station: true};
+    await save({}, lockChanges: locks);
+    final saved = (await repository.getTravel(travelId))!;
+    final place = saved.trips.first.places.first;
+    expect(place.timeLocked, isTrue);
+    expect(place.withRouteLock(false).timeLocked, isTrue);
+    expect(place.withVisitTime(null).timeLocked, isFalse);
+    expect(await allPlaces(), [
+      {...before.first, 'timeLocked': 1},
+      ...before.skip(1),
+    ]);
+    final preview = travel.withDayTimes(day, {}, locks: locks);
+    expect(preview.toBackupJson(), saved.toBackupJson());
+    expect(saved.modifiedAt, oldTime);
+
+    await save({}, expectedLocks: locks, lockChanges: {station: false});
+    expect(await allPlaces(), before);
+    expect(await edited(travelId), oldTime);
+  });
+
+  test('시간표를 다시 열어 두 번째로 미뤄도 17시 기차는 그대로다', () async {
+    await save({station: '17:00', lunch: '12:00'});
+    await repository.reorderPlaces([lunch, station]);
+    for (final firstEdit in [true, false]) {
+      final trip = (await repository.getTravel(travelId))!.trips.first;
+      final editor = DayTiming(trip);
+      if (firstEdit) editor.toggleLock(station);
+      expect(editor.locked, contains(station));
+      expect(editor.shift(lunch, 30), isTrue);
+      await save(
+        editor.changes,
+        expected: editor.original,
+        expectedLocks: editor.originalLocks,
+        lockChanges: editor.lockChanges,
+      );
+    }
+    final saved = (await repository.getTravel(travelId))!.trips.first;
+    expect(saved.places.map((place) => place.visitTime), ['13:00', '17:00']);
+    expect(saved.places.last.timeLocked, isTrue);
+  });
+
+  test('고정된 시간은 일괄 수정하지 못하고 다른 창의 고정이 바뀌면 저장과 복원을 막는다', () async {
+    final locks = {station: true};
+    await save({}, lockChanges: locks);
+    final before = await allPlaces();
+    await expectLater(save({lunch: '12:00'}), stale);
+    await expectLater(
+      save({station: '09:30', lunch: '12:00'}, expectedLocks: locks),
+      throwsArgumentError,
+    );
+    expect(await allPlaces(), before);
+    await save({lunch: '12:00'}, expectedLocks: locks);
+    final after = {...original, lunch: '12:00'};
+    await save(
+      {},
+      expected: after,
+      expectedLocks: locks,
+      lockChanges: {station: false},
+    );
+    final latest = await allPlaces();
+    await expectLater(
+      save({lunch: null}, expected: after, expectedLocks: locks),
+      stale,
+    );
+    expect(await allPlaces(), latest);
+  });
+
+  test('시각과 고정을 동시에 변경하고 명시적으로 재고정하거나 미정까지 되돌린다', () async {
+    final before = await allPlaces();
+    final locks = {station: true, lunch: true};
+    await save({lunch: '12:00'}, lockChanges: locks);
+    await save(
+      {station: '09:30'},
+      expected: {...original, lunch: '12:00'},
+      expectedLocks: locks,
+      lockChanges: {station: true},
+    );
+    expect(await allPlaces(), [
+      {...before[0], 'visitTime': '09:30', 'timeLocked': 1},
+      {...before[1], 'visitTime': '12:00', 'timeLocked': 1},
+      before[2],
+    ]);
+    await save(
+      original,
+      expected: {station: '09:30', lunch: '12:00'},
+      expectedLocks: locks,
+      lockChanges: {station: false, lunch: false},
+    );
+    expect(await allPlaces(), before);
+  });
+
+  test('미정이거나 다른 일차의 장소를 고정하면 시각까지 모두 저장하지 않는다', () async {
+    final before = await allPlaces();
+    for (final id in [lunch, hotel]) {
+      await expectLater(
+        save({station: '09:30'}, lockChanges: {id: true}),
+        throwsArgumentError,
+      );
+    }
+    expect(await allPlaces(), before);
+  });
+
+  test('장소 상세에서 시각을 바꾸거나 일차를 옮겨도 고정을 보존하고 시각을 지우면 해제한다', () async {
+    await save({lunch: '12:00'}, lockChanges: {station: true, lunch: true});
+    for (final clear in [false, true]) {
+      await repository.savePlaceEdit(
+        station,
+        tripId: nextDay,
+        visitTime: clear ? null : '10:00',
+        userLabel: null,
+        memo: '',
+      );
+      await repository.updatePlaceDetail(
+        lunch,
+        visitTime: clear ? null : '12:30',
+        userLabel: null,
+        memo: '',
+      );
+      final rows = await allPlaces();
+      expect(rows.first['tripId'], nextDay);
+      expect(
+        rows.take(2).map((row) => row['timeLocked']),
+        everyElement(clear ? 0 : 1),
+      );
+    }
+  });
+
+  test('v2 백업은 고정된 시각을 복원하고 시각 없는 고정은 미리보기부터 거절한다', () async {
+    await save({}, lockChanges: {station: true});
+    final backup =
+        jsonDecode(jsonEncode(await repository.exportBackup()))
+            as Map<String, dynamic>;
+    await repository.importBackup(backup);
+    final copy = (await repository.getTravels()).firstWhere(
+      (travel) => travel.id != travelId && travel.travelName == '친구들과 부산',
+    );
+    expect(copy.trips.first.places.map((place) => place.timeLocked), [
+      true,
+      false,
+    ]);
+    final place =
+        (backup['travels'] as List).last['trips'][0]['places'][0]
+            as Map<String, dynamic>;
+    expect(place['timeLocked'], isTrue);
+    place['visitTime'] = null;
+    expect(() => repository.previewBackup(backup), throwsFormatException);
+    await expectLater(repository.importBackup(backup), throwsFormatException);
+    expect(await repository.getTravels(), hasLength(4));
   });
 
   test('잘못된 시각이나 다른 날 장소를 섞으면 전체를 거절한다', () async {
@@ -195,12 +358,14 @@ void main() {
       tripId: day,
       expected: original,
       changes: {station: '09:15'},
+      lockChanges: {station: true},
     );
     final selected = container.read(currentTravelProvider)!;
     final home = await container.read(travelListProvider.future);
     final listed = home.firstWhere((item) => item.id == travelId);
     for (final travel in [selected, listed]) {
       expect(travel.trips.first.places.first.visitTime, '09:15');
+      expect(travel.trips.first.places.first.timeLocked, isTrue);
     }
 
     await current.selectById(otherId);
@@ -210,6 +375,8 @@ void main() {
         tripId: day,
         expected: {...original, station: '09:15'},
         changes: {station: '09:00'},
+        expectedLocks: {station: true},
+        lockChanges: {station: false},
       ),
       stale,
     );

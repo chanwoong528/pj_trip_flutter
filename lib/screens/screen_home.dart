@@ -7,8 +7,10 @@ import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/components/ui/bot_sheet_find_trip.dart';
 import 'package:pj_trip/components/ui/dashed_line.dart';
+import 'package:pj_trip/components/ui/departure_landscape.dart';
 import 'package:pj_trip/components/ui/home_departures.dart';
 import 'package:pj_trip/components/ui/ticket_deck.dart';
+import 'package:pj_trip/components/ui/ticket_shape.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/travel_repository.dart';
@@ -31,7 +33,7 @@ import 'package:pj_trip/utils/travel_order.dart';
 const double _menuHeaderHeight = 32;
 
 /// 하단 고정 버튼 위로 내용이 자연스럽게 사라지게 하는 그라데이션 높이.
-const double _bottomFadeHeight = 24;
+const double _bottomFadeHeight = 36;
 
 enum _HomeMenuAction { album, exportBackup, importBackup, dataSources }
 
@@ -386,10 +388,10 @@ class _HomeHeader extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xxl,
+        AppSpacing.screen,
         AppSpacing.l,
         AppSpacing.s,
-        AppSpacing.m,
+        AppSpacing.l,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -433,7 +435,7 @@ class _HomeHeader extends StatelessWidget {
   }
 }
 
-/// 여행이 없을 때: 점선 테두리의 빈 티켓 안에 안내 문구.
+/// 첫 여행을 만들기 전에는 출발지 풍경과 안내를 한 장에 인쇄한다.
 class _EmptyTicket extends StatelessWidget {
   const _EmptyTicket();
 
@@ -442,69 +444,89 @@ class _EmptyTicket extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
 
+    final departure = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 풍경에 인쇄된 장식이다. 글자 확대는 아래 여행 안내문에 적용한다.
+        Text(
+          kDepartureCityCode,
+          textScaler: TextScaler.noScaling,
+          style: AppTextStyles.monoCode.copyWith(color: colors.ink),
+        ),
+        const SizedBox(width: AppSpacing.s),
+        CustomPaint(
+          size: const Size(36, AppSpacing.l),
+          painter: DashedLinePainter(
+            color: colors.inkSub,
+            strokeWidth: 1.2,
+            dashLength: 4,
+            gapLength: 3,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Icon(Icons.flight_takeoff, size: 24, color: colors.coralText),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screen,
-        AppSpacing.s,
-        AppSpacing.screen,
-        0,
-      ),
-      child: CustomPaint(
-        painter: DashedBorderPainter(
-          color: colors.lineStrong,
-          radius: AppRadius.ticket,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xl,
-            vertical: AppSpacing.xxl + AppSpacing.s,
-          ),
-          child: Column(
-            children: [
-              ExcludeSemantics(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      kDepartureCityCode,
-                      style: AppTextStyles.monoCode.copyWith(color: colors.ink),
-                    ),
-                    const SizedBox(width: AppSpacing.s),
-                    CustomPaint(
-                      size: const Size(AppSpacing.xxl, AppSpacing.l),
-                      painter: DashedLinePainter(
-                        color: colors.inkMuted,
-                        strokeWidth: AppSizes.dashStroke,
-                      ),
-                    ),
-                    Icon(Icons.flight_takeoff, color: colors.coral),
-                    const SizedBox(width: AppSpacing.s),
-                    Icon(
-                      Icons.trip_origin,
-                      size: AppSpacing.m,
-                      color: colors.inkMuted,
-                    ),
-                  ],
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ExcludeSemantics(
+            child: ClipPath.shape(
+              shape: const TicketHalfBorder(
+                isSeamAtBottom: true,
+                cornerRadius: AppRadius.ticket,
+              ),
+              child: CustomPaint(
+                painter: SeoulDeparture(
+                  dark: Theme.brightnessOf(context) == Brightness.dark,
+                ),
+                child: Container(
+                  height: SeoulDeparture.height,
+                  alignment: Alignment.topLeft,
+                  padding: const EdgeInsets.only(
+                    left: AppSpacing.xl,
+                    top: AppSpacing.m,
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: departure),
                 ),
               ),
-              const SizedBox(height: AppSpacing.l),
-              Text(
-                l10n.noTrips,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.cityTitle.copyWith(
-                  fontSize: 18,
-                  color: colors.ink,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              Text(
-                l10n.heroSubtitle,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.subRegular.copyWith(color: colors.inkSub),
-              ),
-            ],
+            ),
           ),
-        ),
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              color: colors.ticket,
+              shape: TicketHalfBorder(
+                isSeamAtBottom: false,
+                cornerRadius: AppRadius.ticket,
+                side: BorderSide(color: colors.line),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.l,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.noTrips,
+                    style: AppTextStyles.headline.copyWith(color: colors.ink),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.heroSubtitle,
+                    style: AppTextStyles.subRegular.copyWith(
+                      color: colors.inkSub,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -530,7 +552,12 @@ class _CreateTripBar extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [colors.bg.withValues(alpha: 0), colors.bg],
+                colors: [
+                  colors.bg.withValues(alpha: 0),
+                  colors.bg.withValues(alpha: 0.86),
+                  colors.bg,
+                ],
+                stops: const [0, 0.85, 1],
               ),
             ),
           ),

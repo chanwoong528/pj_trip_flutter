@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pj_trip/components/ui/home_departures.dart';
 import 'package:pj_trip/components/ui/ticket_shape.dart';
@@ -154,6 +155,34 @@ void main() {
     final chipSize = tester.getSize(find.bySemanticsLabel('전주로 새 여행 만들기'));
     expect(chipSize.height, greaterThanOrEqualTo(44));
     handle.dispose();
+  });
+
+  testWidgets('좁은 화면에서 글자를 2배로 키워도 영문 도시 이름이 잘리지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        HomeDepartures(onSelectCity: (_) {}),
+        theme: AppTheme.lightTheme,
+        locale: const Locale('en'),
+        textScale: 2,
+      ),
+    );
+    for (final city in representativeCities) {
+      final name = find.text(city.englishName);
+      final paragraph = tester.renderObject<RenderParagraph>(name);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: city.englishName);
+      final picture = find.descendant(
+        of: find.ancestor(of: name, matching: find.byType(Stack)).first,
+        matching: find.byType(Positioned),
+      );
+      expect(
+        tester.getRect(name).right,
+        lessThan(tester.getRect(picture).left),
+      );
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('다크 모드: 미니 티켓이 테마 종이색과 절취선 모양을 쓴다', (tester) async {

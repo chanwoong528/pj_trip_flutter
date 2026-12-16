@@ -93,6 +93,7 @@ class _AddDayButton extends StatelessWidget {
             painter: DashedBorderPainter(
               color: colors.lineStrong,
               radius: AppRadius.chip,
+              strokeWidth: 1.2,
             ),
             child: SizedBox(
               width: AppSizes.touchTarget,

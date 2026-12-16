@@ -14,13 +14,14 @@ import 'package:pj_trip/services/service_share.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 import 'package:pj_trip/utils/trip_label.dart';
 
-/// 저장한 시각의 변경분만 보여 준다. 복원 여부와 저장 처리는 부모가 결정한다.
+/// 시각과 고정 설정의 저장 결과. 개인의 고정 설정은 공지에 포함하지 않는다.
 class DayTimeReceipt extends HookWidget {
   const DayTimeReceipt({
     super.key,
     required this.travel,
     required this.trip,
     required this.changes,
+    this.lockChanges = const {},
     required this.labelOverrides,
     required this.onRevert,
     required this.onDone,
@@ -29,9 +30,20 @@ class DayTimeReceipt extends HookWidget {
   final ModelTravel travel;
   final ModelTrip trip;
   final Map<int, String?> changes;
+  final Map<int, bool> lockChanges;
   final Map<int, String> labelOverrides;
   final Future<void> Function() onRevert;
   final VoidCallback onDone;
+
+  String _label(AppLocalizations l, int index) {
+    final place = trip.places[index];
+    final number = index + 1;
+    final override = labelOverrides[place.id]?.trim() ?? '';
+    final name = override.isNotEmpty
+        ? override
+        : place.userGivenName?.trim() ?? '';
+    return name.isEmpty ? l.placeLabel(number) : '$number. $name';
+  }
 
   String _notice(AppLocalizations l) {
     final lines = <String>[];
@@ -39,14 +51,8 @@ class DayTimeReceipt extends HookWidget {
     for (final (index, place) in trip.places.indexed) {
       final after = changes[place.id];
       if (!changes.containsKey(place.id) || place.visitTime == after) continue;
-      final number = index + 1;
-      final override = labelOverrides[place.id]?.trim() ?? '';
-      final name = override.isNotEmpty
-          ? override
-          : place.userGivenName?.trim() ?? '';
-      final label = name.isEmpty ? l.placeLabel(number) : '$number. $name';
       lines.add(
-        '$label  ${place.visitTime ?? l.visitTimeNotSet} → ${after ?? l.visitTimeNotSet}',
+        '${_label(l, index)}  ${place.visitTime ?? l.visitTimeNotSet} → ${after ?? l.visitTimeNotSet}',
       );
     }
     if (lines.isEmpty) return '';
@@ -68,6 +74,17 @@ class DayTimeReceipt extends HookWidget {
     final l = AppLocalizations.of(context);
     final colors = AppColors.of(context);
     final text = _notice(l);
+    final locks = [
+      for (final (index, place) in trip.places.indexed)
+        if (lockChanges[place.id] case final locked?)
+          (
+            label: _label(l, index),
+            locked: locked,
+            time: changes.containsKey(place.id)
+                ? changes[place.id]
+                : place.visitTime,
+          ),
+    ];
     final busy = useState(false);
     final copied = useState<String?>(null);
     final error = useState<String?>(null);
@@ -144,7 +161,7 @@ class DayTimeReceipt extends HookWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _NoticeTicket(text: text),
+                      _NoticeTicket(text: text, locks: locks),
                       if (error.value != null)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.m),
@@ -186,7 +203,7 @@ class DayTimeReceipt extends HookWidget {
                       TextButton(
                         onPressed: busy.value ? null : revert,
                         child: Text(
-                          l.timingRevert,
+                          locks.isEmpty ? l.timingRevert : l.timingRestoreAll,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -203,8 +220,9 @@ class DayTimeReceipt extends HookWidget {
 }
 
 class _NoticeTicket extends StatelessWidget {
-  const _NoticeTicket({required this.text});
+  const _NoticeTicket({required this.text, required this.locks});
   final String text;
+  final List<({String label, bool locked, String? time})> locks;
 
   @override
   Widget build(BuildContext context) {
@@ -230,7 +248,9 @@ class _NoticeTicket extends StatelessWidget {
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    l.timingSaved,
+                    text.isEmpty && locks.isNotEmpty
+                        ? l.timingLockSaved
+                        : l.timingSaved,
                     style: AppTextStyles.title.copyWith(color: colors.onInk),
                   ),
                 ),
@@ -251,13 +271,41 @@ class _NoticeTicket extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TicketCodeLabel(l.sharePreviewTitle),
-              const SizedBox(height: AppSpacing.m),
-              SelectableText(
-                text.isEmpty ? l.shareNothingToSend : text,
-                key: const ValueKey('timing-preview'),
-                style: AppTextStyles.body.copyWith(color: colors.ink),
-              ),
+              for (final lock in locks)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  child: Row(
+                    children: [
+                      Icon(
+                        lock.locked
+                            ? CupertinoIcons.lock_fill
+                            : CupertinoIcons.lock_open,
+                        size: AppSizes.icon,
+                        color: colors.ink,
+                      ),
+                      const SizedBox(width: AppSpacing.s),
+                      Expanded(
+                        child: Text(
+                          '${lock.label} · ${lock.time ?? l.visitTimeNotSet} · ${lock.locked ? l.timingLock : l.timingUnlock}',
+                          style: AppTextStyles.subStrong.copyWith(
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (text.isNotEmpty || locks.isEmpty) ...[
+                if (locks.isNotEmpty)
+                  Divider(color: colors.line, height: AppSpacing.xl),
+                TicketCodeLabel(l.sharePreviewTitle),
+                const SizedBox(height: AppSpacing.m),
+                SelectableText(
+                  text.isEmpty ? l.shareNothingToSend : text,
+                  key: const ValueKey('timing-preview'),
+                  style: AppTextStyles.body.copyWith(color: colors.ink),
+                ),
+              ],
             ],
           ),
         ),

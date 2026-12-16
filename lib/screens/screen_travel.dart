@@ -244,8 +244,9 @@ class ScreenTravelHook extends HookConsumerWidget {
 
     // 지도 상단 바와 같은 떠 있는 검색 바: [뒤로][검색 입력][검색 실행].
     final searchBar = FloatingSurface(
-      height: AppSizes.floatingBarHeight,
+      height: CustomTextField.floatingHeight(context),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           IconButton(
             onPressed: () => Navigator.maybePop(context),
@@ -534,7 +535,7 @@ class TravelCreateForm extends HookWidget {
         const SizedBox(height: AppSpacing.xs),
         Text(
           destination.title,
-          style: AppTextStyles.cityTitle.copyWith(color: colors.ink),
+          style: AppTextStyles.panelTitle.copyWith(color: colors.ink),
         ),
         if (destination.address.isNotEmpty) ...[
           const SizedBox(height: 2),
@@ -622,36 +623,51 @@ class TripDaysStepper extends StatelessWidget {
     final canIncrease = onChanged != null && dayCount < maxTripDays;
     final dayCountText = l10n.tripDayCount(dayCount);
 
-    return Row(
+    // 기간 라벨이 한 글자씩 꺾이기 전에 조절부 전체를 다음 줄로 내린다.
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.m,
+      runSpacing: AppSpacing.xs,
       children: [
-        Expanded(
-          child: Text(
-            l10n.howManyDays,
-            style: AppTextStyles.body.copyWith(color: colors.ink),
-          ),
+        Text(
+          l10n.howManyDays,
+          style: AppTextStyles.body.copyWith(color: colors.ink),
         ),
-        CircleIconButton(
-          onPressed: canDecrease ? () => onChanged!(dayCount - 1) : null,
-          tooltip: l10n.decreaseDay,
-          icon: Icons.remove_rounded,
-        ),
-        Semantics(
-          liveRegion: true,
-          label: '${l10n.howManyDays} $dayCountText',
-          excludeSemantics: true,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: _stepperValueMinWidth),
-            child: Text(
-              dayCountText,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.headline.copyWith(color: colors.ink),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleIconButton(
+              onPressed: canDecrease ? () => onChanged!(dayCount - 1) : null,
+              tooltip: l10n.decreaseDay,
+              icon: Icons.remove_rounded,
             ),
-          ),
-        ),
-        CircleIconButton(
-          onPressed: canIncrease ? () => onChanged!(dayCount + 1) : null,
-          tooltip: l10n.increaseDay,
-          icon: Icons.add_rounded,
+            Flexible(
+              child: Semantics(
+                liveRegion: true,
+                label: '${l10n.howManyDays} $dayCountText',
+                excludeSemantics: true,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: _stepperValueMinWidth,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      dayCountText,
+                      maxLines: 1,
+                      style: AppTextStyles.headline.copyWith(color: colors.ink),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            CircleIconButton(
+              onPressed: canIncrease ? () => onChanged!(dayCount + 1) : null,
+              tooltip: l10n.increaseDay,
+              icon: Icons.add_rounded,
+            ),
+          ],
         ),
       ],
     );

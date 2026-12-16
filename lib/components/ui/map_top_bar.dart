@@ -167,6 +167,18 @@ class _ShareItineraryButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = AppColors.of(context);
 
+    if (MediaQuery.textScalerOf(context).scale(14) > 21) {
+      return IconButton.filled(
+        onPressed: onPressed,
+        tooltip: l10n.shareItinerary,
+        style: IconButton.styleFrom(
+          backgroundColor: colors.ink,
+          foregroundColor: colors.onInk,
+        ),
+        icon: const Icon(CupertinoIcons.share),
+      );
+    }
+
     return FilledButton.icon(
       onPressed: onPressed,
       style: FilledButton.styleFrom(

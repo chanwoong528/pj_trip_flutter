@@ -1,10 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'package:pj_trip/components/ui/app_buttons.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
+import 'package:pj_trip/components/ui/photo/photo_actions.dart';
 import 'package:pj_trip/components/ui/photo/photo_day.dart';
 import 'package:pj_trip/components/ui/photo/photo_file_image.dart';
 import 'package:pj_trip/constant/app_theme.dart';
@@ -12,9 +12,6 @@ import 'package:pj_trip/db/model/model_photo.dart';
 import 'package:pj_trip/l10n/gen/app_localizations.dart';
 import 'package:pj_trip/store/pods_photo.dart';
 import 'package:pj_trip/utils/safe_log.dart';
-import 'package:pj_trip/utils/trip_label.dart';
-
-const _jpegMimeType = 'image/jpeg';
 
 /// 사진을 좌우로 넘기며 보고, 공유·일차에서 제거를 한다.
 /// 상단은 `‹` / "1일차 · 2/6" / [사진 공유] / [일차에서 제거](휴지통).
@@ -75,16 +72,7 @@ class _ScreenPhotoViewerState extends ConsumerState<ScreenPhotoViewer> {
 
   Future<void> _onShare() {
     return _runExclusively(() async {
-      final shareOrigin = globalRectOf(context);
-      final photoFile = await ref
-          .read(photoRepositoryProvider)
-          .file(_currentPhoto.filePath);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(photoFile.path, mimeType: _jpegMimeType)],
-          sharePositionOrigin: shareOrigin,
-        ),
-      );
+      await sharePhotoSelection(context, widget.day, [_currentPhoto]);
     });
   }
 

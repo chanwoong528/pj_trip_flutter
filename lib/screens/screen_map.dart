@@ -13,6 +13,7 @@ import 'package:pj_trip/components/ui/bot_sheet_save_place.dart';
 import 'package:pj_trip/components/ui/bot_sheet_searched_places.dart';
 import 'package:pj_trip/components/ui/bot_sheet_share_preview.dart';
 import 'package:pj_trip/components/ui/day_pill_row.dart';
+import 'package:pj_trip/components/ui/day_stop_card.dart';
 import 'package:pj_trip/components/ui/dialog_edit_travel.dart';
 import 'package:pj_trip/components/ui/list/list_places.dart';
 import 'package:pj_trip/components/ui/map_top_bar.dart';
@@ -24,6 +25,7 @@ import 'package:pj_trip/db/model/model_place.dart';
 import 'package:pj_trip/db/model/model_travel.dart';
 import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/db/travel_repository.dart';
+import 'package:pj_trip/domain/day_focus.dart';
 import 'package:pj_trip/domain/geo_point.dart';
 import 'package:pj_trip/domain/map_pin.dart';
 import 'package:pj_trip/domain/map_view_model.dart';
@@ -53,7 +55,7 @@ import 'package:pj_trip/utils/trip_label.dart';
 import 'package:pj_trip/utils/safe_log.dart';
 
 /// 펼친 패널 높이(화면 비율). 작은 화면(667pt)·글자 1.5배에서도 첫 장소 행이 보이는 값.
-/// 접힌 패널은 머리와 일차 칩 줄 높이만큼만 차지한다.
+/// 접힌 패널은 머리와 일차 칩, 선택한 장소 카드 높이만큼만 차지한다.
 const double _panelExpandedHeightFraction = 0.60;
 const Duration _panelResizeDuration = Duration(milliseconds: 150);
 
@@ -66,6 +68,10 @@ const double _panelDividerThickness = 1;
 /// 지도 위 검색 바 위 간격과 그 아래 안내(배지)의 간격.
 const double _searchBarTopGap = AppSpacing.s;
 const double _badgeGap = AppSpacing.s;
+
+/// 앱을 사용하는 동안 일차마다 마지막에 직접 선택한 장소만 기억한다.
+/// 공유·백업할 일정과 방문 기록은 그대로 둔다.
+final _selectedStop = StateProvider.family<int?, int>((ref, tripId) => null);
 
 class ScreenMapHook extends ConsumerWidget {
   const ScreenMapHook({super.key});
@@ -206,6 +212,9 @@ class _TravelMapView extends HookConsumerWidget {
     );
     final selectedTrip = travel.trips[safeTabIndex];
     final selectedViews = _watchPlaceViews(ref, selectedTrip.places, scope);
+    final selection = _selectedStop(selectedTrip.id);
+    final selectedStopId = ref.watch(selection);
+    final focus = DayFocus.resolve(selectedTrip.places, selectedStopId);
     // 카카오 응답 좌표는 카카오 지도에만, 구글 좌표는 구글 지도에만 넘긴다.
     final isKakaoMap = travel.isInKorea;
     final selectedPins = mapPinsOf(
@@ -646,12 +655,16 @@ class _TravelMapView extends HookConsumerWidget {
               required tripId,
               required expected,
               required changes,
+              required expectedLocks,
+              required lockChanges,
             }) async {
               await currentTravel.updateDayTimes(
                 travelId: travelId,
                 tripId: tripId,
                 expected: expected,
                 changes: changes,
+                expectedLocks: expectedLocks,
+                lockChanges: lockChanges,
               );
               edited = true;
             },
@@ -664,10 +677,22 @@ class _TravelMapView extends HookConsumerWidget {
       }
     }
 
+    void selectStop(PlaceView view) {
+      if (view.place.tripId == selectedTrip.id) {
+        ref.read(selection.notifier).state = view.place.id;
+      }
+      final point = drawablePointOf(view, isKakaoMap: isKakaoMap);
+      if (point != null) {
+        moveCameraTo(point.lat, point.lng);
+      } else {
+        // 위치 미정 장소를 고르면 앞서 보던 목적지에 계속 확대해 두지 않는다.
+        focusedCamera.value = null;
+      }
+    }
+
     void onTapPlace(PlaceView view) {
       final place = view.place;
-      final point = drawablePointOf(view, isKakaoMap: isKakaoMap);
-      if (point != null) moveCameraTo(point.lat, point.lng);
+      selectStop(view);
 
       showModalBottomSheet<void>(
         context: context,
@@ -726,6 +751,9 @@ class _TravelMapView extends HookConsumerWidget {
           ? previousDay?.view
           : selectedViews.where((view) => view.place.id == pin.id).firstOrNull;
       if (view == null) return;
+      if (!pin.isPreviousDay) {
+        ref.read(selection.notifier).state = view.place.id;
+      }
       moveCameraTo(pin.point.lat, pin.point.lng);
 
       // 외부 URL에는 사용자 이름이나 "장소"만 넣는다(API 상호 금지).
@@ -823,7 +851,34 @@ class _TravelMapView extends HookConsumerWidget {
       }
     }
 
-    // 접힌 패널은 내용(머리·칩 줄) 높이만큼만 차지한다.
+    // 가로로 짧은 화면에서는 지도와 검색창을 가리지 않도록 기존 목록을 쓴다.
+    Widget? stopCard;
+    if (!isPanelExpanded.value &&
+        focus != null &&
+        MediaQuery.sizeOf(context).height - screenPadding.vertical >= 480) {
+      final stop = selectedViews[focus.index];
+      final place = stop.place;
+      final uri = PlaceLinkTarget.ofPlace(
+        place,
+        fallbackLabel: l10n.placeFallback,
+      ).directionsUri;
+      final relink = stop.needsRelink && place.provider != PlaceProvider.pin;
+      stopCard = DayStopCard(
+        stops: selectedViews,
+        focus: focus,
+        onSelect: selectStop,
+        onDetail: () => onTapPlace(stop),
+        onDirections: uri == null || relink ? null : () => onOpenMapUri(uri),
+        onRelink: relink ? () => onRelinkPlace(place) : null,
+        onMeeting: () => showMeetingNotice(
+          context,
+          travel: travel,
+          placeId: place.id,
+          onSaveTimes: currentTravel.updateDayTimes,
+        ),
+      );
+    }
+
     final panelHeight = isPanelExpanded.value
         ? MediaQuery.sizeOf(context).height * _panelExpandedHeightFraction
         : null;
@@ -946,6 +1001,9 @@ class _TravelMapView extends HookConsumerWidget {
                                     context,
                                     travel: travel,
                                     tripId: selectedTrip.id,
+                                    startId: stopCard == null
+                                        ? null
+                                        : selectedViews[focus!.index].place.id,
                                     onSave: currentTravel.updateDayTimes,
                                   ),
                             days: DayPillRow(
@@ -965,6 +1023,7 @@ class _TravelMapView extends HookConsumerWidget {
                                 ? onSearchPlace
                                 : null,
                           ),
+                          ?stopCard,
                           if (isPanelExpanded.value) ...[
                             Divider(
                               height: _panelDividerThickness,
@@ -1161,6 +1220,7 @@ class _ItineraryHeader extends StatelessWidget {
                     )
                   else
                     TextButton.icon(
+                      style: AppButtonStyles.tool(colors),
                       onPressed: onRoute,
                       icon: const Icon(
                         Icons.route_outlined,
@@ -1177,6 +1237,7 @@ class _ItineraryHeader extends StatelessWidget {
                     )
                   else
                     TextButton.icon(
+                      style: AppButtonStyles.tool(colors),
                       onPressed: onTiming,
                       icon: const Icon(
                         CupertinoIcons.clock,

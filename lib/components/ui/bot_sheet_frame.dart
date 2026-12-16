@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pj_trip/components/ui/app_surfaces.dart';
 import 'package:pj_trip/constant/app_theme.dart';
 
-/// 모든 바텀시트가 공유하는 틀: bg(종이), 상단 반경 26, 손잡이, 키보드 여백.
+/// 모든 바텀시트가 공유하는 종이 바탕, 둥근 모서리, 손잡이와 키보드 여백.
 class BotSheetFrame extends StatelessWidget {
   const BotSheetFrame({super.key, required this.child});
 

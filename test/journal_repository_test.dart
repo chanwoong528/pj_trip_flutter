@@ -45,7 +45,7 @@ String _share(ModelTravel travel, {required bool memo}) => buildItineraryText(
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  test('v7의 장소·메모·사진을 유지하고 v8을 재적용해도 기록을 초기화하지 않는다', () async {
+  test('v7의 장소·메모·사진을 유지하고 재업그레이드해도 기록과 고정을 초기화하지 않는다', () async {
     final options = AppDatabase.openOptions;
     final upgrade = options.onUpgrade!;
     final db = await databaseFactoryFfi.openDatabase(
@@ -81,7 +81,7 @@ void main() {
       ),
     );
     addTearDown(db.close);
-    expect(await db.getVersion(), 8);
+    expect(await db.getVersion(), AppDatabase.schemaVersion);
     final repository = TravelRepository(db);
     final old = (await repository.getTravels()).single.trips.single;
     expect(old.journal, isEmpty);
@@ -90,12 +90,20 @@ void main() {
     expect(old.places.single.visited, isFalse);
     expect(old.places.single.memo, '야경');
     expect(old.places.single.visitTime, '21:00');
+    expect(old.places.single.timeLocked, isFalse);
     expect(old.places.single.userLabel, '광안리');
     expect((await repository.photos.photos(17)).single.id, _cover);
 
     await repository.saveJournal(tripId: 17, journal: _entry, mood: 'happy');
     await repository.setVisited(tripId: 17, placeId: 29, visited: true);
     await repository.setDayCover(tripId: 17, photoId: _cover);
+    await repository.updateDayTimes(
+      travelId: 8,
+      tripId: 17,
+      expected: {29: '21:00'},
+      changes: {},
+      lockChanges: {29: true},
+    );
     await upgrade(db, 7, AppDatabase.schemaVersion);
     final saved = (await repository.getTravels()).single;
     final day = saved.trips.single;
@@ -103,6 +111,7 @@ void main() {
     expect(day.mood, 'happy');
     expect(day.coverPhotoId, _cover);
     expect(day.places.single.visited, isTrue);
+    expect(day.places.single.timeLocked, isTrue);
     expect(saved.modifiedAt, DateTime.fromMillisecondsSinceEpoch(42000));
   });
 

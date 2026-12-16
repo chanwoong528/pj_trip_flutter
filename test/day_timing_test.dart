@@ -4,26 +4,87 @@ import 'package:pj_trip/db/model/model_trip.dart';
 import 'package:pj_trip/domain/day_timing.dart';
 import 'package:pj_trip/domain/place_provider.dart';
 
-DayTiming _day(Map<int, String?> times) => DayTiming(
-  ModelTrip(
-    id: 1,
-    travelId: 10,
-    tripName: '',
-    tripOrder: 1,
-    places: [
-      for (final (i, entry) in times.entries.indexed)
-        ModelPlace(
-          id: entry.key,
-          tripId: 1,
-          placeOrder: i,
-          provider: PlaceProvider.unlinked,
-          visitTime: entry.value,
-        ),
-    ],
-  ),
-);
+DayTiming _day(Map<int, String?> times, {Set<int> locks = const {}}) =>
+    DayTiming(
+      ModelTrip(
+        id: 1,
+        travelId: 10,
+        tripName: '',
+        tripOrder: 1,
+        places: [
+          for (final (i, entry) in times.entries.indexed)
+            ModelPlace(
+              id: entry.key,
+              tripId: 1,
+              placeOrder: i,
+              provider: PlaceProvider.unlinked,
+              visitTime: entry.value,
+              timeLocked: locks.contains(entry.key),
+            ),
+        ],
+      ),
+    );
 
 void main() {
+  test('저장한 예약 시각만 다음 편집에도 유지하고 빈 시간 채우기 제외는 저장하지 않는다', () {
+    final first = _day({10: '12:00', 7: '14:00', 12: null, 6: '17:00'});
+    first.toggleLock(12);
+    expect(first.canReset, isTrue);
+    expect(first.hasChanges, isFalse);
+    first.toggleLock(6);
+    expect(first.lockChanges, {6: true});
+    expect(first.hasChanges, isTrue);
+    expect(first.shift(7, 30), isTrue);
+    expect(first.changes, {7: '14:30'});
+    final next = _day(first.values, locks: first.lockChanges.keys.toSet());
+    expect(next.originalLocks, {10: false, 7: false, 12: false, 6: true});
+    expect(next.canReset, isFalse);
+    expect(next.locked, {6});
+    expect(next.shift(7, 30), isTrue);
+    expect(next.changes, {7: '15:00'});
+    expect(next.values[6], '17:00');
+    expect(next.lockChanges, isEmpty);
+  });
+
+  test('저장된 고정 해제, 시각 삭제, 초기화와 취소를 한꺼번에 되돌린다', () {
+    final day = _day({10: '12:00', 7: '14:00', 6: '17:00'}, locks: {6});
+    day.reset();
+    expect(day.canUndo, isFalse);
+    day.toggleLock(6);
+    expect(day.lockChanges, {6: false});
+    expect(day.canReset, isTrue);
+    day.setTime(6, null);
+    day.toggleLock(6);
+    expect(day.lockChanges, {6: false});
+    expect(day.changes, {6: null});
+    day.reset();
+    expect(day.canReset, isFalse);
+    expect(day.hasChanges, isFalse);
+    expect(day.locked, {6});
+    expect(day.values[6], '17:00');
+    day.undo();
+    expect(day.lockChanges, {6: false});
+    expect(day.changes, {6: null});
+  });
+
+  test('고정한 시각만 명시적으로 다시 지정하고 잠금을 유지한다', () {
+    final day = _day({10: '12:00', 7: null, 6: '17:00'}, locks: {6});
+    day.setTime(6, '16:45');
+    expect(day.replaceLockedTime(10, '13:00'), isFalse);
+    expect(day.replaceLockedTime(6, '25:00'), isFalse);
+    expect(day.canUndo, isFalse);
+    expect(day.replaceLockedTime(6, '16:45'), isTrue);
+    expect(day.changes, {6: '16:45'});
+    expect(day.lockChanges, {6: true});
+    day.undo();
+    expect(day.hasChanges, isFalse);
+    day.toggleLock(6);
+    day.setTime(6, '17:30');
+    day.toggleLock(6);
+    expect(day.lockChanges, {6: true});
+    expect(day.changes, {6: '17:30'});
+  });
+
   test('시각 삭제를 포함한 변경분은 편집 순서나 ID가 아닌 목록 순서로 반환한다', () {
     final day = _day({8: null, 1: '09:00', 3: '12:30'});
     expect(day.setTime(1, null), isTrue);

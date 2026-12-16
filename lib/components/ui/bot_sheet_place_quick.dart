@@ -96,7 +96,7 @@ class BotSheetPlaceQuick extends StatelessWidget {
                             if (!isPreviousDay)
                               TextSpan(
                                 text: '${circledNumber(view.order)} ',
-                                style: TextStyle(color: colors.coral),
+                                style: TextStyle(color: colors.coralText),
                               ),
                             TextSpan(text: title),
                           ],
@@ -112,6 +112,15 @@ class BotSheetPlaceQuick extends StatelessWidget {
                 ),
                 if (visitTime != null) ...[
                   const SizedBox(width: AppSpacing.s),
+                  if (view.place.timeLocked) ...[
+                    Icon(
+                      CupertinoIcons.lock_fill,
+                      semanticLabel: l10n.mapTimeLocked,
+                      size: 15,
+                      color: colors.inkSub,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
                   Text(
                     visitTime,
                     style: AppTextStyles.monoTime.copyWith(color: colors.ink),

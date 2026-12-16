@@ -50,7 +50,8 @@ dart run tool/create_demo_backup.dart
 
 - `lib/screens/screen_map.dart`, `screen_day_route.dart`, `lib/domain/day_route.dart`에서 일차별 동선을 다룬다. 추천 기준은 직선거리다. 이동 시간과 교통 정보는 반영하지 않는다. 위치가 없는 곳과 그 앞뒤는 고정하고 확인된 구간만 비교한다.
 - `lib/components/ui/bot_sheet_share_preview.dart`, `lib/services/service_share.dart`, `service_navigation.dart`에서 미리보기와 지도 링크를 만든다. 공급자 정보 저장 범위는 [장소 저장 문서](place-storage/README.md)를 따른다.
-- `lib/db/app_database.dart`에서 기존 v7을 v8로 올린다. 새 열은 `trip.journal`, `trip.mood`, `trip.coverPhotoId`, `place.visited`, `place.routeLocked`다. 일정과 고정 설정의 저장 및 복원은 `lib/db/travel_repository.dart`에서 처리한다.
+- `lib/domain/day_focus.dart`와 `lib/components/ui/day_stop_card.dart`에서 지도에 표시할 장소와 다음 시각을 결정한다. 일차별 선택은 앱을 종료할 때까지 기억하고, 방문 여부를 자동 변경하지 않는다.
+- `lib/db/app_database.dart`의 v8은 `trip.journal`, `trip.mood`, `trip.coverPhotoId`, `place.visited`, `place.routeLocked`를 추가했다. v9는 예약 시각을 고정하는 `place.timeLocked`를 추가한다. 동선 순서 고정과 독립적으로 저장하며, 이전 백업의 기본값은 고정 해제다. 일정과 고정 설정의 저장 및 복원은 `lib/db/travel_repository.dart`에서 처리한다.
 - `lib/services/photo_backup.dart`에서 ZIP 백업을 검사한다. 개인 기록을 포함하는 백업은 암호화되지 않는다. 테스트할 때는 예시 데이터만 사용한다.
 
 ## 검증 범위

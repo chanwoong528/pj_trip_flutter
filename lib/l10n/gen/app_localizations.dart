@@ -1274,6 +1274,42 @@ abstract class AppLocalizations {
   /// **'Share photo'**
   String get photoShare;
 
+  /// No description provided for @photoShareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share photos'**
+  String get photoShareTitle;
+
+  /// No description provided for @photoSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get photoSelectAll;
+
+  /// No description provided for @photoDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get photoDeselectAll;
+
+  /// No description provided for @photoShareCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Share 1 photo} other{Share {count} photos}}'**
+  String photoShareCount(int count);
+
+  /// No description provided for @photoShareMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Can’t open photo {index}. Deselect it and try again.'**
+  String photoShareMissing(int index);
+
+  /// No description provided for @photoShareError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open the share sheet. Please try again.'**
+  String get photoShareError;
+
   /// No description provided for @placeCategory.
   ///
   /// In en, this message translates to:
@@ -1642,7 +1678,7 @@ abstract class AppLocalizations {
   /// No description provided for @timingHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap a stop to start there. Lock reservations to keep their times.'**
+  /// **'Tap a stop to start there. Save a time lock to keep that time in future adjustments.'**
   String get timingHint;
 
   /// No description provided for @timingUndo.
@@ -1660,8 +1696,110 @@ abstract class AppLocalizations {
   /// No description provided for @timingLock.
   ///
   /// In en, this message translates to:
-  /// **'Lock for this edit'**
+  /// **'Lock time'**
   String get timingLock;
+
+  /// No description provided for @timingSkipEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip when filling times'**
+  String get timingSkipEmpty;
+
+  /// No description provided for @timingIncludeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Include when filling times'**
+  String get timingIncludeEmpty;
+
+  /// No description provided for @timingSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip fill'**
+  String get timingSkipped;
+
+  /// No description provided for @timingLockSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Time locks saved'**
+  String get timingLockSaved;
+
+  /// No description provided for @timingLocksSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save time locks'**
+  String get timingLocksSave;
+
+  /// No description provided for @timingSaveAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Save times and locks'**
+  String get timingSaveAll;
+
+  /// No description provided for @timingDetailLock.
+  ///
+  /// In en, this message translates to:
+  /// **'This time stays fixed when adjusting the schedule. Clearing it also removes the lock.'**
+  String get timingDetailLock;
+
+  /// No description provided for @timingRestoreAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore previous settings'**
+  String get timingRestoreAll;
+
+  /// No description provided for @timingRestoreAllCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the previous times and locks? Messages already sent will stay the same.'**
+  String get timingRestoreAllCheck;
+
+  /// No description provided for @timingRestoredAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous times and locks restored.'**
+  String get timingRestoredAll;
+
+  /// No description provided for @timingLockProposal.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock at meetup time · {time}'**
+  String timingLockProposal(String time);
+
+  /// No description provided for @mapPickStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a stop'**
+  String get mapPickStop;
+
+  /// No description provided for @mapNextStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get mapNextStop;
+
+  /// No description provided for @mapUntimedBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} untimed in between'**
+  String mapUntimedBetween(int count);
+
+  /// No description provided for @mapConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Link place'**
+  String get mapConnect;
+
+  /// No description provided for @mapTimeLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked time'**
+  String get mapTimeLocked;
+
+  /// No description provided for @mapChangeStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Change stop'**
+  String get mapChangeStop;
 
   /// No description provided for @timingUnlock.
   ///

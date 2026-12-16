@@ -29,6 +29,13 @@ typedef PhotoUsage = ({int count, int bytes});
 /// 여러 장을 처리한 결과. [total] 중 [succeeded]장이 성공했다.
 typedef PhotoBatchResult = ({int succeeded, int total});
 
+/// 공유 직전에 일차에서 빠졌거나 사본 파일을 찾을 수 없는 사진.
+class PhotoShareUnavailable implements Exception {
+  const PhotoShareUnavailable(this.photoId);
+
+  final String photoId;
+}
+
 /// 일차 사진(확정 사진·초안)과 그 파일을 다룬다. 화면은 DB를 직접 만지지 않는다.
 ///
 /// 파일 경로는 모두 앱 문서 폴더 기준 상대 경로다. 테스트는 [directory]를 바꿔 끼운다.
@@ -82,6 +89,34 @@ class PhotoRepository {
       orderBy: 'sort_order, id',
     );
     return rows.map(ModelPhoto.fromMap).toList();
+  }
+
+  /// 화면에서 고른 확정 사진만 그 순서대로 넘긴다. 한 장이라도 빠지면
+  /// 나머지만 공유하지 않고 사용자가 선택을 바꿀 수 있게 한다.
+  Future<List<File>> filesForShare(
+    int tripId,
+    List<ModelPhoto> selected,
+  ) async {
+    final current = {
+      for (final photo in await photos(tripId)) photo.id: photo.filePath,
+    };
+    final root = await directory();
+    final files = <File>[];
+    for (final photo in selected) {
+      final path = photo.filePath;
+      if (photo.tripId != tripId ||
+          current[photo.id] != path ||
+          path_lib.dirname(path) != _photosFolder) {
+        throw PhotoShareUnavailable(photo.id);
+      }
+      final copy = File(path_lib.join(root.path, path));
+      final stat = await copy.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size == 0) {
+        throw PhotoShareUnavailable(photo.id);
+      }
+      files.add(copy);
+    }
+    return files;
   }
 
   /// 선택 목록에 보일 초안(선택·해제 상태).

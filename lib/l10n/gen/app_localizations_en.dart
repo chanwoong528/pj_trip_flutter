@@ -764,6 +764,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get photoShare => 'Share photo';
 
   @override
+  String get photoShareTitle => 'Share photos';
+
+  @override
+  String get photoSelectAll => 'Select all';
+
+  @override
+  String get photoDeselectAll => 'Deselect all';
+
+  @override
+  String photoShareCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Share $count photos',
+      one: 'Share 1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String photoShareMissing(int index) {
+    return 'Can’t open photo $index. Deselect it and try again.';
+  }
+
+  @override
+  String get photoShareError =>
+      'Couldn’t open the share sheet. Please try again.';
+
+  @override
   String get placeCategory => 'Category';
 
   @override
@@ -989,7 +1018,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timingHint =>
-      'Tap a stop to start there. Lock reservations to keep their times.';
+      'Tap a stop to start there. Save a time lock to keep that time in future adjustments.';
 
   @override
   String get timingUndo => 'Undo last edit';
@@ -998,7 +1027,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timingReset => 'Reset edits';
 
   @override
-  String get timingLock => 'Lock for this edit';
+  String get timingLock => 'Lock time';
+
+  @override
+  String get timingSkipEmpty => 'Skip when filling times';
+
+  @override
+  String get timingIncludeEmpty => 'Include when filling times';
+
+  @override
+  String get timingSkipped => 'Skip fill';
+
+  @override
+  String get timingLockSaved => 'Time locks saved';
+
+  @override
+  String get timingLocksSave => 'Save time locks';
+
+  @override
+  String get timingSaveAll => 'Save times and locks';
+
+  @override
+  String get timingDetailLock =>
+      'This time stays fixed when adjusting the schedule. Clearing it also removes the lock.';
+
+  @override
+  String get timingRestoreAll => 'Restore previous settings';
+
+  @override
+  String get timingRestoreAllCheck =>
+      'Restore the previous times and locks? Messages already sent will stay the same.';
+
+  @override
+  String get timingRestoredAll => 'Previous times and locks restored.';
+
+  @override
+  String timingLockProposal(String time) {
+    return 'Lock at meetup time · $time';
+  }
+
+  @override
+  String get mapPickStop => 'Choose a stop';
+
+  @override
+  String get mapNextStop => 'Next';
+
+  @override
+  String mapUntimedBetween(int count) {
+    return '$count untimed in between';
+  }
+
+  @override
+  String get mapConnect => 'Link place';
+
+  @override
+  String get mapTimeLocked => 'Locked time';
+
+  @override
+  String get mapChangeStop => 'Change stop';
 
   @override
   String get timingUnlock => 'Unlock time';

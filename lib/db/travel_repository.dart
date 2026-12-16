@@ -291,22 +291,40 @@ class TravelRepository {
   }
 
   /// [expected]는 편집을 시작할 때의 일차 전체를 표시 순서대로 담는다.
-  /// 되돌릴 때도 저장 직후의 목록과 시각이 그대로인 경우에만 [changes]를 적용한다.
+  /// 되돌릴 때도 저장 직후의 목록·시각·고정 여부가 모두 같아야 한다.
+  /// [expectedLocks]에서 생략한 장소는 고정하지 않은 것으로 본다.
+  /// 고정을 풀어 시각을 고친 뒤 다시 고정했다면 [lockChanges]에 true를 명시한다.
   Future<void> updateDayTimes({
     required int travelId,
     required int tripId,
     required Map<int, String?> expected,
     required Map<int, String?> changes,
+    Map<int, bool> expectedLocks = const {},
+    Map<int, bool> lockChanges = const {},
   }) async {
     // DB 작업을 기다리는 동안 호출자가 편집 중인 Map을 바꿔도 영향을 받지 않는다.
     final before = Map.of(expected);
-    final updates = <int, String?>{};
-    for (final entry in changes.entries) {
-      if (!before.containsKey(entry.key)) {
-        throw ArgumentError('Changed place is missing from the expected day.');
+    final beforeLocks = Map.of(expectedLocks);
+    final ids = {...changes.keys, ...lockChanges.keys};
+    if (!ids.every(before.containsKey) ||
+        !beforeLocks.keys.every(before.containsKey)) {
+      throw ArgumentError('Changed place is missing from the expected day.');
+    }
+    final updates = <int, ({String? time, bool locked})>{};
+    for (final id in ids) {
+      final time = changes.containsKey(id)
+          ? _parseVisitTime(changes[id])
+          : before[id];
+      final wasLocked = beforeLocks[id] ?? false;
+      final locked = lockChanges[id] ?? wasLocked;
+      if (time == before[id] && wasLocked == locked) continue;
+      if (wasLocked && !lockChanges.containsKey(id)) {
+        throw ArgumentError('Unlock the place before changing its time.');
       }
-      final time = _parseVisitTime(entry.value);
-      if (time != before[entry.key]) updates[entry.key] = time;
+      if (locked && time == null) {
+        throw ArgumentError('Cannot lock an unset visit time.');
+      }
+      updates[id] = (time: time, locked: locked);
     }
 
     await _database.transaction((txn) async {
@@ -319,7 +337,7 @@ class TravelRepository {
 
       final rows = await txn.query(
         'place',
-        columns: ['id', 'visitTime'],
+        columns: ['id', 'visitTime', 'timeLocked'],
         where: 'tripId = ?',
         whereArgs: [tripId],
         orderBy: 'placeOrder ASC, id ASC',
@@ -327,19 +345,27 @@ class TravelRepository {
       if (rows.length != before.length) throw const StaleDayTimes();
       for (final (index, entry) in before.entries.indexed) {
         final row = rows[index];
-        if (row['id'] != entry.key || row['visitTime'] != entry.value) {
+        if (row['id'] != entry.key ||
+            row['visitTime'] != entry.value ||
+            (row['timeLocked'] == 1) != (beforeLocks[entry.key] ?? false)) {
           throw const StaleDayTimes();
         }
       }
       if (updates.isEmpty) return;
 
       // 한 UPDATE로 묶어 기존 수정 시각 트리거가 모든 행에 같은 시각을 쓰게 한다.
-      // 위에서 확인한 정수 ID만 SQL에 넣고 시각과 null은 순서대로 바인딩한다.
+      // 시각과 고정을 함께 바꿔야 새 시각 고정과 그 되돌리기도 한 번에 적용할 수 있다.
       final cases = updates.keys.map((id) => 'WHEN $id THEN ?').join(' ');
+      final lockCases = updates.entries
+          .map(
+            (entry) => 'WHEN ${entry.key} THEN ${entry.value.locked ? 1 : 0}',
+          )
+          .join(' ');
       final count = await txn.rawUpdate(
-        'UPDATE place SET visitTime = CASE id $cases END '
+        'UPDATE place SET visitTime = CASE id $cases END, '
+        'timeLocked = CASE id $lockCases END '
         'WHERE tripId = ? AND id IN (${updates.keys.join(',')})',
-        [...updates.values, tripId],
+        [for (final update in updates.values) update.time, tripId],
       );
       if (count != updates.length) throw const StaleDayTimes();
     });
@@ -425,7 +451,8 @@ class TravelRepository {
       'place',
       {
         'memo': memo,
-        'visitTime': visitTime,
+        'visitTime': _parseVisitTime(visitTime),
+        if (visitTime == null) 'timeLocked': 0,
         'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel,
       },
       where: 'id = ?',
@@ -622,7 +649,8 @@ class TravelRepository {
         'place',
         {
           'memo': memo,
-          'visitTime': visitTime,
+          'visitTime': _parseVisitTime(visitTime),
+          if (visitTime == null) 'timeLocked': 0,
           'userLabel': trimmedLabel.isEmpty ? null : trimmedLabel,
         },
         where: 'id = ?',
@@ -853,7 +881,7 @@ class TravelRepository {
                           isKoreaTravel: isKoreaTravel,
                         )),
                   'memo': place['memo'] as String? ?? '',
-                  'visitTime': _parseVisitTime(place['visitTime']),
+                  ..._backupTime(place, isLegacy: isLegacy),
                   'userCategory': PlaceCategory.tryParse(
                     place['userCategory'],
                   )?.dbValue,
@@ -867,6 +895,18 @@ class TravelRepository {
           ),
       ],
     );
+  }
+
+  Map<String, Object?> _backupTime(
+    Map<String, dynamic> place, {
+    required bool isLegacy,
+  }) {
+    final time = _parseVisitTime(place['visitTime']);
+    final locked = !isLegacy && (place['timeLocked'] as bool? ?? false);
+    if (locked && time == null) {
+      throw const FormatException('Cannot lock an unset visit time.');
+    }
+    return {'visitTime': time, if (locked) 'timeLocked': 1};
   }
 
   String? _backupMood(String? mood) {

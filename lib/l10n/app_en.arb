@@ -558,6 +558,26 @@
     }
   },
   "photoShare": "Share photo",
+  "photoShareTitle": "Share photos",
+  "photoSelectAll": "Select all",
+  "photoDeselectAll": "Deselect all",
+  "photoShareCount": "{count, plural, =1{Share 1 photo} other{Share {count} photos}}",
+  "@photoShareCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photoShareMissing": "Can’t open photo {index}. Deselect it and try again.",
+  "@photoShareMissing": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "photoShareError": "Couldn’t open the share sheet. Please try again.",
   "placeCategory": "Category",
   "placeCategoryFood": "Food",
   "placeCategoryDrink": "Cafe",
@@ -739,10 +759,37 @@
   "dayTiming": "Schedule",
   "timingTitle": "Adjust times",
   "timingPickDay": "Choose a day to adjust",
-  "timingHint": "Tap a stop to start there. Lock reservations to keep their times.",
+  "timingHint": "Tap a stop to start there. Save a time lock to keep that time in future adjustments.",
   "timingUndo": "Undo last edit",
   "timingReset": "Reset edits",
-  "timingLock": "Lock for this edit",
+  "timingLock": "Lock time",
+  "timingSkipEmpty": "Skip when filling times",
+  "timingIncludeEmpty": "Include when filling times",
+  "timingSkipped": "Skip fill",
+  "timingLockSaved": "Time locks saved",
+  "timingLocksSave": "Save time locks",
+  "timingSaveAll": "Save times and locks",
+  "timingDetailLock": "This time stays fixed when adjusting the schedule. Clearing it also removes the lock.",
+  "timingRestoreAll": "Restore previous settings",
+  "timingRestoreAllCheck": "Restore the previous times and locks? Messages already sent will stay the same.",
+  "timingRestoredAll": "Previous times and locks restored.",
+  "timingLockProposal": "Lock at meetup time · {time}",
+  "@timingLockProposal": {
+    "placeholders": {
+      "time": {"type": "String"}
+    }
+  },
+  "mapPickStop": "Choose a stop",
+  "mapNextStop": "Next",
+  "mapUntimedBetween": "{count} untimed in between",
+  "@mapUntimedBetween": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "mapConnect": "Link place",
+  "mapTimeLocked": "Locked time",
+  "mapChangeStop": "Change stop",
   "timingUnlock": "Unlock time",
   "timingSelect": "Adjust from here",
   "timingFrom": "Adjust from stop {number}",

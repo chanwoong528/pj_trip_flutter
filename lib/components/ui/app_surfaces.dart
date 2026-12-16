@@ -48,7 +48,7 @@ class SheetHandle extends StatelessWidget {
   }
 }
 
-/// 지도 위에 떠 있는 바·카드: ticket, 반경 14, 떠 있는 그림자.
+/// 지도 위에서는 지도 무늬가 글자와 섞이지 않는 불투명한 검색 바를 쓴다.
 class FloatingSurface extends StatelessWidget {
   const FloatingSurface({super.key, required this.child, this.height});
 
@@ -57,13 +57,26 @@ class FloatingSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final barHeight = height;
+    final radius = BorderRadius.circular(
+      barHeight == null ? AppRadius.card : barHeight / 2,
+    );
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
     return Container(
       height: height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.of(context).ticket,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderRadius: radius,
         boxShadow: AppShadows.floating,
+        color: colors.ticket,
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(
+          color: colors.ink.withValues(alpha: dark ? 0.14 : 0.08),
+          width: 0.75,
+        ),
       ),
       // 안쪽 TextField·IconButton이 Material 조상을 찾을 수 있게 한다.
       child: Material(type: MaterialType.transparency, child: child),
